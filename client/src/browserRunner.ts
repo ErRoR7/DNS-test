@@ -106,7 +106,9 @@ const CONTROL_KEYS = new Set(["cloudflare", "google", "quad9-unfiltered", "contr
 
 interface DnsAnswer {
   rcode: number;
+  ad?: boolean;
   ips: string[];
+  txts?: string[];
   ede: number[];
   nsid: string | null;
 }
@@ -120,7 +122,7 @@ function encodeQuery(name: string, qtype: number, nsid = false): Uint8Array {
   const buf = new Uint8Array(len);
   const dv = new DataView(buf.buffer);
   dv.setUint16(0, 0);
-  dv.setUint16(2, 0x0100); // RD=1
+  dv.setUint16(2, 0x0120); // RD=1, AD=1
   dv.setUint16(4, 1);
   dv.setUint16(10, 1); // OPT
   let off = 12;
@@ -155,10 +157,26 @@ function skipName(buf: Uint8Array, off: number): number {
   return off;
 }
 
+function decodeTxt(buf: Uint8Array, start: number, len: number): string {
+  const decoder = new TextDecoder();
+  const parts: string[] = [];
+  let p = start;
+  const end = start + len;
+  while (p < end) {
+    const slen = buf[p++] ?? 0;
+    if (p + slen > end) break;
+    parts.push(decoder.decode(buf.subarray(p, p + slen)));
+    p += slen;
+  }
+  return parts.join("");
+}
+
 function parseResponse(buf: Uint8Array): DnsAnswer {
   if (buf.length < 12) throw new Error("short DNS response");
   const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
-  let rcode = (buf[3] ?? 0) & 0x0f;
+  const flags = dv.getUint16(2);
+  const ad = (flags & 0x0020) !== 0;
+  let rcode = flags & 0x000f;
   const qd = dv.getUint16(4);
   const an = dv.getUint16(6);
   const ns = dv.getUint16(8);
@@ -168,6 +186,7 @@ function parseResponse(buf: Uint8Array): DnsAnswer {
     off = skipName(buf, off) + 4;
   }
   const ips: string[] = [];
+  const txts: string[] = [];
   const ede: number[] = [];
   let nsid: string | null = null;
   const total = an + ns + ar;
@@ -185,6 +204,8 @@ function parseResponse(buf: Uint8Array): DnsAnswer {
       const groups: string[] = [];
       for (let g = 0; g < 8; g++) groups.push(dv.getUint16(rdata + g * 2).toString(16));
       ips.push(groups.join(":"));
+    } else if (i < an && type === 16) {
+      txts.push(decodeTxt(buf, rdata, rdlen));
     }
     if (type === 41) {
       const extRcode = (ttl >>> 24) & 0xff;
@@ -214,7 +235,7 @@ function parseResponse(buf: Uint8Array): DnsAnswer {
     }
     off = rdata + rdlen;
   }
-  return { rcode, ips, ede, nsid };
+  return { rcode, ad, ips, txts, ede, nsid };
 }
 
 function isSinkhole(ip: string): boolean {
@@ -317,7 +338,7 @@ async function attemptDohOnce(
   return { rcode: data.Status ?? 0, ips, ede: [], nsid: null };
 }
 
-async function browserDohQuery(
+export async function browserDohQuery(
   url: string,
   domain: string,
   qtype = 1,
@@ -1125,25 +1146,11 @@ export async function lookupDomainInBrowser(
 }
 
 export async function checkPrivacyInBrowser(provider: Provider): Promise<PrivacyCheckResult> {
-  // In browser mode, we can check DNSSEC AD via dns-json or wire, while TXT probes need CORS
-  const proxy = getCorsProxyUrl();
-  const targetUrl = proxy ? `${proxy}?target=${encodeURIComponent(provider.dohUrl)}` : provider.dohUrl;
-  const sep = targetUrl.includes("?") ? "&" : "?";
-
-  const jsonTxt = async (name: string): Promise<string[]> => {
-    const res = await fetchWithTimeout(`${targetUrl}${sep}name=${encodeURIComponent(name)}&type=16`, {
-      headers: { accept: "application/dns-json" },
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = (await res.json()) as { Answer?: Array<{ type: number; data: string }> };
-    return (data.Answer ?? []).filter((a) => a.type === 16).map((a) => a.data.replace(/^"|"$/g, ""));
-  };
-
   let qname_minimization: PrivacyCheckResult["qname_minimization"] = "unknown";
   let qname_detail = "Requires CORS or local server.";
   try {
-    const txts = await jsonTxt("qnamemintest.internet.nl");
-    const joined = txts.join(" ").trim();
+    const ans = await browserDohQuery(provider.dohUrl, "qnamemintest.internet.nl", 16, false, 1);
+    const joined = (ans.txts ?? []).join(" ").trim();
     if (joined) {
       qname_detail = joined;
       if (/HOORAY|minimi[sz]ation is enabled/i.test(joined)) qname_minimization = "pass";
@@ -1156,7 +1163,8 @@ export async function checkPrivacyInBrowser(provider: Provider): Promise<Privacy
   let ecs_privacy: PrivacyCheckResult["ecs_privacy"] = "unknown";
   let ecs_detail = "Requires CORS or local server.";
   try {
-    const txts = await jsonTxt("o-o.myaddr.l.google.com");
+    const ans = await browserDohQuery(provider.dohUrl, "o-o.myaddr.l.google.com", 16, false, 1);
+    const txts = ans.txts ?? [];
     if (txts.length > 0) {
       ecs_detail = txts.join(" · ");
       ecs_privacy = txts.some((t) => /edns0-client-subnet/i.test(t)) ? "ecs_sent" : "no_ecs";
@@ -1168,18 +1176,13 @@ export async function checkPrivacyInBrowser(provider: Provider): Promise<Privacy
   let dnssec_ad_flag: PrivacyCheckResult["dnssec_ad_flag"] = "unknown";
   let dnssec_ad_detail = "Requires CORS or local server.";
   try {
-    const res = await fetchWithTimeout(`${targetUrl}${sep}name=cloudflare.com&type=1`, {
-      headers: { accept: "application/dns-json" },
-    });
-    if (res.ok) {
-      const data = (await res.json()) as { AD?: boolean };
-      if (data.AD === true) {
-        dnssec_ad_flag = "pass";
-        dnssec_ad_detail = "AD=1 returned for cloudflare.com";
-      } else if (data.AD === false) {
-        dnssec_ad_flag = "fail";
-        dnssec_ad_detail = "AD=0 returned for cloudflare.com";
-      }
+    const ans = await browserDohQuery(provider.dohUrl, "cloudflare.com", 1, false, 1);
+    if (ans.ad === true) {
+      dnssec_ad_flag = "pass";
+      dnssec_ad_detail = "AD=1 returned for cloudflare.com";
+    } else if (ans.ad === false) {
+      dnssec_ad_flag = "fail";
+      dnssec_ad_detail = "AD=0 returned for cloudflare.com";
     }
   } catch (e) {
     dnssec_ad_detail = e instanceof Error ? e.message : String(e);

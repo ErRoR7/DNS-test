@@ -1,5 +1,5 @@
 import type { CustomDnsTestResult } from "../../shared/types";
-import { getCorsProxyUrl } from "./browserRunner";
+import { browserDohQuery } from "./browserRunner";
 
 export interface IpInfo {
   ip: string;
@@ -394,23 +394,14 @@ export async function testCustomDnsInBrowser(rawAddress: string): Promise<Custom
     };
   }
 
-  const proxy = getCorsProxyUrl();
-  const targetUrl = proxy ? `${proxy}?target=${encodeURIComponent(input)}` : input;
-  const sep = targetUrl.includes("?") ? "&" : "?";
-
-  const queryJson = async (domain: string): Promise<{ rcode: number; ips: string[]; ms: number }> => {
+  const queryWire = async (domain: string): Promise<{ rcode: number; ips: string[]; ms: number }> => {
     const t0 = performance.now();
-    const res = await fetch(`${targetUrl}${sep}name=${encodeURIComponent(domain)}&type=1`, {
-      headers: { accept: "application/dns-json" },
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = (await res.json()) as { Status?: number; Answer?: Array<{ type: number; data: string }> };
-    const ips = (data.Answer ?? []).filter((a) => a.type === 1).map((a) => a.data);
-    return { rcode: data.Status ?? 0, ips, ms: performance.now() - t0 };
+    const ans = await browserDohQuery(input, domain, 1, false, 1);
+    return { rcode: ans.rcode, ips: ans.ips, ms: performance.now() - t0 };
   };
 
   try {
-    const probe = await queryJson("example.com");
+    const probe = await queryWire("example.com");
     if (probe.rcode !== 0 || probe.ips.length === 0) {
       throw new Error("No real A record returned for example.com");
     }
@@ -438,7 +429,7 @@ export async function testCustomDnsInBrowser(rawAddress: string): Promise<Custom
     let tested = 0;
     for (const domain of domains) {
       try {
-        const ans = await queryJson(domain);
+        const ans = await queryWire(domain);
         const isBlk =
           ans.rcode === 3 ||
           ans.rcode === 5 ||
@@ -462,10 +453,34 @@ export async function testCustomDnsInBrowser(rawAddress: string): Promise<Custom
   const trackers = await runCat("trackers", MY_DNS_TRACKERS.slice(0, 10));
   const overblock = await runCat("overblock", MY_DNS_CONTROLS);
 
+  // DNSSEC check
+  let validOk = 0;
+  let invalidOk = 0;
+  for (const d of ["cloudflare.com", "internetsociety.org"]) {
+    try {
+      const ans = await queryWire(d);
+      if (ans.rcode === 0 && ans.ips.length > 0) validOk++;
+      details.push({ category: "dnssec", domain: d, status: ans.rcode === 0 ? "allowed" : "error", rcode: ans.rcode });
+    } catch {
+      details.push({ category: "dnssec", domain: d, status: "error", rcode: null });
+    }
+  }
+  for (const d of ["dnssec-failed.org", "sigfail.verteiltesysteme.net"]) {
+    try {
+      const ans = await queryWire(d);
+      if (ans.rcode === 2) invalidOk++;
+      details.push({ category: "dnssec", domain: d, status: ans.rcode === 2 ? "blocked" : "allowed", rcode: ans.rcode });
+    } catch {
+      details.push({ category: "dnssec", domain: d, status: "error", rcode: null });
+    }
+  }
+  const dnssecLevel: CustomDnsTestResult["dnssec_level"] =
+    validOk === 2 && invalidOk === 2 ? "pass" : validOk === 2 && invalidOk === 1 ? "partial" : "fail";
+
   const times: number[] = [];
   for (const d of ["google.com", "cloudflare.com", "github.com"]) {
     try {
-      times.push((await queryJson(d)).ms);
+      times.push((await queryWire(d)).ms);
     } catch { /* ignore */ }
   }
   times.sort((a, b) => a - b);
@@ -482,7 +497,7 @@ export async function testCustomDnsInBrowser(rawAddress: string): Promise<Custom
     trackers_tested: trackers.tested,
     overblock_blocked: overblock.blocked,
     overblock_tested: overblock.tested,
-    dnssec_level: "unknown",
+    dnssec_level: dnssecLevel,
     details,
     error: null,
   };
