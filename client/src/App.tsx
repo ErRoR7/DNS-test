@@ -1543,13 +1543,13 @@ export function App() {
             <table className="w-full min-w-[860px] text-sm">
               <thead>
                 <tr className="text-left text-[var(--dim)]">
-                  <th className="px-3 py-2 font-medium"><span className="sr-only">Compare</span></th>
+                  <th className="relative px-3 py-2 font-medium"><span className="sr-only">Compare</span></th>
                   <th className="px-3 py-2 font-medium">Provider</th>
                   <th className="px-3 py-2 font-medium">Score</th>
                   <th className="px-3 py-2 font-medium">When</th>
                   <th className="px-3 py-2 font-medium">Latency</th>
                   {CATEGORIES.map((c) => <th key={c.key} className="px-3 py-2 font-medium">{c.label}</th>)}
-                  <th className="px-3 py-2 font-medium"><span className="sr-only">Actions</span></th>
+                  <th className="relative px-3 py-2 font-medium"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
