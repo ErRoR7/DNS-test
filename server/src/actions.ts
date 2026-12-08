@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import {
+  customDnsTestResultSchema,
   customProviderSchema,
   diffCategorySchema,
   domainLookupResultSchema,
@@ -24,6 +25,7 @@ import { dohQuery, hasRealA } from "./dns/doh";
 import { probeProviderProtocols } from "./dns/dot";
 import { checkResolverPrivacy } from "./dns/privacy";
 import { fastRunnerFor, pooled } from "./engine/pacer";
+import { runCustomDnsQuickTest } from "./runner/customDns";
 import {
   ensureWorkersRunning,
   getActiveWorkers,
@@ -867,6 +869,17 @@ export const Actions = {
       const def = CATALOG.find((p) => p.key === args.providerKey);
       if (!def) throw new Error(`Unknown provider: ${args.providerKey}`);
       return checkResolverPrivacy(def);
+    },
+  }),
+
+  testCustomDns: defineAction({
+    request: z.object({
+      address: z.string().trim().min(3).max(500),
+      label: z.string().trim().max(80).optional(),
+    }),
+    response: customDnsTestResultSchema,
+    async handler(_db, args) {
+      return runCustomDnsQuickTest(args.address);
     },
   }),
 };

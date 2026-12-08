@@ -10,6 +10,7 @@ import { isSinkhole } from "../dns/doh";
 import { classify, computeScore } from "../scoring/score";
 import { assertSafeDohUrl, csvCell, ipBlocked, normalizeDomain } from "../security/ssrf";
 import { latencyStats } from "../runner/suites";
+import { parseCustomDnsAddress } from "../runner/customDns";
 
 describe("SSRF guard", () => {
   it("blocks private, loopback, link-local, metadata, and TEST-NET IPs", () => {
@@ -227,5 +228,18 @@ describe("Database migrations and Actions integration", () => {
     ).rejects.toThrow();
 
     sqlite.close();
+  });
+});
+
+describe("Custom DNS address parser", () => {
+  it("parses DoH URLs, DoT hostnames, and IPv4/IPv6 plain DNS addresses", () => {
+    expect(parseCustomDnsAddress("https://dns.nextdns.io/abc123").protocol).toBe("doh");
+    expect(parseCustomDnsAddress("tls://dns.quad9.net").protocol).toBe("dot");
+    expect(parseCustomDnsAddress("dns.adguard-dns.com:853").protocol).toBe("dot");
+    expect(parseCustomDnsAddress("dns.adguard-dns.com").protocol).toBe("dot");
+    expect(parseCustomDnsAddress("1.1.1.1").protocol).toBe("tcp53");
+    expect(parseCustomDnsAddress("9.9.9.9:53").protocol).toBe("tcp53");
+    expect(parseCustomDnsAddress("2606:4700:4700::1111").protocol).toBe("tcp53");
+    expect(() => parseCustomDnsAddress("1.1.1.1:8080")).toThrow(/53|853/);
   });
 });

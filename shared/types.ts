@@ -221,6 +221,10 @@ export interface ActionMap {
     req: { providerKey: string };
     res: PrivacyCheckResult;
   };
+  testCustomDns: {
+    req: { address: string; label?: string };
+    res: CustomDnsTestResult;
+  };
 }
 
 export type SharedActionName = keyof ActionMap;
@@ -265,3 +269,28 @@ export const privacyCheckResultSchema = z.object({
 });
 
 export type PrivacyCheckResult = z.infer<typeof privacyCheckResultSchema>;
+
+export const customDnsTestResultSchema = z.object({
+  target: z.string(),
+  protocol: z.enum(["doh", "dot", "tcp53"]),
+  reachable: z.boolean(),
+  latency_median_ms: z.number().nullable(),
+  ads_blocked: z.number(),
+  ads_tested: z.number(),
+  trackers_blocked: z.number(),
+  trackers_tested: z.number(),
+  overblock_blocked: z.number(),
+  overblock_tested: z.number(),
+  dnssec_level: z.enum(["pass", "partial", "fail", "unknown"]),
+  details: z.array(
+    z.object({
+      category: z.string(),
+      domain: z.string(),
+      status: z.enum(["blocked", "allowed", "error"]),
+      rcode: z.number().nullable(),
+    }),
+  ),
+  error: z.string().nullable(),
+});
+
+export type CustomDnsTestResult = z.infer<typeof customDnsTestResultSchema>;

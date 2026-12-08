@@ -15,6 +15,7 @@ import {
   saveLocalCustomProvider,
   validateBrowserProvider,
 } from "./browserRunner";
+import { testCustomDnsInBrowser } from "./myDnsTest";
 
 export class ApiError extends Error {
   status: number;
@@ -160,6 +161,10 @@ async function browserFallback<K extends SharedActionName>(
       const def = snapshotCatalog.find((p) => p.key === a.providerKey);
       if (!def) throw new Error(`Unknown provider: ${a.providerKey}`);
       return (await checkPrivacyInBrowser(def)) as ActionMap[K]["res"];
+    }
+    case "testCustomDns": {
+      const a = args as ActionMap["testCustomDns"]["req"];
+      return (await testCustomDnsInBrowser(a.address)) as ActionMap[K]["res"];
     }
     case "probeProtocols":
       throw new Error(

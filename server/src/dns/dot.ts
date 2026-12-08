@@ -8,7 +8,7 @@ import { encodeQuery, parseResponse, QTYPE, type DnsAnswer } from "./wire";
 /**
  * Sends a length-prefixed RFC 1035 DNS query over a TCP or TLS (DoT) socket.
  */
-async function framedDnsQuery(
+export async function framedDnsQuery(
   mode: "tls" | "tcp",
   host: string,
   port: number,

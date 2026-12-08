@@ -8,12 +8,21 @@ import { HistoryView } from "./components/HistoryView";
 import { LeaderboardView } from "./components/LeaderboardView";
 import { LookupView } from "./components/LookupView";
 import { MethodologyView } from "./components/MethodologyView";
+import { MyDnsView } from "./components/MyDnsView";
 import { ProvidersView } from "./components/ProvidersView";
 import { QueuePanel } from "./components/QueuePanel";
 import { SamplesView } from "./components/SamplesView";
 
-type TabKey = "leaderboard" | "providers" | "lookup" | "history" | "samples" | "methodology";
-const VALID_TABS = new Set<TabKey>(["leaderboard", "providers", "lookup", "history", "samples", "methodology"]);
+type TabKey = "leaderboard" | "my-dns" | "providers" | "lookup" | "history" | "samples" | "methodology";
+const VALID_TABS = new Set<TabKey>([
+  "leaderboard",
+  "my-dns",
+  "providers",
+  "lookup",
+  "history",
+  "samples",
+  "methodology",
+]);
 
 function readUrlState() {
   try {
@@ -363,6 +372,7 @@ export function App() {
             {(
               [
                 { key: "leaderboard", label: "Leaderboard", count: leaderboard.length },
+                { key: "my-dns", label: "My DNS & Leak Test" },
                 { key: "providers", label: "Providers & Custom", count: providers.length + customProviders.length },
                 { key: "lookup", label: "Lookup & Protocols" },
                 { key: "history", label: "History & Trends", count: runs.length },
@@ -442,6 +452,16 @@ export function App() {
               setTab("history");
             }}
             onRerun={rerunFromRun}
+          />
+        )}
+
+        {tab === "my-dns" && (
+          <MyDnsView
+            onSaveAndBenchmarkDoh={(label, dohUrl) => {
+              setCpMessage(null);
+              saveCustomMut.mutate({ label, dohUrl });
+              setTab("providers");
+            }}
           />
         )}
 
