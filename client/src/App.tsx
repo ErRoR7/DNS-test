@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Job, Run } from "../../shared/types";
 import { api, isStaticMode, subscribeStaticMode } from "./api";
-import { clearLocalRuns, importRunsLocally, retryFailedBrowserJobs, subscribeBrowserQueue } from "./browserRunner";
+import { clearLocalRuns, getLocalRuns, importRunsLocally, retryFailedBrowserJobs, subscribeBrowserQueue } from "./browserRunner";
 import { buildRunsCsv, downloadFile } from "./format";
+import { CompareView } from "./components/CompareView";
 import { HistoryView } from "./components/HistoryView";
 import { LeaderboardView } from "./components/LeaderboardView";
 import { LookupView } from "./components/LookupView";
@@ -13,9 +14,10 @@ import { ProvidersView } from "./components/ProvidersView";
 import { QueuePanel } from "./components/QueuePanel";
 import { SamplesView } from "./components/SamplesView";
 
-type TabKey = "leaderboard" | "my-dns" | "providers" | "lookup" | "history" | "samples" | "methodology";
+type TabKey = "leaderboard" | "compare" | "my-dns" | "providers" | "lookup" | "history" | "samples" | "methodology";
 const VALID_TABS = new Set<TabKey>([
   "leaderboard",
+  "compare",
   "my-dns",
   "providers",
   "lookup",
@@ -23,6 +25,14 @@ const VALID_TABS = new Set<TabKey>([
   "samples",
   "methodology",
 ]);
+
+function readInitialTheme(): "dark" | "light" {
+  try {
+    const saved = localStorage.getItem("dns-test:theme:v1");
+    if (saved === "light" || saved === "dark") return saved;
+  } catch { /* ignore */ }
+  return "dark";
+}
 
 function readUrlState() {
   try {
@@ -36,11 +46,23 @@ function readUrlState() {
       .map((s) => Number(s))
       .filter((n) => Number.isInteger(n) && n > 0)
       .slice(0, 4);
+    const compareKeys = (sp.get("vs") ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, 4);
     const runParam = Number(sp.get("run"));
     const detailRunId = Number.isInteger(runParam) && runParam > 0 ? runParam : null;
-    return { tab, search, groupFilter, compareIds, detailRunId };
+    return { tab, search, groupFilter, compareIds, compareKeys, detailRunId };
   } catch {
-    return { tab: "leaderboard" as TabKey, search: "", groupFilter: "all", compareIds: [] as number[], detailRunId: null as number | null };
+    return {
+      tab: "leaderboard" as TabKey,
+      search: "",
+      groupFilter: "all",
+      compareIds: [] as number[],
+      compareKeys: [] as string[],
+      detailRunId: null as number | null,
+    };
   }
 }
 
@@ -48,6 +70,7 @@ export function App() {
   const queryClient = useQueryClient();
   const initial = useMemo(readUrlState, []);
   const [tab, setTab] = useState<TabKey>(initial.tab);
+  const [theme, setTheme] = useState<"dark" | "light">(readInitialTheme);
   const [search, setSearch] = useState(initial.search);
   const [groupFilter, setGroupFilter] = useState(initial.groupFilter);
   const [staticMode, setStaticMode] = useState(() => isStaticMode());
@@ -55,10 +78,18 @@ export function App() {
   const [customText, setCustomText] = useState("");
   const [cpMessage, setCpMessage] = useState<string | null>(null);
   const [compareIds, setCompareIds] = useState<number[]>(initial.compareIds);
+  const [compareKeys, setCompareKeys] = useState<string[]>(initial.compareKeys);
   const [detailRunId, setDetailRunId] = useState<number | null>(initial.detailRunId);
   const [diffPair, setDiffPair] = useState<[number, number] | null>(null);
   const [domainsRequested, setDomainsRequested] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem("dns-test:theme:v1", theme);
+    } catch { /* ignore */ }
+  }, [theme]);
 
   // Sync key view state to shareable URL query params
   useEffect(() => {
@@ -68,12 +99,13 @@ export function App() {
       if (search.trim()) sp.set("q", search.trim());
       if (groupFilter !== "all") sp.set("group", groupFilter);
       if (compareIds.length > 0) sp.set("compare", compareIds.join(","));
+      if (compareKeys.length > 0) sp.set("vs", compareKeys.join(","));
       if (detailRunId !== null) sp.set("run", String(detailRunId));
       const qs = sp.toString();
       const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`;
       window.history.replaceState(null, "", nextUrl);
     } catch { /* ignore */ }
-  }, [tab, search, groupFilter, compareIds, detailRunId]);
+  }, [tab, search, groupFilter, compareIds, compareKeys, detailRunId]);
 
   useEffect(() => subscribeStaticMode(() => setStaticMode(isStaticMode())), []);
 
@@ -410,6 +442,14 @@ export function App() {
                   }}
                 />
               </label>
+              <button
+                type="button"
+                className="btn btn-sm"
+                title={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
+                onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+              >
+                {theme === "dark" ? "☀ Light" : "☾ Dark"}
+              </button>
             </div>
           </div>
 
@@ -417,6 +457,7 @@ export function App() {
             {(
               [
                 { key: "leaderboard", label: "Leaderboard", count: leaderboard.length },
+                { key: "compare", label: "Compare" },
                 { key: "my-dns", label: "My DNS & Leak Test" },
                 { key: "providers", label: "Providers & Custom", count: providers.length + customProviders.length },
                 { key: "lookup", label: "Lookup & Protocols" },
@@ -443,21 +484,34 @@ export function App() {
         {staticMode && (
           <div className="banner banner-amber" role="status">
             <span>
-              <strong>Live browser mode (static host):</strong> 27 of 31 resolvers (including Quad9, DNS4EU, Control D,
-              HaGeZi, Cloudflare, Google, CleanBrowsing) run directly in your browser and auto-save locally. For AdGuard
-              &amp; OpenDNS (no CORS headers), add a CORS proxy in <strong>Lookup &amp; Protocols</strong> or run{" "}
-              <code>bun run start</code>.
+              <strong>Live browser mode:</strong>{" "}
+              {samplesQ.data?.sample_set_id ? (
+                <>
+                  Daily snapshot <code>{samplesQ.data.sample_set_id.slice(3, 13)}</code> loaded.{" "}
+                </>
+              ) : null}
+              28 of 30 resolvers run directly in your browser and auto-save locally (only OpenDNS requires the daily
+              GitHub Action or CORS proxy).
+              {hasLocalBrowserRuns && (
+                <>
+                  {" "}
+                  <strong>
+                    {getLocalRuns().length} local browser run{getLocalRuns().length === 1 ? "" : "s"} active.
+                  </strong>
+                </>
+              )}
             </span>
             {hasLocalBrowserRuns && (
               <button
                 type="button"
                 className="btn btn-sm"
+                title="Clear local browser overrides and show the latest daily GitHub snapshot"
                 onClick={() => {
                   clearLocalRuns();
                   invalidateAll();
                 }}
               >
-                Clear local runs
+                Sync to daily snapshot
               </button>
             )}
           </div>
@@ -513,6 +567,16 @@ export function App() {
               setTab("history");
             }}
             onRerun={rerunFromRun}
+          />
+        )}
+
+        {tab === "compare" && (
+          <CompareView
+            providers={providers}
+            latestByKey={latestByKey}
+            selectedKeys={compareKeys}
+            onSelectKeys={setCompareKeys}
+            onRerunProvider={(provider) => enqueueMut.mutate({ items: [{ providerKey: provider.key }] })}
           />
         )}
 

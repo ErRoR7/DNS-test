@@ -9,6 +9,14 @@ import type {
   Run,
   RunDetail,
 } from "../../shared/types";
+import {
+  base64UrlEncode,
+  encodeQuery,
+  hasRealA,
+  parseResponse,
+  type DnsAnswer,
+} from "../../shared/dnsWire";
+import { bandFor, classify, DNSSEC_INVALID, DNSSEC_VALID } from "../../shared/scoring";
 
 const LS_RUNS_KEY = "dns-test:browser-runs:v1";
 const LS_DETAILS_KEY = "dns-test:browser-details:v1";
@@ -90,9 +98,6 @@ const BROWSER_OVERBLOCK2 = [
   "amzn.to", "youtu.be", "wa.me", "ocsp.digicert.com", "sentry.io",
 ];
 
-const DNSSEC_VALID = ["cloudflare.com", "internetsociety.org"];
-const DNSSEC_INVALID = ["dnssec-failed.org", "bad-dnssec.wb.sidnlabs.nl", "sigfail.verteiltesysteme.net"];
-
 const LATENCY_CACHED_NAMES = [
   "google.com", "youtube.com", "facebook.com", "amazon.com",
   "netflix.com", "wikipedia.org", "github.com", "cloudflare.com",
@@ -101,177 +106,8 @@ const LATENCY_UNCACHED_ZONES = ["ietf.org", "w3.org", "mozilla.org", "apache.org
 const CONTROL_KEYS = new Set(["cloudflare", "google", "quad9-unfiltered", "controld-p0", "controld-uncensored"]);
 
 /* ------------------------------------------------------------------ */
-/* Browser DNS wire codec + DoH fetch                                  */
+/* Browser DoH fetch                                                   */
 /* ------------------------------------------------------------------ */
-
-interface DnsAnswer {
-  rcode: number;
-  ad?: boolean;
-  ips: string[];
-  txts?: string[];
-  ede: number[];
-  nsid: string | null;
-}
-
-function encodeQuery(name: string, qtype: number, nsid = false): Uint8Array {
-  const clean = name.trim().replace(/\.$/, "").toLowerCase();
-  const labels = clean.split(".").filter(Boolean);
-  const optRdlen = nsid ? 4 : 0;
-  let len = 12 + 1 + 4 + 11 + optRdlen;
-  for (const l of labels) len += 1 + l.length;
-  const buf = new Uint8Array(len);
-  const dv = new DataView(buf.buffer);
-  dv.setUint16(0, 0);
-  dv.setUint16(2, 0x0120); // RD=1, AD=1
-  dv.setUint16(4, 1);
-  dv.setUint16(10, 1); // OPT
-  let off = 12;
-  for (const l of labels) {
-    buf[off++] = l.length;
-    for (let i = 0; i < l.length; i++) buf[off++] = l.charCodeAt(i) & 0x7f;
-  }
-  buf[off++] = 0;
-  dv.setUint16(off, qtype);
-  dv.setUint16(off + 2, 1);
-  off += 4;
-  buf[off++] = 0;
-  dv.setUint16(off, 41);
-  dv.setUint16(off + 2, 1232);
-  dv.setUint32(off + 4, 0x00008000); // DO=1
-  dv.setUint16(off + 8, optRdlen);
-  if (nsid) {
-    dv.setUint16(off + 10, 3);
-    dv.setUint16(off + 12, 0);
-  }
-  return buf;
-}
-
-function skipName(buf: Uint8Array, off: number): number {
-  for (let guard = 0; guard < 128; guard++) {
-    if (off >= buf.length) return buf.length;
-    const l = buf[off]!;
-    if (l === 0) return off + 1;
-    if ((l & 0xc0) === 0xc0) return Math.min(buf.length, off + 2);
-    off += 1 + l;
-  }
-  return off;
-}
-
-function decodeTxt(buf: Uint8Array, start: number, len: number): string {
-  const decoder = new TextDecoder();
-  const parts: string[] = [];
-  let p = start;
-  const end = start + len;
-  while (p < end) {
-    const slen = buf[p++] ?? 0;
-    if (p + slen > end) break;
-    parts.push(decoder.decode(buf.subarray(p, p + slen)));
-    p += slen;
-  }
-  return parts.join("");
-}
-
-function parseResponse(buf: Uint8Array): DnsAnswer {
-  if (buf.length < 12) throw new Error("short DNS response");
-  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
-  const flags = dv.getUint16(2);
-  const ad = (flags & 0x0020) !== 0;
-  let rcode = flags & 0x000f;
-  const qd = dv.getUint16(4);
-  const an = dv.getUint16(6);
-  const ns = dv.getUint16(8);
-  const ar = dv.getUint16(10);
-  let off = 12;
-  for (let i = 0; i < qd; i++) {
-    off = skipName(buf, off) + 4;
-  }
-  const ips: string[] = [];
-  const txts: string[] = [];
-  const ede: number[] = [];
-  let nsid: string | null = null;
-  const total = an + ns + ar;
-  for (let i = 0; i < total; i++) {
-    off = skipName(buf, off);
-    if (off + 10 > buf.length) break;
-    const type = dv.getUint16(off);
-    const ttl = dv.getUint32(off + 4);
-    const rdlen = dv.getUint16(off + 8);
-    const rdata = off + 10;
-    if (rdata + rdlen > buf.length) break;
-    if (i < an && type === 1 && rdlen === 4) {
-      ips.push(`${buf[rdata]}.${buf[rdata + 1]}.${buf[rdata + 2]}.${buf[rdata + 3]}`);
-    } else if (i < an && type === 28 && rdlen === 16) {
-      const groups: string[] = [];
-      for (let g = 0; g < 8; g++) groups.push(dv.getUint16(rdata + g * 2).toString(16));
-      ips.push(groups.join(":"));
-    } else if (i < an && type === 16) {
-      txts.push(decodeTxt(buf, rdata, rdlen));
-    }
-    if (type === 41) {
-      const extRcode = (ttl >>> 24) & 0xff;
-      if (extRcode > 0) rcode = (extRcode << 4) | (rcode & 0x0f);
-      let p = rdata;
-      const end = rdata + rdlen;
-      while (p + 4 <= end) {
-        const code = dv.getUint16(p);
-        const olen = dv.getUint16(p + 2);
-        if (p + 4 + olen > end) break;
-        if (code === 15 && olen >= 2) ede.push(dv.getUint16(p + 4));
-        if (code === 3 && nsid === null && olen > 0) {
-          let s = "";
-          let printable = true;
-          for (let k = 0; k < olen; k++) {
-            const b = buf[p + 4 + k] ?? 0;
-            if (b < 0x20 || b > 0x7e) {
-              printable = false;
-              break;
-            }
-            s += String.fromCharCode(b);
-          }
-          if (printable && s.trim()) nsid = s.trim().slice(0, 120);
-        }
-        p += 4 + olen;
-      }
-    }
-    off = rdata + rdlen;
-  }
-  return { rcode, ad, ips, txts, ede, nsid };
-}
-
-function isSinkhole(ip: string): boolean {
-  const s = ip.trim().toLowerCase();
-  return (
-    s === "0.0.0.0" ||
-    s === "127.0.0.1" ||
-    s === "::" ||
-    s === "::1" ||
-    s === "0:0:0:0:0:0:0:0" ||
-    s === "0:0:0:0:0:0:0:1" ||
-    s.startsWith("146.112.61.")
-  );
-}
-
-function hasRealA(ans: DnsAnswer): boolean {
-  return ans.rcode === 0 && ans.ips.some((ip) => !isSinkhole(ip));
-}
-
-function classify(ans: DnsAnswer, canaryAlive: boolean): "blocked" | "allowed" | "error" {
-  if (ans.ede.includes(18)) return "error";
-  if (ans.ede.includes(15) || ans.ede.includes(16) || ans.ede.includes(17)) return "blocked";
-  if (ans.rcode === 2) return "error";
-  if (ans.rcode === 3) return "blocked";
-  if (ans.rcode === 5) return canaryAlive ? "blocked" : "error";
-  if (ans.rcode !== 0) return "error";
-  if (ans.ips.length === 0) return "blocked";
-  if (ans.ips.every(isSinkhole)) return "blocked";
-  return "allowed";
-}
-
-function base64UrlEncode(bytes: Uint8Array): string {
-  let bin = "";
-  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]!);
-  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
 
 function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
@@ -304,7 +140,7 @@ async function attemptDohOnce(
   if (mode === "wire-get") {
     // CORS-simple GET request: NO custom headers -> ZERO OPTIONS preflight!
     // Unlocks Quad9, DNS4EU, Control D, Cloudflare, Google, and CleanBrowsing directly in browsers.
-    const wire = encodeQuery(domain, qtype, nsid);
+    const wire = encodeQuery(domain, qtype, { nsid });
     const res = await fetchWithTimeout(`${targetUrl}${sep}dns=${base64UrlEncode(wire)}`, {
       method: "GET",
     });
@@ -314,7 +150,7 @@ async function attemptDohOnce(
   }
 
   if (mode === "proxy-post") {
-    const wire = encodeQuery(domain, qtype, nsid);
+    const wire = encodeQuery(domain, qtype, { nsid });
     const res = await fetchWithTimeout(targetUrl, {
       method: "POST",
       headers: { "content-type": "application/dns-message", accept: "application/dns-message" },
@@ -335,7 +171,7 @@ async function attemptDohOnce(
   const ips = (data.Answer ?? [])
     .filter((a) => a.type === qtype && (qtype === 1 || qtype === 28))
     .map((a) => a.data);
-  return { rcode: data.Status ?? 0, ips, ede: [], nsid: null };
+  return { rcode: data.Status ?? 0, ips, cnames: [], ede: [], nsid: null };
 }
 
 export async function browserDohQuery(
@@ -396,14 +232,6 @@ function percentile(sorted: number[], p: number): number {
   const lo = Math.floor(idx);
   const hi = Math.ceil(idx);
   return sorted[lo]! * (1 - (idx - lo)) + sorted[hi]! * (idx - lo);
-}
-
-function bandFor(score: number): string {
-  if (score >= 85) return "Excellent";
-  if (score >= 70) return "Strong";
-  if (score >= 55) return "Moderate";
-  if (score >= 40) return "Limited";
-  return "Minimal";
 }
 
 /* ------------------------------------------------------------------ */
@@ -971,8 +799,8 @@ async function executeBrowserJob(item: BrowserJobInternal): Promise<void> {
     const malRate = malware.tested > 0 ? malware.blocked / malware.tested : 0;
     const dnsPts = dnssecPoints ?? 0;
 
-    const securityScore = Math.round((30 * malRate + dnsPts) * 10) / 10;
-    const privacyScore = threatsOnly ? null : Math.round((20 * adsRate + 20 * trkRate) * 10) / 10;
+    const securityScore = Math.round((15 * malRate + dnsPts) * 10) / 10;
+    const privacyScore = threatsOnly ? null : Math.round((35 * adsRate + 35 * trkRate) * 10) / 10;
 
     let score: number | null = null;
     let band: string | null = null;
@@ -987,7 +815,7 @@ async function executeBrowserJob(item: BrowserJobInternal): Promise<void> {
     } else {
       const raw = threatsOnly
         ? 75 * malRate + dnsPts
-        : 35 * malRate + 25 * adsRate + 25 * trkRate + dnsPts;
+        : 35 * adsRate + 35 * trkRate + 15 * malRate + dnsPts;
       const avail = threatsOnly ? (dnssecPoints !== null ? 85 : 75) : dnssecPoints !== null ? 95 : 85;
       const base = (raw / avail) * 100;
       const overblockPenalty = Math.min(30, 5 * tier1.blocked + 1.5 * tier2.blocked);

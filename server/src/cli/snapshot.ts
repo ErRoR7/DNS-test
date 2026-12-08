@@ -65,7 +65,19 @@ async function main() {
 
     const catalog = await Actions.getCatalog.handler(db, {});
     const sampleInfo = await Actions.getSampleInfo.handler(db, {});
-    const listRuns = await Actions.listRuns.handler(db, { limit: 300 });
+    const rawRuns = await Actions.listRuns.handler(db, { limit: 2000 });
+
+    // Retain up to 30 most recent snapshots per provider (plus custom runs) so
+    // daily GitHub Actions refreshes preserve 30-day trends without unbounded growth.
+    const MAX_PER_PROVIDER = 30;
+    const perProviderCount = new Map<string, number>();
+    const prunedRuns = rawRuns.runs.filter((r) => {
+      const count = perProviderCount.get(r.provider_key) ?? 0;
+      if (count >= MAX_PER_PROVIDER) return false;
+      perProviderCount.set(r.provider_key, count + 1);
+      return true;
+    });
+    const listRuns = { ...rawRuns, runs: prunedRuns };
 
     const todayRuns = listRuns.runs.filter((r) => r.sample_set_id === samples.sample_set_id);
     const completedToday = todayRuns.filter((r) => r.status === "complete").length;
@@ -79,7 +91,7 @@ async function main() {
       JSON.stringify({ getCatalog: catalog, getSampleInfo: sampleInfo, listRuns }, null, 2),
       "utf8",
     );
-    console.log(`[snapshot] Wrote ${listRuns.runs.length} total runs to ${outPath}`);
+    console.log(`[snapshot] Wrote ${listRuns.runs.length} retained runs to ${outPath}`);
   } finally {
     sqlite.close();
   }

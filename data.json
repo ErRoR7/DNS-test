@@ -5,349 +5,337 @@
         "key": "hagezi-light",
         "label": "HaGeZi Light",
         "group": "privacy",
+        "scope": "Ads & Trackers",
+        "tier": "~81k entries — minimal, lowest breakage",
         "dohUrl": "https://freedns.controld.com/x-hagezi-light",
         "ips": "76.76.2.37",
         "dot": "x-hagezi-light.freedns.controld.com",
         "note": "HaGeZi Multi Light via Control D. Ads, trackers, annoyances at the gentlest level.",
-        "tier": "~81k entries — minimal, lowest breakage",
-        "scope": "Ads & Trackers",
-        "host_group": "controld"
+        "hostGroup": "controld"
       },
       {
         "key": "hagezi-normal",
         "label": "HaGeZi Normal",
         "group": "privacy",
+        "scope": "Ads & Trackers",
+        "tier": "~178k entries",
         "dohUrl": "https://freedns.controld.com/x-hagezi-normal",
         "ips": "76.76.2.40",
         "dot": "x-hagezi-normal.freedns.controld.com",
         "note": "HaGeZi Multi Normal via Control D.",
-        "tier": "~178k entries",
-        "scope": "Ads & Trackers",
-        "host_group": "controld"
+        "hostGroup": "controld"
       },
       {
         "key": "hagezi-pro",
         "label": "HaGeZi Pro",
         "group": "privacy",
+        "scope": "Ads & Trackers",
+        "tier": "~224k entries — HaGeZi's recommended default",
         "dohUrl": "https://freedns.controld.com/x-hagezi-pro",
         "ips": "76.76.2.41",
         "dot": "x-hagezi-pro.freedns.controld.com",
         "note": "HaGeZi Multi Pro via Control D. The tier HaGeZi recommends for most setups.",
-        "tier": "~224k entries — HaGeZi's recommended default",
-        "scope": "Ads & Trackers",
-        "host_group": "controld"
+        "hostGroup": "controld"
       },
       {
         "key": "hagezi-proplus",
         "label": "HaGeZi Pro++",
         "group": "privacy",
+        "scope": "Ads & Trackers",
+        "tier": "~240k entries",
         "dohUrl": "https://freedns.controld.com/x-hagezi-proplus",
         "ips": "76.76.2.42",
         "dot": "x-hagezi-proplus.freedns.controld.com",
         "note": "HaGeZi Multi Pro++ via Control D. Pro plus extra tracker/telemetry lists.",
-        "tier": "~240k entries",
-        "scope": "Ads & Trackers",
-        "host_group": "controld"
+        "hostGroup": "controld"
       },
       {
         "key": "hagezi-ultimate",
         "label": "HaGeZi Ultimate",
         "group": "privacy",
+        "scope": "Ads & Trackers",
+        "tier": "~269k entries — highest breakage risk",
         "dohUrl": "https://freedns.controld.com/x-hagezi-ultimate",
         "ips": "76.76.2.45",
         "dot": "x-hagezi-ultimate.freedns.controld.com",
         "note": "HaGeZi Multi Ultimate via Control D. Everything, including aggressive lists; expect some false positives.",
-        "tier": "~269k entries — highest breakage risk",
-        "scope": "Ads & Trackers",
-        "host_group": "controld"
+        "hostGroup": "controld"
       },
       {
         "key": "x-oisd",
         "label": "OISD — Full (via Control D)",
         "group": "privacy",
+        "scope": "All-in-One",
         "dohUrl": "https://freedns.controld.com/x-oisd",
         "ips": "—",
         "dot": "x-oisd.freedns.controld.com",
         "note": "OISD Full community blocklist hosted by Control D: ads, malware, phishing, tracking; prioritizes functionality over blocking.",
-        "tier": null,
-        "scope": "All-in-One",
-        "host_group": "controld"
+        "hostGroup": "controld"
       },
       {
         "key": "x-oisd-basic",
         "label": "OISD — Basic (via Control D)",
         "group": "privacy",
+        "scope": "Ads & Trackers",
         "dohUrl": "https://freedns.controld.com/x-oisd-basic",
         "ips": "—",
         "dot": "x-oisd-basic.freedns.controld.com",
         "note": "OISD Basic community blocklist hosted by Control D: smaller variant focusing on ads and mobile app ads.",
-        "tier": null,
-        "scope": "Ads & Trackers",
-        "host_group": "controld"
+        "hostGroup": "controld"
       },
       {
         "key": "x-stevenblack",
         "label": "StevenBlack Unified (via Control D)",
         "group": "privacy",
+        "scope": "All-in-One",
         "dohUrl": "https://freedns.controld.com/x-stevenblack",
         "ips": "—",
         "dot": "x-stevenblack.freedns.controld.com",
         "note": "StevenBlack unified hosts community blocklist hosted by Control D: curated sources blocking adware and malware.",
-        "tier": null,
-        "scope": "All-in-One",
-        "host_group": "controld"
+        "hostGroup": "controld"
       },
       {
         "key": "x-1hosts-lite",
         "label": "1Hosts — Lite (via Control D)",
         "group": "privacy",
+        "scope": "All-in-One",
         "dohUrl": "https://freedns.controld.com/x-1hosts-lite",
         "ips": "—",
         "dot": "x-1hosts-lite.freedns.controld.com",
         "note": "1Hosts Lite community blocklist hosted by Control D: ads, trackers, and malware, prioritizing functionality.",
-        "tier": null,
-        "scope": "All-in-One",
-        "host_group": "controld"
+        "hostGroup": "controld"
       },
       {
         "key": "x-1hosts-xtra",
         "label": "1Hosts — Xtra (via Control D)",
         "group": "privacy",
+        "scope": "All-in-One",
         "dohUrl": "https://freedns.controld.com/x-1hosts-xtra",
         "ips": "—",
         "dot": "x-1hosts-xtra.freedns.controld.com",
         "note": "1Hosts Xtra community blocklist hosted by Control D: ads, trackers, and malware, prioritizing privacy.",
-        "tier": null,
-        "scope": "All-in-One",
-        "host_group": "controld"
+        "hostGroup": "controld"
       },
       {
         "key": "x-adguard",
         "label": "AdGuard Filter (via Control D)",
         "group": "privacy",
+        "scope": "Ads & Trackers",
         "dohUrl": "https://freedns.controld.com/x-adguard",
         "ips": "—",
         "dot": "x-adguard.freedns.controld.com",
         "note": "AdGuard's simplified domain-names filter, hosted as a community blocklist by Control D.",
-        "tier": null,
-        "scope": "Ads & Trackers",
-        "host_group": "controld"
+        "hostGroup": "controld"
       },
       {
         "key": "controld-p2",
         "label": "Control D — Ads & Tracking (p2)",
         "group": "privacy",
+        "scope": "All-in-One",
         "dohUrl": "https://freedns.controld.com/p2",
         "ips": "76.76.2.2",
         "dot": "p2.freedns.controld.com",
         "note": "Free preset: malware + ads + trackers.",
-        "tier": null,
-        "scope": "All-in-One",
-        "host_group": "controld"
+        "hostGroup": "controld"
       },
       {
         "key": "controld-p3",
         "label": "Control D — Ads, Tracking & Social (p3)",
         "group": "privacy",
+        "scope": "All-in-One",
         "dohUrl": "https://freedns.controld.com/p3",
         "ips": "76.76.2.3",
         "dot": "p3.freedns.controld.com",
         "note": "Free preset: p2 plus social-network blocking.",
-        "tier": null,
-        "scope": "All-in-One",
-        "host_group": "controld"
+        "hostGroup": "controld"
       },
       {
         "key": "controld-family",
         "label": "Control D — Family",
         "group": "privacy",
+        "scope": "Family",
         "dohUrl": "https://freedns.controld.com/family",
         "ips": "76.76.2.4",
         "dot": "family.freedns.controld.com",
         "note": "Free preset: p3 plus adult content, gambling and dating.",
-        "tier": null,
-        "scope": "Family",
-        "host_group": "controld"
+        "hostGroup": "controld"
       },
       {
         "key": "cloudflare-family",
         "label": "Cloudflare Family (1.1.1.3)",
         "group": "privacy",
+        "scope": "Family",
         "dohUrl": "https://family.cloudflare-dns.com/dns-query",
         "ips": "1.1.1.3 · 1.0.0.3",
         "dot": "family.cloudflare-dns.com",
         "note": "Security filtering plus adult-content blocking.",
-        "tier": null,
-        "scope": "Family",
-        "host_group": "cloudflare"
+        "hostGroup": "cloudflare"
       },
       {
         "key": "cleanbrowsing-family",
         "label": "CleanBrowsing Family",
         "group": "privacy",
+        "scope": "Family",
         "dohUrl": "https://doh.cleanbrowsing.org/doh/family-filter/",
         "ips": "185.228.168.168 · 185.228.169.168",
         "dot": "family-filter-dns.cleanbrowsing.org",
         "note": "Security filtering plus adult content, mixed content and safe search enforcement.",
-        "tier": null,
-        "scope": "Family",
-        "host_group": "cleanbrowsing"
+        "hostGroup": "cleanbrowsing"
       },
       {
         "key": "opendns-familyshield",
         "label": "OpenDNS FamilyShield",
         "group": "privacy",
+        "scope": "Family",
         "dohUrl": "https://doh.familyshield.opendns.com/dns-query",
         "ips": "208.67.222.123 · 208.67.220.123",
         "dot": "dns.familyshield.opendns.com",
         "note": "OpenDNS with adult-content categories pre-blocked, no account needed.",
-        "tier": null,
-        "scope": "Family",
-        "host_group": "opendns"
+        "hostGroup": "opendns"
+      },
+      {
+        "key": "dns4eu-noads",
+        "label": "DNS4EU Protective + AdBlock",
+        "group": "privacy",
+        "scope": "All-in-One",
+        "dohUrl": "https://noads.joindns4.eu/dns-query",
+        "ips": "86.54.11.13 · 86.54.11.213",
+        "dot": "noads.joindns4.eu",
+        "note": "EU-funded resolver (Whalebone). Protective + ad-blocking variant: malware/phishing and ads; EU jurisdiction, no-logs policy.",
+        "hostGroup": "dns4eu"
       },
       {
         "key": "hagezi-tif",
         "label": "HaGeZi TIF",
         "group": "threats",
+        "scope": "Security-Only",
+        "tier": "~1M entries — threats only",
         "dohUrl": "https://freedns.controld.com/x-hagezi-tif",
         "ips": "76.76.2.46",
         "dot": "x-hagezi-tif.freedns.controld.com",
         "note": "HaGeZi Threat Intelligence Feeds via Control D: malware, phishing, NRD, DGA, fake shops. Meant to run alongside a Multi tier, not instead of one.",
-        "tier": "~1M entries — threats only",
-        "scope": "Security-Only",
-        "host_group": "controld"
+        "hostGroup": "controld"
       },
       {
         "key": "cloudflare-security",
         "label": "Cloudflare Security (1.1.1.2)",
         "group": "threats",
+        "scope": "Security-Only",
         "dohUrl": "https://security.cloudflare-dns.com/dns-query",
         "ips": "1.1.1.2 · 1.0.0.2",
         "dot": "security.cloudflare-dns.com",
         "note": "Malware/phishing filtering only; no ad or tracker blocking.",
-        "tier": null,
-        "scope": "Security-Only",
-        "host_group": "cloudflare"
+        "hostGroup": "cloudflare"
       },
       {
         "key": "quad9",
         "label": "Quad9",
         "group": "threats",
+        "scope": "Security-Only",
         "dohUrl": "https://dns.quad9.net/dns-query",
         "ips": "9.9.9.9 · 149.112.112.112",
         "dot": "dns.quad9.net",
-        "note": "Swiss non-profit; 20+ threat feeds, no IP logging. Malware/phishing only — never ads. Note: Quad9 DoH requires HTTP/2; Bun fetch may fail with HTTP 505/reset depending on runtime support.",
-        "tier": null,
-        "scope": "Security-Only",
-        "host_group": "quad9"
+        "note": "Swiss non-profit; 20+ threat feeds, no IP logging. Malware/phishing only — never ads.",
+        "hostGroup": "quad9"
       },
       {
         "key": "cleanbrowsing-security",
         "label": "CleanBrowsing Security",
         "group": "threats",
+        "scope": "Security-Only",
         "dohUrl": "https://doh.cleanbrowsing.org/doh/security-filter/",
         "ips": "185.228.168.9 · 185.228.169.9",
         "dot": "security-filter-dns.cleanbrowsing.org",
         "note": "Malware/phishing filtering only.",
-        "tier": null,
-        "scope": "Security-Only",
-        "host_group": "cleanbrowsing"
+        "hostGroup": "cleanbrowsing"
       },
       {
         "key": "controld-p1",
         "label": "Control D — Malware (p1)",
         "group": "threats",
+        "scope": "Security-Only",
         "dohUrl": "https://freedns.controld.com/p1",
         "ips": "76.76.2.1",
         "dot": "p1.freedns.controld.com",
         "note": "Free preset: malware/phishing only, plus Control D's IP-based blocking of malicious ranges. Canada (Windscribe).",
-        "tier": null,
-        "scope": "Security-Only",
-        "host_group": "controld"
+        "hostGroup": "controld"
       },
       {
         "key": "opendns",
         "label": "OpenDNS",
         "group": "threats",
+        "scope": "Security-Only",
         "dohUrl": "https://doh.opendns.com/dns-query",
         "ips": "208.67.222.222 · 208.67.220.220",
         "dot": "dns.opendns.com",
         "note": "Cisco. Phishing protection by default; category filtering needs an account. Blocked queries land on its guide pages (146.112.61.0/24).",
-        "tier": null,
-        "scope": "Security-Only",
-        "host_group": "opendns"
+        "hostGroup": "opendns"
       },
       {
         "key": "dns4eu",
         "label": "DNS4EU Protective",
         "group": "threats",
+        "scope": "Security-Only",
         "dohUrl": "https://protective.joindns4.eu/dns-query",
-        "ips": "86.54.11.13 · 86.54.11.213",
+        "ips": "86.54.11.1 · 86.54.11.201",
         "dot": "protective.joindns4.eu",
-        "note": "EU-funded resolver (Whalebone). Protective variant blocks malware/phishing and ads; EU jurisdiction, no-logs policy.",
-        "tier": null,
-        "scope": "All-in-One",
-        "host_group": "dns4eu"
+        "note": "EU-funded resolver (Whalebone). Protective variant blocks malware/phishing only; EU jurisdiction, no-logs policy.",
+        "hostGroup": "dns4eu"
       },
       {
         "key": "cloudflare",
         "label": "Cloudflare (unfiltered)",
         "group": "unfiltered",
+        "scope": "Control",
         "dohUrl": "https://cloudflare-dns.com/dns-query",
         "ips": "1.1.1.1 · 1.0.0.1",
         "dot": "cloudflare-dns.com",
         "note": "Control resolver — no filtering. US company; query logs deleted within 24h per its privacy policy.",
-        "tier": null,
-        "scope": "Control",
-        "host_group": "cloudflare"
+        "hostGroup": "cloudflare"
       },
       {
         "key": "google",
         "label": "Google Public DNS",
         "group": "unfiltered",
+        "scope": "Control",
         "dohUrl": "https://dns.google/dns-query",
         "ips": "8.8.8.8 · 8.8.4.4",
         "dot": "dns.google",
         "note": "Control resolver — no filtering. US; temporary logs ~24–48h, permanent logs anonymized per Google.",
-        "tier": null,
-        "scope": "Control",
-        "host_group": "google"
+        "hostGroup": "google"
       },
       {
         "key": "quad9-unfiltered",
         "label": "Quad9 Unfiltered",
         "group": "unfiltered",
+        "scope": "Control",
         "dohUrl": "https://dns10.quad9.net/dns-query",
         "ips": "9.9.9.10 · 149.112.112.10",
         "dot": "dns10.quad9.net",
         "note": "Quad9 with no threat filtering (still DNSSEC-validating). Same HTTP/2 caveat as Quad9.",
-        "tier": null,
-        "scope": "Control",
-        "host_group": "quad9"
+        "hostGroup": "quad9"
       },
       {
         "key": "controld-p0",
         "label": "Control D — Unfiltered (p0)",
         "group": "unfiltered",
+        "scope": "Control",
         "dohUrl": "https://freedns.controld.com/p0",
         "ips": "76.76.2.0 · 76.76.10.0",
         "dot": "p0.freedns.controld.com",
         "note": "Free preset: no filtering at all — Control D as a plain resolver. Canada (Windscribe).",
-        "tier": null,
-        "scope": "Control",
-        "host_group": "controld"
+        "hostGroup": "controld"
       },
       {
         "key": "controld-uncensored",
         "label": "Control D — Uncensored",
         "group": "unfiltered",
+        "scope": "Control",
         "dohUrl": "https://freedns.controld.com/uncensored",
         "ips": "76.76.2.5 · 76.76.10.5",
         "dot": "uncensored.freedns.controld.com",
         "note": "Free 'Advanced' preset: blocks nothing; unblocks domains censored in various countries. Canada (Windscribe).",
-        "tier": null,
-        "scope": "Control",
-        "host_group": "controld"
+        "hostGroup": "controld"
       }
     ]
   },

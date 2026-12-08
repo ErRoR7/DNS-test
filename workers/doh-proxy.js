@@ -18,6 +18,7 @@ const ALLOWED_HOSTS = new Set([
   "dns.quad9.net",
   "dns10.quad9.net",
   "protective.joindns4.eu",
+  "noads.joindns4.eu",
   "dns.dns4eu.eu",
   "dns.google",
 ]);

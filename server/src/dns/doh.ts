@@ -1,5 +1,4 @@
 import * as http2 from "node:http2";
-import { parseIpv6Groups } from "../security/ssrf";
 import { encodeQuery, parseResponse, QTYPE, type DnsAnswer } from "./wire";
 
 export const QUERY_TIMEOUT_MS = 5000;
@@ -295,28 +294,4 @@ export async function dohQuery(
   }
 }
 
-export function isSinkhole(ip: string): boolean {
-  const clean = ip.trim().toLowerCase();
-  if (clean === "0.0.0.0" || clean === "127.0.0.1") return true;
-  if (clean.startsWith("146.112.61.")) return true; // OpenDNS guide range
-  if (clean.includes(":")) {
-    const g = parseIpv6Groups(clean);
-    if (!g) return false;
-    const zeroPrefix = (n: number) => g.slice(0, n).every((v) => v === 0);
-    if (zeroPrefix(7) && (g[7] === 0 || g[7] === 1)) return true;
-    if (zeroPrefix(5) && g[5] === 0xffff) {
-      const a = (g[6]! >> 8) & 0xff;
-      const b = g[6]! & 0xff;
-      const c = (g[7]! >> 8) & 0xff;
-      const d = g[7]! & 0xff;
-      if ((a === 0 && b === 0 && c === 0 && d === 0) || (a === 127 && b === 0 && c === 0 && d === 1)) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
-export function hasRealA(ans: DnsAnswer): boolean {
-  return ans.rcode === 0 && ans.ips.some((ip) => !isSinkhole(ip));
-}
+export { hasRealA, isSinkhole } from "./wire";

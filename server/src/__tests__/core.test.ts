@@ -211,7 +211,7 @@ describe("Database migrations and Actions integration", () => {
     migrate(db, { migrationsFolder: resolve(process.cwd(), "drizzle") });
 
     const catalog = await Actions.getCatalog.handler(db, {});
-    expect(catalog.providers.length).toBe(29);
+    expect(catalog.providers.length).toBe(30);
 
     const imported = await Actions.importBaseline.handler(db, {});
     expect(imported.imported).toBe(12);

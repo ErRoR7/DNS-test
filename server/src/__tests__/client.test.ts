@@ -1,0 +1,70 @@
+import { describe, expect, it } from "bun:test";
+import { base64UrlEncode, encodeQuery, hasRealA, isSinkhole, parseResponse, QTYPE } from "../../../shared/dnsWire";
+import { bandFor, classify, computeScore, DNSSEC_INVALID, DNSSEC_VALID, trackForScope } from "../../../shared/scoring";
+import { CATALOG } from "../data/catalog";
+
+describe("Shared DNS wire & scoring parity (client/server)", () => {
+  it("encodes base64url RFC 8484 wire queries without padding", () => {
+    const wire = encodeQuery("example.com", QTYPE.A, { nsid: true });
+    const b64 = base64UrlEncode(wire);
+    expect(b64).not.toContain("+");
+    expect(b64).not.toContain("/");
+    expect(b64).not.toContain("=");
+    expect(b64.length).toBeGreaterThan(20);
+  });
+
+  it("uses only valid broken-DNSSEC test domains (no dead bad-dnssec.wb.sidnlabs.nl)", () => {
+    expect(DNSSEC_VALID.length).toBe(2);
+    expect(DNSSEC_INVALID.length).toBe(3);
+    expect(DNSSEC_INVALID).toContain("rhybar.cz");
+    expect(DNSSEC_INVALID).not.toContain("bad-dnssec.wb.sidnlabs.nl");
+  });
+
+  it("scores Privacy-track resolvers with calibrated 35/35/15/5/10 weights", () => {
+    const res = computeScore({
+      isControl: false,
+      track: trackForScope("All-in-One"),
+      adsBlocked: 100,
+      adsTested: 100,
+      trackersBlocked: 100,
+      trackersTested: 100,
+      malwareBlocked: 20,
+      malwareTested: 200,
+      nrdBlocked: 0,
+      nrdTested: 40,
+      tier1Blocked: 0,
+      tier2Blocked: 0,
+      overblockTested: 40,
+      dnssecPoints: 10,
+      errorRate: 0,
+    });
+    // 35 + 35 + 1.5 + 0 + 10 = 81.5 -> 82 (Strong)
+    expect(res.score).toBe(82);
+    expect(res.band).toBe("Strong");
+    expect(res.status).toBe("complete");
+  });
+
+  it("classifies sinkholes and real A answers consistently", () => {
+    expect(isSinkhole("0.0.0.0")).toBe(true);
+    expect(isSinkhole("146.112.61.106")).toBe(true);
+    expect(isSinkhole("93.184.216.34")).toBe(false);
+    expect(hasRealA({ rcode: 0, ips: ["93.184.216.34"], cnames: [], ede: [], nsid: null })).toBe(true);
+    expect(hasRealA({ rcode: 0, ips: ["0.0.0.0"], cnames: [], ede: [], nsid: null })).toBe(false);
+    expect(classify({ rcode: 0, ips: ["0.0.0.0"], cnames: [], ede: [], nsid: null }, true)).toBe("blocked");
+    expect(bandFor(90)).toBe("Excellent");
+  });
+
+  it("rejects short DNS wire responses cleanly", () => {
+    expect(() => parseResponse(new Uint8Array([1, 2, 3]))).toThrow("short DNS response");
+  });
+
+  it("keeps catalog DNS4EU scopes and Control D AdGuard entry accurate", () => {
+    const dns4eu = CATALOG.find((p) => p.key === "dns4eu");
+    const dns4euNoAds = CATALOG.find((p) => p.key === "dns4eu-noads");
+    expect(dns4eu?.scope).toBe("Security-Only");
+    expect(dns4euNoAds?.scope).toBe("All-in-One");
+    expect(dns4euNoAds?.dohUrl).toBe("https://noads.joindns4.eu/dns-query");
+    expect(CATALOG.some((p) => p.key === "x-adguard")).toBe(true);
+    expect(CATALOG.some((p) => p.key === "adguard" || p.key === "adguard-family")).toBe(false);
+  });
+});

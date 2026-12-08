@@ -8,7 +8,7 @@ export function MethodologyView() {
 
         <div className="formula-box">
           <div>
-            <strong>Privacy track</strong> = clamp( 35×malware + 25×ads + 25×trackers + 5×NRD + DNSSEC − Overblock −
+            <strong>Privacy track</strong> = clamp( 35×ads + 35×trackers + 15×malware + 5×NRD + DNSSEC − Overblock −
             Errors, 0, 100 )
           </div>
           <div>

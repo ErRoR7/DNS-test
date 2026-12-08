@@ -1,4 +1,6 @@
 import type { CustomDnsTestResult } from "../../shared/types";
+import { isSinkhole } from "../../shared/dnsWire";
+import { DNSSEC_INVALID, DNSSEC_VALID } from "../../shared/scoring";
 import { browserDohQuery } from "./browserRunner";
 
 export interface IpInfo {
@@ -434,7 +436,7 @@ export async function testCustomDnsInBrowser(rawAddress: string): Promise<Custom
           ans.rcode === 3 ||
           ans.rcode === 5 ||
           ans.ips.length === 0 ||
-          ans.ips.every((ip) => ip === "0.0.0.0" || ip === "127.0.0.1" || ip.startsWith("146.112.61."));
+          ans.ips.every(isSinkhole);
         if (ans.rcode === 2) {
           details.push({ category, domain, status: "error", rcode: ans.rcode });
         } else {
@@ -456,7 +458,7 @@ export async function testCustomDnsInBrowser(rawAddress: string): Promise<Custom
   // DNSSEC check
   let validOk = 0;
   let invalidOk = 0;
-  for (const d of ["cloudflare.com", "internetsociety.org"]) {
+  for (const d of DNSSEC_VALID) {
     try {
       const ans = await queryWire(d);
       if (ans.rcode === 0 && ans.ips.length > 0) validOk++;
@@ -465,7 +467,7 @@ export async function testCustomDnsInBrowser(rawAddress: string): Promise<Custom
       details.push({ category: "dnssec", domain: d, status: "error", rcode: null });
     }
   }
-  for (const d of ["dnssec-failed.org", "sigfail.verteiltesysteme.net"]) {
+  for (const d of DNSSEC_INVALID) {
     try {
       const ans = await queryWire(d);
       if (ans.rcode === 2) invalidOk++;
@@ -475,7 +477,11 @@ export async function testCustomDnsInBrowser(rawAddress: string): Promise<Custom
     }
   }
   const dnssecLevel: CustomDnsTestResult["dnssec_level"] =
-    validOk === 2 && invalidOk === 2 ? "pass" : validOk === 2 && invalidOk === 1 ? "partial" : "fail";
+    validOk === DNSSEC_VALID.length && invalidOk === DNSSEC_INVALID.length
+      ? "pass"
+      : validOk === DNSSEC_VALID.length && invalidOk === DNSSEC_INVALID.length - 1
+        ? "partial"
+        : "fail";
 
   const times: number[] = [];
   for (const d of ["google.com", "cloudflare.com", "github.com"]) {
