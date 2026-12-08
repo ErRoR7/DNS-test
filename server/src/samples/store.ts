@@ -125,7 +125,12 @@ export async function fetchReservoirSample(
       const head = await fetch(url, { method: "HEAD", signal: ctrl.signal, redirect: "follow" });
       const totalBytes = Number(head.headers.get("content-length"));
       const acceptsRanges = (head.headers.get("accept-ranges") ?? "").toLowerCase().includes("bytes");
-      if (acceptsRanges && Number.isFinite(totalBytes) && totalBytes > maxBytes) {
+      // Range windows are only valid on identity-encoded bodies: when the
+      // response is gzip/br encoded, content-length counts compressed bytes
+      // and a mid-stream slice cannot be decompressed (ZlibError). Encoded
+      // feeds fall back to streaming from the start with the byte cap.
+      const encoded = (head.headers.get("content-encoding") ?? "identity").toLowerCase() !== "identity";
+      if (!encoded && acceptsRanges && Number.isFinite(totalBytes) && totalBytes > maxBytes) {
         const start = Math.floor(Math.random() * (totalBytes - maxBytes));
         const end = Math.min(totalBytes - 1, start + maxBytes - 1);
         headers = { Range: `bytes=${start}-${end}` };
