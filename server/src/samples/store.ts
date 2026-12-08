@@ -15,11 +15,19 @@ import { pooled, shuffle } from "../engine/pacer";
 const PHISHING_URL = "https://raw.githubusercontent.com/mitchellkrogza/Phishing.Database/master/phishing-domains-ACTIVE.txt";
 const CERTPL_URL = "https://hole.cert.pl/domains/v2/domains.txt";
 const OPENPHISH_URL = "https://openphish.com/feed.txt";
+const URLHAUS_URL = "https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-domains.txt";
 const C2_HOSTS_URL = "https://blocklistproject.github.io/Lists/malware.txt";
 const NRD_URL = "https://raw.githubusercontent.com/hagezi/nrd/main/domains/nrd7.txt";
 const D3WARD_URL = "https://raw.githubusercontent.com/d3ward/toolz/master/src/d3host.txt";
 const WSB_URL = "https://raw.githubusercontent.com/crazy-max/WindowsSpyBlocker/master/data/hosts/spy.txt";
+const FIREBOG_ADGUARD_URL = "https://v.firebog.net/hosts/AdguardDNS.txt";
+const FIREBOG_EASYPRIVACY_URL = "https://v.firebog.net/hosts/Easyprivacy.txt";
+const PGL_YOYO_URL = "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=nohtml&showintro=0";
+const STEVENBLACK_URL = "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts";
+const OISD_SMALL_URL = "https://small.oisd.nl/domainswild2";
 
+const CURATED_ADS_SLICE = 70;
+const CURATED_TRACKERS_SLICE = 65;
 const MALWARE_SAMPLE = 520;
 const NRD_SAMPLE = 170;
 const SAMPLE_MAX_AGE_MS = 24 * 3600 * 1000;
@@ -76,7 +84,7 @@ export function extractFeedDomain(line: string, format: "domains" | "hosts" | "u
   if (!trimmed || trimmed.startsWith("#") || trimmed.startsWith("!") || trimmed.startsWith("//")) return null;
   let candidate = "";
   if (format === "domains") {
-    candidate = trimmed.split(/\s+/)[0] ?? "";
+    candidate = (trimmed.split(/\s+/)[0] ?? "").replace(/^\*\./, "");
   } else if (format === "hosts") {
     const parts = trimmed.split(/\s+/);
     if (parts.length >= 2 && (parts[0] === "0.0.0.0" || parts[0] === "127.0.0.1" || parts[0] === "::" || parts[0] === "::1")) {
@@ -97,10 +105,10 @@ export function extractFeedDomain(line: string, format: "domains" | "hosts" | "u
 }
 
 /**
- * Streams a feed with a 4MB byte cap and Vitter reservoir sampling.
- * Keeps the timeout active for the entire stream read, follows safe redirects
- * on trusted feed URLs, and discards any partial mid-line fragment when cut
- * at the byte cap.
+ * Streams a feed with a byte cap and Vitter reservoir sampling.
+ * For large feeds (> maxBytes) that support HTTP Range requests, picks a random
+ * byte window across the file so alphabetically sorted feeds (like 18MB NRD)
+ * are sampled uniformly across A–Z rather than biased to the beginning.
  */
 export async function fetchReservoirSample(
   url: string,
@@ -111,9 +119,24 @@ export async function fetchReservoirSample(
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), FEED_FETCH_TIMEOUT_MS);
   try {
-    const res = await fetch(url, { signal: ctrl.signal, redirect: "follow" });
+    let headers: Record<string, string> | undefined;
+    let usedRange = false;
+    try {
+      const head = await fetch(url, { method: "HEAD", signal: ctrl.signal, redirect: "follow" });
+      const totalBytes = Number(head.headers.get("content-length"));
+      const acceptsRanges = (head.headers.get("accept-ranges") ?? "").toLowerCase().includes("bytes");
+      if (acceptsRanges && Number.isFinite(totalBytes) && totalBytes > maxBytes) {
+        const start = Math.floor(Math.random() * (totalBytes - maxBytes));
+        const end = Math.min(totalBytes - 1, start + maxBytes - 1);
+        headers = { Range: `bytes=${start}-${end}` };
+        usedRange = true;
+      }
+    } catch { /* fall back to standard GET */ }
+
+    const res = await fetch(url, { signal: ctrl.signal, redirect: "follow", headers });
     if (!res.ok) throw new Error(`feed HTTP ${res.status}`);
     if (!res.body) return { domains: [], rawSeen: 0 };
+    const isPartial = usedRange && res.status === 206;
 
     const reservoir: string[] = [];
     const seen = new Set<string>();
@@ -137,6 +160,7 @@ export async function fetchReservoirSample(
     let bytesRead = 0;
     let leftover = "";
     let truncated = false;
+    let skipFirstLine = isPartial;
 
     try {
       for (;;) {
@@ -147,7 +171,13 @@ export async function fetchReservoirSample(
         const text = leftover + decoder.decode(value, { stream: true });
         const lines = text.split(/\r?\n/);
         leftover = lines.pop() ?? "";
-        for (const line of lines) consider(line);
+        for (const line of lines) {
+          if (skipFirstLine) {
+            skipFirstLine = false;
+            continue;
+          }
+          consider(line);
+        }
         if (bytesRead >= maxBytes) {
           truncated = true;
           try {
@@ -156,8 +186,8 @@ export async function fetchReservoirSample(
           break;
         }
       }
-      // Only consider leftover if we reached natural EOF (not a mid-line 4MB cut)
-      if (!truncated && leftover) consider(leftover);
+      // Only consider leftover if we reached natural EOF (not a mid-line byte cut)
+      if (!truncated && !isPartial && leftover) consider(leftover);
     } finally {
       reader.releaseLock();
     }
@@ -317,53 +347,81 @@ async function buildSamples(): Promise<SampleSet[]> {
     pushTagged(category, list.length, validated, sourceDate);
   };
 
-  const feedCandidates = async (url: string, source: string, n: number): Promise<Array<{ domain: string; source: string }>> => {
+  const feedCandidates = async (
+    url: string,
+    format: "domains" | "hosts" | "urls",
+    source: string,
+    n: number,
+  ): Promise<Array<{ domain: string; source: string }>> => {
     try {
-      const r = await fetchReservoirSample(url, "hosts", n);
+      const r = await fetchReservoirSample(url, format, n);
       return r.domains.map((d) => ({ domain: d, source }));
     } catch {
       return [];
     }
   };
 
-  const [d3wardAll, wsbCandidates] = await Promise.all([
-    feedCandidates(D3WARD_URL, "d3ward", 240),
-    feedCandidates(WSB_URL, "windowsspyblocker", 200),
-  ]);
+  const [d3wardAll, wsbCandidates, firebogAdguard, pglYoyo, stevenBlack, firebogEasyPrivacy, oisdSmall] =
+    await Promise.all([
+      feedCandidates(D3WARD_URL, "hosts", "d3ward", 140),
+      feedCandidates(WSB_URL, "hosts", "windowsspyblocker", 120),
+      feedCandidates(FIREBOG_ADGUARD_URL, "domains", "firebog-adguard", 120),
+      feedCandidates(PGL_YOYO_URL, "domains", "pgl-yoyo", 80),
+      feedCandidates(STEVENBLACK_URL, "hosts", "stevenblack", 100),
+      feedCandidates(FIREBOG_EASYPRIVACY_URL, "domains", "firebog-easyprivacy", 130),
+      feedCandidates(OISD_SMALL_URL, "domains", "oisd-small", 90),
+    ]);
 
-  // Split d3ward candidates disjointly between ads and trackers so identical
+  // Split multi-purpose feeds disjointly between ads and trackers so identical
   // domains are never double-counted across both Privacy-track categories.
   const d3Shuffled = shuffle(d3wardAll);
   const halfD3 = Math.ceil(d3Shuffled.length / 2);
   const d3ForAds = d3Shuffled.slice(0, halfD3);
   const d3ForTrackers = d3Shuffled.slice(halfD3);
 
+  const sbShuffled = shuffle(stevenBlack);
+  const halfSb = Math.ceil(sbShuffled.length / 2);
+  const sbForAds = sbShuffled.slice(0, halfSb);
+  const sbForTrackers = sbShuffled.slice(halfSb);
+
+  const curatedAds = shuffle(ADS_DOMAINS).slice(0, CURATED_ADS_SLICE);
+  const curatedTrackers = shuffle(TRACKER_DOMAINS).slice(0, CURATED_TRACKERS_SLICE);
+
+  const adsExtra = shuffle([...d3ForAds, ...firebogAdguard, ...pglYoyo, ...sbForAds]).slice(0, 140);
+  const adsDomainSet = new Set([...curatedAds, ...adsExtra.map((x) => x.domain)]);
+  const trackersExtra = shuffle([...d3ForTrackers, ...wsbCandidates, ...firebogEasyPrivacy, ...oisdSmall, ...sbForTrackers])
+    .filter((x) => !adsDomainSet.has(x.domain))
+    .slice(0, 140);
+
   const pushAugmented = async (
     category: string,
     list: string[],
     extra: Array<{ domain: string; source: string }>,
   ) => {
-    const candidates = [...list.map((d) => ({ domain: d, source: "curated" })), ...extra];
+    const candidates = shuffle([...list.map((d) => ({ domain: d, source: "curated" })), ...extra]);
     const validated = await validateTagged(candidates);
-    pushTagged(category, candidates.length, validated, "curated list + community test feeds");
+    pushTagged(category, candidates.length, validated, `random sample (${today})`);
   };
 
-  await pushAugmented("ads", ADS_DOMAINS, d3ForAds);
-  await pushAugmented("trackers", TRACKER_DOMAINS, [...d3ForTrackers, ...wsbCandidates]);
-  await pushCurated("overblock1", OVERBLOCK_TIER1, "curated list");
-  await pushCurated("overblock2", OVERBLOCK_TIER2, "curated list");
+  await pushAugmented("ads", curatedAds, adsExtra);
+  await pushAugmented("trackers", curatedTrackers, trackersExtra);
+  await pushCurated("overblock1", shuffle(OVERBLOCK_TIER1), "curated list");
+  await pushCurated("overblock2", shuffle(OVERBLOCK_TIER2), "curated list");
   {
-    const validated = await validateCnameCloaksTagged(CNAME_CANDIDATES.map((d) => ({ domain: d, source: "curated" })));
+    const validated = await validateCnameCloaksTagged(
+      shuffle(CNAME_CANDIDATES).map((d) => ({ domain: d, source: "curated" })),
+    );
     pushTagged("cname", CNAME_CANDIDATES.length, validated, "curated list");
   }
 
   let malwareRawCount = 0;
   const malwareCandidates: Array<{ domain: string; source: string }> = [];
   const malwareFeeds: Array<{ url: string; format: "domains" | "hosts" | "urls"; count: number; source: string }> = [
-    { url: PHISHING_URL, format: "domains", count: 150, source: "phishing-db" },
+    { url: PHISHING_URL, format: "domains", count: 140, source: "phishing-db" },
     { url: CERTPL_URL, format: "domains", count: 100, source: "cert-pl" },
     { url: OPENPHISH_URL, format: "urls", count: 60, source: "openphish" },
-    { url: C2_HOSTS_URL, format: "hosts", count: 220, source: "blocklist-malware" },
+    { url: URLHAUS_URL, format: "domains", count: 120, source: "urlhaus" },
+    { url: C2_HOSTS_URL, format: "hosts", count: 180, source: "blocklist-malware" },
   ];
   for (const feed of malwareFeeds) {
     try {
@@ -389,7 +447,7 @@ async function buildSamples(): Promise<SampleSet[]> {
         const phishValidated = validated.filter(
           (v) => v.source === "phishing-db" || v.source === "cert-pl" || v.source === "openphish",
         );
-        const c2Validated = validated.filter((v) => v.source === "blocklist-malware");
+        const c2Validated = validated.filter((v) => v.source === "blocklist-malware" || v.source === "urlhaus");
         if (phishValidated.length > 0) pushTagged("malware_phish", malwareRawCount, phishValidated, today);
         if (c2Validated.length > 0) pushTagged("malware_c2", malwareRawCount, c2Validated, today);
       }

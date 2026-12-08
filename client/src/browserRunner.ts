@@ -556,7 +556,213 @@ export function enqueueBrowserTests(
   return { job_ids: jobIds, enqueued, skipped_duplicates: skipped };
 }
 
-function kickBrowserWorkers() {
+interface BrowserSampleBatch {
+  setId: string;
+  ads: Array<{ domain: string; source: string }>;
+  trackers: Array<{ domain: string; source: string }>;
+  malware: Array<{ domain: string; source: string }>;
+  nrd: Array<{ domain: string; source: string }>;
+  overblock1: string[];
+  overblock2: string[];
+  liveCount: number;
+}
+
+const DOMAIN_RE = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
+
+function shuffleArr<T>(arr: readonly T[]): T[] {
+  const out = [...arr];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j]!, out[i]!];
+  }
+  return out;
+}
+
+function parseBrowserFeedLine(line: string, format: "hosts" | "domains"): string | null {
+  const trimmed = line.trim();
+  if (!trimmed || trimmed.startsWith("#") || trimmed.startsWith("!")) return null;
+  let candidate = "";
+  if (format === "domains") {
+    candidate = (trimmed.split(/\s+/)[0] ?? "").replace(/^\*\./, "");
+  } else {
+    const parts = trimmed.split(/\s+/);
+    if (parts.length >= 2 && (parts[0] === "0.0.0.0" || parts[0] === "127.0.0.1")) {
+      candidate = parts[1] ?? "";
+    } else if (parts.length === 1) {
+      candidate = parts[0] ?? "";
+    }
+  }
+  const clean = candidate.toLowerCase().replace(/\.$/, "");
+  if (!clean || clean === "localhost" || clean.startsWith("localhost.")) return null;
+  return DOMAIN_RE.test(clean) ? clean : null;
+}
+
+async function fetchBrowserFeedSample(
+  url: string,
+  format: "hosts" | "domains",
+  k: number,
+  approxBytes?: number,
+): Promise<string[]> {
+  try {
+    let headers: Record<string, string> | undefined;
+    let isPartial = false;
+    const windowBytes = 256 * 1024;
+    if (approxBytes && approxBytes > windowBytes) {
+      const start = Math.floor(Math.random() * (approxBytes - windowBytes));
+      headers = { Range: `bytes=${start}-${start + windowBytes - 1}` };
+      isPartial = true;
+    }
+    const res = await fetchWithTimeout(url, { method: "GET", headers }, 4500);
+    if (!res.ok) return [];
+    const text = await res.text();
+    const lines = text.split(/\r?\n/);
+    if (isPartial && res.status === 206 && lines.length > 2) {
+      lines.shift();
+      lines.pop();
+    }
+    const reservoir: string[] = [];
+    const seen = new Set<string>();
+    let n = 0;
+    for (const line of lines) {
+      const d = parseBrowserFeedLine(line, format);
+      if (!d || seen.has(d)) continue;
+      seen.add(d);
+      n++;
+      if (reservoir.length < k) reservoir.push(d);
+      else {
+        const j = Math.floor(Math.random() * n);
+        if (j < k) reservoir[j] = d;
+      }
+    }
+    return reservoir;
+  } catch {
+    return [];
+  }
+}
+
+async function validateLiveCandidates(
+  candidates: Array<{ domain: string; source: string }>,
+  limit: number,
+): Promise<Array<{ domain: string; source: string }>> {
+  const unique: Array<{ domain: string; source: string }> = [];
+  const seen = new Set<string>();
+  for (const c of candidates) {
+    if (seen.has(c.domain)) continue;
+    seen.add(c.domain);
+    unique.push(c);
+  }
+  const checked = await pooled(
+    unique.slice(0, limit * 2),
+    8,
+    async (c) => {
+      try {
+        const ans = await browserDohQuery("https://cloudflare-dns.com/dns-query", c.domain, 1, false, 0);
+        return hasRealA(ans) ? c : null;
+      } catch {
+        return null;
+      }
+    },
+    10,
+  );
+  return checked.filter((x): x is { domain: string; source: string } => x !== null).slice(0, limit);
+}
+
+let activeBatchPromise: Promise<BrowserSampleBatch> | null = null;
+
+function getBrowserSampleBatch(): Promise<BrowserSampleBatch> {
+  if (activeBatchPromise) return activeBatchPromise;
+  activeBatchPromise = (async () => {
+    const [sb, d3, wsb, phish, nrdRaw] = await Promise.all([
+      fetchBrowserFeedSample("https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts", "hosts", 50, 610_000),
+      fetchBrowserFeedSample("https://raw.githubusercontent.com/d3ward/toolz/master/src/d3host.txt", "hosts", 30),
+      fetchBrowserFeedSample(
+        "https://raw.githubusercontent.com/crazy-max/WindowsSpyBlocker/master/data/hosts/spy.txt",
+        "hosts",
+        24,
+      ),
+      fetchBrowserFeedSample(
+        "https://raw.githubusercontent.com/mitchellkrogza/Phishing.Database/master/phishing-domains-ACTIVE.txt",
+        "domains",
+        40,
+        3_500_000,
+      ),
+      fetchBrowserFeedSample("https://raw.githubusercontent.com/hagezi/nrd/main/domains/nrd7.txt", "domains", 36, 17_000_000),
+    ]);
+
+    const sbShuf = shuffleArr(sb);
+    const d3Shuf = shuffleArr(d3);
+    const halfSb = Math.ceil(sbShuf.length / 2);
+    const halfD3 = Math.ceil(d3Shuf.length / 2);
+
+    const curatedAds = shuffleArr(BROWSER_ADS)
+      .slice(0, 28)
+      .map((domain) => ({ domain, source: "curated" }));
+    const curatedTrackers = shuffleArr(BROWSER_TRACKERS)
+      .slice(0, 28)
+      .map((domain) => ({ domain, source: "curated" }));
+    const curatedMalware = shuffleArr(BROWSER_MALWARE)
+      .slice(0, 10)
+      .map((domain) => ({ domain, source: "curated" }));
+
+    const [liveAds, liveTrackers, livePhish, liveNrd] = await Promise.all([
+      validateLiveCandidates(
+        [
+          ...sbShuf.slice(0, halfSb).map((domain) => ({ domain, source: "stevenblack" })),
+          ...d3Shuf.slice(0, halfD3).map((domain) => ({ domain, source: "d3ward" })),
+        ],
+        25,
+      ),
+      validateLiveCandidates(
+        [
+          ...wsb.map((domain) => ({ domain, source: "windowsspyblocker" })),
+          ...d3Shuf.slice(halfD3).map((domain) => ({ domain, source: "d3ward" })),
+          ...sbShuf.slice(halfSb).map((domain) => ({ domain, source: "stevenblack" })),
+        ],
+        25,
+      ),
+      validateLiveCandidates(
+        phish.map((domain) => ({ domain, source: "phishing-db" })),
+        20,
+      ),
+      validateLiveCandidates(
+        nrdRaw.map((domain) => ({ domain, source: "hagezi-nrd7" })),
+        16,
+      ),
+    ]);
+
+    const dedupeTagged = (list: Array<{ domain: string; source: string }>, exclude?: Set<string>) => {
+      const seen = new Set<string>(exclude ?? []);
+      const out: Array<{ domain: string; source: string }> = [];
+      for (const item of list) {
+        if (seen.has(item.domain)) continue;
+        seen.add(item.domain);
+        out.push(item);
+      }
+      return shuffleArr(out);
+    };
+
+    const ads = dedupeTagged([...curatedAds, ...liveAds]);
+    const adsSet = new Set(ads.map((a) => a.domain));
+    const trackers = dedupeTagged([...curatedTrackers, ...liveTrackers], adsSet);
+    const malware = dedupeTagged([...curatedMalware, ...livePhish]);
+    const nrd = dedupeTagged(liveNrd);
+    const stamp = new Date().toISOString().slice(0, 19).replace("T", "-").replace(/:/g, "");
+
+    return {
+      setId: `browser-live-${stamp}`,
+      ads,
+      trackers,
+      malware,
+      nrd,
+      overblock1: shuffleArr(BROWSER_OVERBLOCK1),
+      overblock2: shuffleArr(BROWSER_OVERBLOCK2),
+      liveCount: liveAds.length + liveTrackers.length + livePhish.length + liveNrd.length,
+    };
+  })();
+  return activeBatchPromise;
+}
+
+function kickBrowserWorkers(): void {
   while (activeBrowserWorkers < 2) {
     const runningGroups = new Set(queueItems.filter((q) => q.job.status === "running").map((q) => q.hostGroup));
     const next = queueItems.find((q) => q.job.status === "queued" && !runningGroups.has(q.hostGroup));
@@ -564,11 +770,18 @@ function kickBrowserWorkers() {
     activeBrowserWorkers++;
     next.job.status = "running";
     next.job.started_at = new Date().toISOString();
-    next.job.phase = "Checking endpoint";
+    next.job.phase = "Sampling live feeds";
     notifyQueue();
 
     void executeBrowserJob(next).finally(() => {
       activeBrowserWorkers--;
+      if (
+        activeBrowserWorkers === 0 &&
+        !queueItems.some((q) => q.job.status === "queued" || q.job.status === "running")
+      ) {
+        // Reset batch so the next run draws a brand-new random sample
+        activeBatchPromise = null;
+      }
       notifyQueue();
       kickBrowserWorkers();
     });
@@ -578,13 +791,16 @@ function kickBrowserWorkers() {
 async function executeBrowserJob(item: BrowserJobInternal): Promise<void> {
   const { job, dohUrl } = item;
   const customList = item.customDomains?.filter((d) => d.includes(".")) ?? [];
+  const batch = await getBrowserSampleBatch();
+
   const total =
     1 +
-    BROWSER_ADS.length +
-    BROWSER_TRACKERS.length +
-    BROWSER_MALWARE.length +
-    BROWSER_OVERBLOCK1.length +
-    BROWSER_OVERBLOCK2.length +
+    batch.ads.length +
+    batch.trackers.length +
+    batch.malware.length +
+    batch.nrd.length +
+    batch.overblock1.length +
+    batch.overblock2.length +
     DNSSEC_VALID.length +
     DNSSEC_INVALID.length +
     customList.length +
@@ -608,6 +824,8 @@ async function executeBrowserJob(item: BrowserJobInternal): Promise<void> {
 
   try {
     // 1. Connectivity + CORS probe
+    job.phase = "Checking endpoint";
+    notifyQueue();
     try {
       const probe = await browserDohQuery(dohUrl, "example.com");
       if (!hasRealA(probe)) {
@@ -633,10 +851,10 @@ async function executeBrowserJob(item: BrowserJobInternal): Promise<void> {
       canaryRcode = null;
     }
 
-    const runCat = async (phase: string, domains: string[]) => {
+    const runCat = async (phase: string, entries: Array<{ domain: string; source: string }>) => {
       job.phase = phase;
       notifyQueue();
-      const detail = await pooled(domains, 4, async (domain): Promise<DetailEntry> => {
+      const detail = await pooled(entries, 4, async ({ domain, source }): Promise<DetailEntry> => {
         try {
           const ans = await browserDohQuery(dohUrl, domain);
           const status = classify(ans, canaryAlive);
@@ -646,11 +864,11 @@ async function executeBrowserJob(item: BrowserJobInternal): Promise<void> {
             rcode: ans.rcode,
             ede: ans.ede,
             ips: ans.ips,
-            source: "curated",
+            source,
             ...(ans.rcode === 5 ? { canaryRcode } : {}),
           };
         } catch {
-          return { domain, status: "error", source: "curated" };
+          return { domain, status: "error", source };
         } finally {
           tick();
         }
@@ -660,12 +878,25 @@ async function executeBrowserJob(item: BrowserJobInternal): Promise<void> {
       return { blocked, tested: detail.length - errors, errors, total: detail.length, detail };
     };
 
-    const tier1 = await runCat("Overblocking (Tier 1)", BROWSER_OVERBLOCK1);
-    const tier2 = await runCat("Overblocking (Tier 2)", BROWSER_OVERBLOCK2);
-    const ads = await runCat("Ads", BROWSER_ADS);
-    const trackers = await runCat("Trackers", BROWSER_TRACKERS);
-    const malware = await runCat("Malware / phishing", BROWSER_MALWARE);
-    const custom = customList.length > 0 ? await runCat("Your domains", customList) : null;
+    const tier1 = await runCat(
+      "Overblocking (Tier 1)",
+      batch.overblock1.map((domain) => ({ domain, source: "curated" })),
+    );
+    const tier2 = await runCat(
+      "Overblocking (Tier 2)",
+      batch.overblock2.map((domain) => ({ domain, source: "curated" })),
+    );
+    const ads = await runCat("Ads", batch.ads);
+    const trackers = await runCat("Trackers", batch.trackers);
+    const malware = await runCat("Malware / phishing", batch.malware);
+    const nrd = batch.nrd.length > 0 ? await runCat("Newly registered (NRD)", batch.nrd) : null;
+    const custom =
+      customList.length > 0
+        ? await runCat(
+            "Your domains",
+            customList.map((domain) => ({ domain, source: "custom" })),
+          )
+        : null;
 
     // 3. DNSSEC
     job.phase = "DNSSEC";
@@ -785,26 +1016,32 @@ async function executeBrowserJob(item: BrowserJobInternal): Promise<void> {
     const warm = stats(warmTimes);
     const uncached = stats(uncachedTimes);
 
+    const nrdTotal = nrd?.total ?? 0;
+    const nrdErrors = nrd?.errors ?? 0;
+    const nrdBlocked = nrd?.blocked ?? 0;
+    const nrdTested = nrd?.tested ?? 0;
+
     const scoredQueries =
-      ads.total + trackers.total + malware.total + tier1.total + tier2.total + dnssecTotal + 23;
+      ads.total + trackers.total + malware.total + nrdTotal + tier1.total + tier2.total + dnssecTotal + 23;
     const scoredErrors =
-      ads.errors + trackers.errors + malware.errors + tier1.errors + tier2.errors + dnssecErrors + latencyFailures;
+      ads.errors + trackers.errors + malware.errors + nrdErrors + tier1.errors + tier2.errors + dnssecErrors + latencyFailures;
     const errorRate = scoredQueries > 0 ? scoredErrors / scoredQueries : 0;
 
-    // Score calculation (browser-live runs mark partial because NRD/large malware feeds require server)
     const isControl = CONTROL_KEYS.has(job.provider_key);
     const threatsOnly = item.scope === "Security-Only";
     const adsRate = ads.tested > 0 ? ads.blocked / ads.tested : 0;
     const trkRate = trackers.tested > 0 ? trackers.blocked / trackers.tested : 0;
     const malRate = malware.tested > 0 ? malware.blocked / malware.tested : 0;
+    const nrdRate = nrdTested > 0 ? nrdBlocked / nrdTested : 0;
+    const nrdOk = nrdTested >= 8;
     const dnsPts = dnssecPoints ?? 0;
 
-    const securityScore = Math.round((15 * malRate + dnsPts) * 10) / 10;
+    const securityScore = Math.round((15 * malRate + (nrdOk ? 5 * nrdRate : 0) + dnsPts) * 10) / 10;
     const privacyScore = threatsOnly ? null : Math.round((35 * adsRate + 35 * trkRate) * 10) / 10;
 
     let score: number | null = null;
     let band: string | null = null;
-    let scoreStatus = "partial";
+    let scoreStatus = nrdOk && dnssecPoints !== null ? "complete" : "partial";
 
     if (isControl) {
       scoreStatus = "control";
@@ -813,10 +1050,16 @@ async function executeBrowserJob(item: BrowserJobInternal): Promise<void> {
     } else if (tier1.blocked >= 4) {
       scoreStatus = "high-overblock";
     } else {
-      const raw = threatsOnly
-        ? 75 * malRate + dnsPts
-        : 35 * adsRate + 35 * trkRate + 15 * malRate + dnsPts;
-      const avail = threatsOnly ? (dnssecPoints !== null ? 85 : 75) : dnssecPoints !== null ? 95 : 85;
+      let raw = threatsOnly ? 75 * malRate : 35 * adsRate + 35 * trkRate + 15 * malRate;
+      let avail = threatsOnly ? 75 : 85;
+      if (nrdOk) {
+        raw += (threatsOnly ? 15 : 5) * nrdRate;
+        avail += threatsOnly ? 15 : 5;
+      }
+      if (dnssecPoints !== null) {
+        raw += dnsPts;
+        avail += 10;
+      }
       const base = (raw / avail) * 100;
       const overblockPenalty = Math.min(30, 5 * tier1.blocked + 1.5 * tier2.blocked);
       const errorPenalty = errorRate <= 0.02 ? 0 : (10 * (errorRate - 0.02)) / 0.13;
@@ -852,15 +1095,18 @@ async function executeBrowserJob(item: BrowserJobInternal): Promise<void> {
       trackers_tested: trackers.tested,
       malware_blocked: malware.blocked,
       malware_tested: malware.tested,
-      nrd_blocked: 0,
-      nrd_tested: 0,
+      nrd_blocked: nrdBlocked,
+      nrd_tested: nrdTested,
       tier1_blocked: tier1.blocked,
       tier1_tested: tier1.tested,
       tier2_blocked: tier2.blocked,
       tier2_tested: tier2.tested,
       tier1_errors: tier1.errors,
       tier2_errors: tier2.errors,
-      churn_note: "Measured live from your browser (compact curated set; NRD & full malware feeds run on server).",
+      churn_note:
+        batch.liveCount > 0
+          ? `Measured live from your browser (${batch.liveCount} randomly sampled live-feed domains + randomized curated set).`
+          : "Measured live from your browser (randomized curated set; live GitHub feeds unreachable).",
       dnssec_pass: dnssecLevel === "pass",
       dnssec_level: dnssecLevel,
       scoring_version: 3,
@@ -880,7 +1126,7 @@ async function executeBrowserJob(item: BrowserJobInternal): Promise<void> {
       custom_blocked: custom ? custom.blocked : null,
       custom_tested: custom ? custom.tested : null,
       sample_date: today,
-      sample_set_id: "browser-live",
+      sample_set_id: batch.setId,
       status: scoreStatus === "unreliable" ? "unreliable" : "complete",
       error: null,
       created_at: new Date().toISOString(),
@@ -892,7 +1138,7 @@ async function executeBrowserJob(item: BrowserJobInternal): Promise<void> {
       malware: malware.detail,
       malware_phish: [],
       malware_c2: [],
-      nrd: [],
+      nrd: nrd?.detail ?? [],
       custom: custom?.detail ?? [],
       overblock1: tier1.detail,
       overblock2: tier2.detail,
