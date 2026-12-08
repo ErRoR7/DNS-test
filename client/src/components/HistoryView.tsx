@@ -37,6 +37,7 @@ interface HistoryViewProps {
   detailPending: boolean;
   detailError: Error | null;
   onDeleteRun: (runId: number) => void;
+  onRerun: (run: Run) => void;
 }
 
 export function HistoryView({
@@ -59,6 +60,7 @@ export function HistoryView({
   detailPending,
   detailError,
   onDeleteRun,
+  onRerun,
 }: HistoryViewProps) {
   const groupOfRun = (r: Run): string => providers.find((p) => p.key === r.provider_key)?.group ?? "custom";
 
@@ -489,11 +491,19 @@ export function HistoryView({
                             <button
                               type="button"
                               className="btn btn-sm"
+                              disabled={!!job}
+                              onClick={() => onRerun(r)}
+                            >
+                              {job ? (job.status === "running" ? "Running…" : "Queued…") : "Re-run"}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-sm"
                               onClick={() => onSetDetailRunId(detailRunId === r.id ? null : r.id)}
                             >
                               Domains
                             </button>
-                            {!staticMode && (
+                            {(!staticMode || r.runner_config_version === "browser") && (
                               <button
                                 type="button"
                                 className="btn btn-sm btn-danger"

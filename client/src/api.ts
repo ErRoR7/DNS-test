@@ -1,4 +1,18 @@
-import type { ActionMap, SharedActionName } from "../../shared/types";
+import type { ActionMap, Provider, Run, SharedActionName } from "../../shared/types";
+import {
+  cancelBrowserJob,
+  deleteLocalCustomProvider,
+  deleteLocalRun,
+  diffLocalRuns,
+  enqueueBrowserTests,
+  getBrowserQueueStatus,
+  getBrowserSampleDomains,
+  getLocalCustomProviders,
+  getLocalRunDetail,
+  getLocalRuns,
+  saveLocalCustomProvider,
+  validateBrowserProvider,
+} from "./browserRunner";
 
 export class ApiError extends Error {
   status: number;
@@ -8,17 +22,6 @@ export class ApiError extends Error {
     this.status = status;
   }
 }
-
-const STATIC_READ_ACTIONS = new Set<string>([
-  "listRuns",
-  "getCatalog",
-  "getSampleInfo",
-  "getQueueStatus",
-  "listCustomProviders",
-]);
-
-const STATIC_UNAVAILABLE_MESSAGE =
-  "Read-only static snapshot — run the local server (`bun run start`) to execute live DNS tests.";
 
 type StaticDataset = Record<string, unknown>;
 
@@ -66,7 +69,11 @@ function loadStaticData(): Promise<StaticDataset> {
   return staticDataPromise;
 }
 
-async function staticFallback(name: string, originalError: unknown): Promise<unknown> {
+async function browserFallback<K extends SharedActionName>(
+  name: K,
+  args: ActionMap[K]["req"],
+  originalError: unknown,
+): Promise<ActionMap[K]["res"]> {
   let data: StaticDataset;
   try {
     data = await loadStaticData();
@@ -74,14 +81,81 @@ async function staticFallback(name: string, originalError: unknown): Promise<unk
     throw originalError;
   }
   markStaticMode();
-  if (!STATIC_READ_ACTIONS.has(name)) {
-    throw new Error(STATIC_UNAVAILABLE_MESSAGE);
+
+  const snapshotCatalog = ((data.getCatalog as { providers?: Provider[] } | undefined)?.providers ?? []) as Provider[];
+  const snapshotRuns = ((data.listRuns as { runs?: Run[] } | undefined)?.runs ?? []) as Run[];
+
+  switch (name) {
+    case "getCatalog":
+      return (data.getCatalog ?? { providers: [] }) as ActionMap[K]["res"];
+    case "getSampleInfo":
+      return (data.getSampleInfo ?? { samples: [], sample_set_id: "", note: null }) as ActionMap[K]["res"];
+    case "getSampleDomains":
+      return getBrowserSampleDomains() as ActionMap[K]["res"];
+    case "listRuns": {
+      const local = getLocalRuns();
+      const merged = [...local, ...snapshotRuns].sort(
+        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+      );
+      return { runs: merged } as ActionMap[K]["res"];
+    }
+    case "getQueueStatus":
+      return getBrowserQueueStatus() as ActionMap[K]["res"];
+    case "enqueueTests": {
+      const a = args as ActionMap["enqueueTests"]["req"];
+      return enqueueBrowserTests(a.items, snapshotCatalog, a.kind ?? "single", a.customDomains) as ActionMap[K]["res"];
+    }
+    case "baselineAll": {
+      const items = snapshotCatalog.map((p) => ({ providerKey: p.key }));
+      const r = enqueueBrowserTests(items, snapshotCatalog, "baseline");
+      return {
+        enqueued: r.enqueued.length,
+        skipped_duplicates: r.skipped_duplicates.length,
+        sample_set_id: "browser-live",
+      } as ActionMap[K]["res"];
+    }
+    case "cancelJob": {
+      const a = args as ActionMap["cancelJob"]["req"];
+      return cancelBrowserJob(a.jobId) as ActionMap[K]["res"];
+    }
+    case "validateProvider": {
+      const a = args as ActionMap["validateProvider"]["req"];
+      return (await validateBrowserProvider(a.dohUrl)) as ActionMap[K]["res"];
+    }
+    case "listCustomProviders":
+      return { providers: getLocalCustomProviders() } as ActionMap[K]["res"];
+    case "saveCustomProvider": {
+      const a = args as ActionMap["saveCustomProvider"]["req"];
+      const check = await validateBrowserProvider(a.dohUrl);
+      if (!check.ok) throw new Error(check.message);
+      return { id: saveLocalCustomProvider(a.label, a.dohUrl) } as ActionMap[K]["res"];
+    }
+    case "deleteCustomProvider": {
+      const a = args as ActionMap["deleteCustomProvider"]["req"];
+      deleteLocalCustomProvider(a.id);
+      return { ok: true } as ActionMap[K]["res"];
+    }
+    case "deleteRun": {
+      const a = args as ActionMap["deleteRun"]["req"];
+      deleteLocalRun(a.runId);
+      return { ok: true } as ActionMap[K]["res"];
+    }
+    case "getRunDetail": {
+      const a = args as ActionMap["getRunDetail"]["req"];
+      return { detail: getLocalRunDetail(a.runId) } as ActionMap[K]["res"];
+    }
+    case "diffRuns": {
+      const a = args as ActionMap["diffRuns"]["req"];
+      const merged = [...getLocalRuns(), ...snapshotRuns];
+      return diffLocalRuns(a.runA, a.runB, merged) as ActionMap[K]["res"];
+    }
+    case "refreshSamples":
+      throw new Error(
+        "Refreshing live phishing/NRD feeds requires the local server (`bun run start`). Browser re-runs use the built-in curated set.",
+      );
+    default:
+      throw originalError;
   }
-  const value = data[name] ?? data[name.toLowerCase()];
-  if (value !== undefined) return value;
-  if (name === "getQueueStatus") return { jobs: [], queued: 0, running: 0 };
-  if (name === "listCustomProviders") return { providers: [] };
-  throw originalError;
 }
 
 async function callAction<K extends SharedActionName>(
@@ -89,7 +163,7 @@ async function callAction<K extends SharedActionName>(
   args: ActionMap[K]["req"],
 ): Promise<ActionMap[K]["res"]> {
   if (staticModeDetected) {
-    return (await staticFallback(name, new Error(STATIC_UNAVAILABLE_MESSAGE))) as ActionMap[K]["res"];
+    return browserFallback(name, args, new Error("Static browser mode"));
   }
 
   let res: Response;
@@ -100,7 +174,7 @@ async function callAction<K extends SharedActionName>(
       body: JSON.stringify(args ?? {}),
     });
   } catch (networkErr) {
-    return (await staticFallback(name, networkErr)) as ActionMap[K]["res"];
+    return browserFallback(name, args, networkErr);
   }
 
   const contentType = res.headers.get("content-type") ?? "";
@@ -115,15 +189,14 @@ async function callAction<K extends SharedActionName>(
       } catch { /* ignore */ }
       throw new ApiError(msg, res.status);
     }
-    // Non-JSON 404/405/501 comes from a static host (e.g. GitHub Pages)
     if (res.status === 404 || res.status === 405 || res.status === 501) {
-      return (await staticFallback(name, new ApiError(`HTTP ${res.status}`, res.status))) as ActionMap[K]["res"];
+      return browserFallback(name, args, new ApiError(`HTTP ${res.status}`, res.status));
     }
     throw new ApiError(`Action ${name} failed (HTTP ${res.status})`, res.status);
   }
 
   if (!isJson) {
-    return (await staticFallback(name, new ApiError("Non-JSON response from server", res.status))) as ActionMap[K]["res"];
+    return browserFallback(name, args, new ApiError("Non-JSON response from server", res.status));
   }
 
   return (await res.json()) as ActionMap[K]["res"];

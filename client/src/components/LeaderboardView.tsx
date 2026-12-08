@@ -11,6 +11,7 @@ interface LeaderboardViewProps {
   queuePosition: Map<number, number>;
   isLoading: boolean;
   onInspectRun: (runId: number) => void;
+  onRerun: (run: Run) => void;
 }
 
 export function LeaderboardView({
@@ -21,6 +22,7 @@ export function LeaderboardView({
   queuePosition,
   isLoading,
   onInspectRun,
+  onRerun,
 }: LeaderboardViewProps) {
   const [search, setSearch] = useState("");
   const [groupFilter, setGroupFilter] = useState<string>("all");
@@ -70,6 +72,9 @@ export function LeaderboardView({
             <th>Blocking (Ads / Trk / Mal)</th>
             <th>Latency</th>
             <th>When</th>
+            <th>
+              <span className="sr-only">Re-run</span>
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -101,6 +106,11 @@ export function LeaderboardView({
                     {job && (
                       <span style={{ marginLeft: 8 }}>
                         <JobChip job={job} position={queuePosition.get(job.id)} />
+                      </span>
+                    )}
+                    {r.runner_config_version === "browser" && (
+                      <span className="chip chip-accent" style={{ marginLeft: 6 }}>
+                        LIVE BROWSER
                       </span>
                     )}
                   </div>
@@ -148,12 +158,23 @@ export function LeaderboardView({
                   {!!r.latency_unreliable && (
                     <div style={{ color: "var(--amber)", fontSize: 11 }}>unreliable</div>
                   )}
-                  {activeSetId && r.sample_set_id && r.sample_set_id !== activeSetId && (
+                  {activeSetId && r.sample_set_id && r.sample_set_id !== activeSetId && r.sample_set_id !== "browser-live" && (
                     <div style={{ color: "var(--amber)", fontSize: 11 }}>older snapshot</div>
                   )}
                 </td>
                 <td className="mono dim" style={{ fontSize: 11, whiteSpace: "nowrap" }}>
                   {fmtTime(r.created_at)}
+                </td>
+                <td>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    aria-label={`Re-run test for ${r.label}`}
+                    disabled={!!job}
+                    onClick={() => onRerun(r)}
+                  >
+                    {job ? (job.status === "running" ? "Running…" : "Queued…") : "Re-run"}
+                  </button>
                 </td>
               </tr>
             );
@@ -257,7 +278,7 @@ export function LeaderboardView({
         )}
 
         <p className="mono" style={{ fontSize: 12, color: "var(--amber)", margin: 0 }}>
-          Differences under ~5 points are within measurement noise at current sample sizes. Click any provider name to inspect per-domain results.
+          Differences under ~5 points are within measurement noise at current sample sizes. Click any provider name to inspect per-domain results, or click Re-run to test live.
         </p>
       </section>
 

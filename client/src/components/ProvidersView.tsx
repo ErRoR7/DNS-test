@@ -10,7 +10,6 @@ interface ProvidersViewProps {
   jobByKey: Map<string, Job>;
   queuePosition: Map<number, number>;
   nowMs: number;
-  staticMode: boolean;
   customText: string;
   customDomainsCount: number;
   onCustomTextChange: (text: string) => void;
@@ -30,7 +29,6 @@ export function ProvidersView({
   jobByKey,
   queuePosition,
   nowMs,
-  staticMode,
   customText,
   customDomainsCount,
   onCustomTextChange,
@@ -93,7 +91,7 @@ export function ProvidersView({
           <button
             type="button"
             className="btn"
-            disabled={staticMode || !cpUrl.trim() || validating}
+            disabled={!cpUrl.trim() || validating}
             onClick={() => onValidateCustom(cpUrl.trim())}
           >
             {validating ? "Validating…" : "Validate"}
@@ -101,7 +99,7 @@ export function ProvidersView({
           <button
             type="button"
             className="btn btn-primary"
-            disabled={staticMode || !cpUrl.trim() || !cpLabel.trim() || savingCustom}
+            disabled={!cpUrl.trim() || !cpLabel.trim() || savingCustom}
             onClick={() => onSaveAndTestCustom(cpLabel.trim(), cpUrl.trim())}
           >
             Save &amp; test
@@ -135,7 +133,7 @@ export function ProvidersView({
                       <button
                         type="button"
                         className="btn btn-primary btn-sm"
-                        disabled={staticMode || !!job}
+                        disabled={!!job}
                         onClick={() => onEnqueue([{ dohUrl: c.doh_url, label: c.label }])}
                       >
                         {job ? (job.status === "running" ? "Running…" : "Queued…") : "Run test"}
@@ -143,7 +141,6 @@ export function ProvidersView({
                       <button
                         type="button"
                         className="btn btn-sm btn-danger"
-                        disabled={staticMode}
                         onClick={() => onDeleteCustom(c.id)}
                       >
                         Delete
@@ -199,7 +196,7 @@ export function ProvidersView({
               <button
                 type="button"
                 className="btn btn-sm"
-                disabled={staticMode || groupProviders.length === 0}
+                disabled={groupProviders.length === 0}
                 onClick={() => onEnqueue(groupProviders.map((p) => ({ providerKey: p.key })))}
               >
                 Run group ({groupProviders.length})
@@ -230,7 +227,7 @@ export function ProvidersView({
                         type="button"
                         className="btn btn-primary btn-sm"
                         aria-label={`Run test for ${p.label}`}
-                        disabled={staticMode || !!job}
+                        disabled={!!job}
                         onClick={() => onEnqueue([{ providerKey: p.key }])}
                       >
                         {job ? (job.status === "running" ? "Running…" : "Queued…") : "Run test"}

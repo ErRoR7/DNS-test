@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Job, Run } from "../../shared/types";
 import { api, isStaticMode, subscribeStaticMode } from "./api";
+import { clearLocalRuns, subscribeBrowserQueue } from "./browserRunner";
 import { buildRunsCsv, downloadFile } from "./format";
 import { HistoryView } from "./components/HistoryView";
 import { LeaderboardView } from "./components/LeaderboardView";
@@ -26,6 +27,14 @@ export function App() {
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => subscribeStaticMode(() => setStaticMode(isStaticMode())), []);
+
+  // In static/browser mode, push instant updates from the in-browser queue runner
+  useEffect(() => {
+    return subscribeBrowserQueue(() => {
+      void queryClient.invalidateQueries({ queryKey: ["queue"] });
+      void queryClient.invalidateQueries({ queryKey: ["runs"] });
+    });
+  }, [queryClient]);
 
   const catalogQ = useQuery({
     queryKey: ["catalog"],
@@ -93,6 +102,7 @@ export function App() {
   const runs = useMemo(() => runsQ.data?.runs ?? [], [runsQ.data]);
   const providers = useMemo(() => catalogQ.data?.providers ?? [], [catalogQ.data]);
   const customProviders = useMemo(() => customsQ.data?.providers ?? [], [customsQ.data]);
+  const hasLocalBrowserRuns = useMemo(() => runs.some((r) => r.runner_config_version === "browser"), [runs]);
 
   const latestByKey = useMemo(() => {
     const m = new Map<string, Run>();
@@ -170,6 +180,14 @@ export function App() {
     },
     onError: (e) => setActionError(e instanceof Error ? e.message : String(e)),
   });
+
+  const rerunFromRun = (run: Run) => {
+    if (run.is_custom || run.provider_key.startsWith("custom:")) {
+      enqueueMut.mutate({ items: [{ dohUrl: run.doh_url, label: run.label }] });
+    } else {
+      enqueueMut.mutate({ items: [{ providerKey: run.provider_key }] });
+    }
+  };
 
   const cancelJobMut = useMutation({
     mutationFn: (jobId: number) => api.cancelJob({ jobId }),
@@ -249,7 +267,7 @@ export function App() {
               <button
                 type="button"
                 className="btn btn-primary btn-sm"
-                disabled={staticMode || providers.length === 0 || enqueueMut.isPending}
+                disabled={providers.length === 0 || enqueueMut.isPending}
                 onClick={() => enqueueAll("single")}
               >
                 Run all ({providers.length})
@@ -257,7 +275,7 @@ export function App() {
               <button
                 type="button"
                 className="btn btn-sm"
-                disabled={staticMode || baselineActive || providers.length === 0}
+                disabled={baselineActive || providers.length === 0}
                 onClick={() => enqueueAll("baseline")}
               >
                 {baselineActive ? "Re-baselining…" : "Re-baseline all"}
@@ -309,9 +327,22 @@ export function App() {
         {staticMode && (
           <div className="banner banner-amber" role="status">
             <span>
-              <strong>Read-only snapshot mode:</strong> Viewing cached results from <code>data.json</code>. Start the
-              server locally with <code>bun run start</code> to run live DNS tests.
+              <strong>Live browser mode (static host):</strong> Click <strong>Re-run</strong> on any provider to run
+              live DoH tests directly from your browser (saved locally in this browser). Resolvers without CORS headers
+              (such as Control D) require the local server (<code>bun run start</code>).
             </span>
+            {hasLocalBrowserRuns && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  clearLocalRuns();
+                  invalidateAll();
+                }}
+              >
+                Clear local runs
+              </button>
+            )}
           </div>
         )}
 
@@ -324,16 +355,14 @@ export function App() {
           </div>
         )}
 
-        {!staticMode && (
-          <QueuePanel
-            jobs={queueJobs}
-            running={queueQ.data?.running ?? 0}
-            queued={queueQ.data?.queued ?? 0}
-            nowMs={nowMs}
-            queuePosition={queuePosition}
-            onCancel={(id) => cancelJobMut.mutate(id)}
-          />
-        )}
+        <QueuePanel
+          jobs={queueJobs}
+          running={queueQ.data?.running ?? 0}
+          queued={queueQ.data?.queued ?? 0}
+          nowMs={nowMs}
+          queuePosition={queuePosition}
+          onCancel={(id) => cancelJobMut.mutate(id)}
+        />
 
         {tab === "leaderboard" && (
           <LeaderboardView
@@ -347,6 +376,7 @@ export function App() {
               setDetailRunId(runId);
               setTab("history");
             }}
+            onRerun={rerunFromRun}
           />
         )}
 
@@ -358,7 +388,6 @@ export function App() {
             jobByKey={jobByKey}
             queuePosition={queuePosition}
             nowMs={nowMs}
-            staticMode={staticMode}
             customText={customText}
             customDomainsCount={customDomains.length}
             onCustomTextChange={setCustomText}
@@ -401,6 +430,7 @@ export function App() {
             detailPending={detailQ.isPending}
             detailError={detailQ.error instanceof Error ? detailQ.error : null}
             onDeleteRun={(id) => deleteRunMut.mutate(id)}
+            onRerun={rerunFromRun}
           />
         )}
 
