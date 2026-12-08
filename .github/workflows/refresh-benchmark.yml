@@ -2,6 +2,9 @@ name: Refresh DNS Benchmark Snapshot
 
 on:
   workflow_dispatch:
+  schedule:
+    # Weekly benchmark refresh every Sunday at 06:00 UTC
+    - cron: "0 6 * * 0"
 
 permissions:
   contents: write

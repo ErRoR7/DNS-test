@@ -209,6 +209,59 @@ export interface ActionMap {
   saveCustomProvider: { req: { label: string; dohUrl: string }; res: { id: number } };
   deleteCustomProvider: { req: { id: number }; res: { ok: true } };
   importBaseline: { req: Record<string, never>; res: { imported: number } };
+  lookupDomain: {
+    req: { domain: string; qtype?: "A" | "AAAA" | "CNAME" };
+    res: { domain: string; qtype: string; results: DomainLookupResult[] };
+  };
+  probeProtocols: {
+    req: { providerKey: string; domain?: string };
+    res: { provider_key: string; label: string; domain: string; probes: ProtocolProbeResult[] };
+  };
+  checkPrivacyProtocols: {
+    req: { providerKey: string };
+    res: PrivacyCheckResult;
+  };
 }
 
 export type SharedActionName = keyof ActionMap;
+
+export const domainLookupResultSchema = z.object({
+  provider_key: z.string(),
+  label: z.string(),
+  group: z.string(),
+  doh_url: z.string(),
+  status: z.enum(["blocked", "allowed", "error"]),
+  rcode: z.number().nullable(),
+  ede: z.array(z.number()),
+  ips: z.array(z.string()),
+  cnames: z.array(z.string()),
+  latency_ms: z.number().nullable(),
+  error: z.string().nullable(),
+});
+
+export type DomainLookupResult = z.infer<typeof domainLookupResultSchema>;
+
+export const protocolProbeResultSchema = z.object({
+  protocol: z.enum(["doh", "dot", "tcp53"]),
+  target: z.string(),
+  ok: z.boolean(),
+  latency_ms: z.number().nullable(),
+  rcode: z.number().nullable(),
+  ips: z.array(z.string()),
+  error: z.string().nullable(),
+});
+
+export type ProtocolProbeResult = z.infer<typeof protocolProbeResultSchema>;
+
+export const privacyCheckResultSchema = z.object({
+  provider_key: z.string(),
+  label: z.string(),
+  qname_minimization: z.enum(["pass", "fail", "unknown"]),
+  qname_detail: z.string(),
+  ecs_privacy: z.enum(["no_ecs", "ecs_sent", "unknown"]),
+  ecs_detail: z.string(),
+  dnssec_ad_flag: z.enum(["pass", "fail", "unknown"]),
+  dnssec_ad_detail: z.string(),
+});
+
+export type PrivacyCheckResult = z.infer<typeof privacyCheckResultSchema>;

@@ -4,6 +4,7 @@ import { ZodError } from "zod";
 import { Actions, type ActionName } from "./actions";
 import { initDatabase } from "./db";
 import { ensureWorkersRunning, reapStaleJobs } from "./queue/scheduler";
+import { subscribeEvents } from "./queue/events";
 
 const PORT = Number(process.env.PORT ?? 3000);
 const HOST = process.env.HOST ?? "0.0.0.0";
@@ -92,6 +93,51 @@ export function startServer() {
 
       if (url.pathname === "/api/health" && req.method === "GET") {
         return jsonResponse({ ok: true, time: new Date().toISOString() });
+      }
+
+      if (url.pathname === "/api/events" && req.method === "GET") {
+        const encoder = new TextEncoder();
+        let cleanup: (() => void) | undefined;
+        const stream = new ReadableStream({
+          start(controller) {
+            const send = (data: unknown) => {
+              try {
+                controller.enqueue(encoder.encode(`data: ${JSON.stringify(data)}\n\n`));
+              } catch {
+                cleanup?.();
+              }
+            };
+            send({ type: "connected", ts: Date.now() });
+            const unsub = subscribeEvents((evt) => send(evt));
+            const ping = setInterval(() => {
+              try {
+                controller.enqueue(encoder.encode(": keepalive\n\n"));
+              } catch {
+                cleanup?.();
+              }
+            }, 25_000);
+            cleanup = () => {
+              clearInterval(ping);
+              unsub();
+            };
+            req.signal.addEventListener("abort", () => {
+              cleanup?.();
+              try {
+                controller.close();
+              } catch { /* ignore */ }
+            });
+          },
+          cancel() {
+            cleanup?.();
+          },
+        });
+        return new Response(stream, {
+          headers: {
+            "content-type": "text/event-stream",
+            "cache-control": "no-cache",
+            connection: "keep-alive",
+          },
+        });
       }
 
       if (url.pathname.startsWith("/api/actions/") && req.method === "POST") {

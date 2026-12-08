@@ -1,6 +1,7 @@
 import type { ActionMap, Provider, Run, SharedActionName } from "../../shared/types";
 import {
   cancelBrowserJob,
+  checkPrivacyInBrowser,
   deleteLocalCustomProvider,
   deleteLocalRun,
   diffLocalRuns,
@@ -10,6 +11,7 @@ import {
   getLocalCustomProviders,
   getLocalRunDetail,
   getLocalRuns,
+  lookupDomainInBrowser,
   saveLocalCustomProvider,
   validateBrowserProvider,
 } from "./browserRunner";
@@ -149,6 +151,20 @@ async function browserFallback<K extends SharedActionName>(
       const merged = [...getLocalRuns(), ...snapshotRuns];
       return diffLocalRuns(a.runA, a.runB, merged) as ActionMap[K]["res"];
     }
+    case "lookupDomain": {
+      const a = args as ActionMap["lookupDomain"]["req"];
+      return (await lookupDomainInBrowser(a.domain, a.qtype ?? "A", snapshotCatalog)) as ActionMap[K]["res"];
+    }
+    case "checkPrivacyProtocols": {
+      const a = args as ActionMap["checkPrivacyProtocols"]["req"];
+      const def = snapshotCatalog.find((p) => p.key === a.providerKey);
+      if (!def) throw new Error(`Unknown provider: ${a.providerKey}`);
+      return (await checkPrivacyInBrowser(def)) as ActionMap[K]["res"];
+    }
+    case "probeProtocols":
+      throw new Error(
+        "Raw TCP/53 and DoT/853 socket probes require the local server (`bun run start`); browsers only allow HTTPS (DoH).",
+      );
     case "refreshSamples":
       throw new Error(
         "Refreshing live phishing/NRD feeds requires the local server (`bun run start`). Browser re-runs use the built-in curated set.",

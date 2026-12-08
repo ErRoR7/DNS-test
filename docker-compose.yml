@@ -1,0 +1,14 @@
+services:
+  dns-testing-tool:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      - DNS_TEST_DB=/data/app.db
+    volumes:
+      - dns_test_data:/data
+    restart: unless-stopped
+
+volumes:
+  dns_test_data:

@@ -456,11 +456,33 @@ export async function aaaaSpotCheck(
 ): Promise<DetailEntry[]> {
   const q = queryFn ?? ((name: string, qtype: "AAAA") => dohQuery(dohUrl, name, qtype));
   const out: DetailEntry[] = [];
-  for (const d of ["google.com", "facebook.com", "cloudflare.com"]) {
+  // 3 legitimate domains (should resolve) + 3 ad/tracker domains (checks IPv6 filter parity)
+  const targets = [
+    "google.com",
+    "facebook.com",
+    "cloudflare.com",
+    "ad.doubleclick.net",
+    "www.google-analytics.com",
+    "connect.facebook.net",
+  ];
+  for (const d of targets) {
     try {
       const ans = await q(d, "AAAA");
-      const blocked = ans.ips.length > 0 && ans.ips.every(isSinkhole);
-      out.push({ domain: d, status: blocked ? "blocked" : ans.ips.length > 0 ? "resolved" : `rcode ${ans.rcode}` });
+      const blocked =
+        ans.rcode === 3 ||
+        ans.rcode === 5 ||
+        ans.ede.includes(15) ||
+        ans.ede.includes(16) ||
+        ans.ede.includes(17) ||
+        (ans.rcode === 0 && ans.ips.length === 0) ||
+        (ans.ips.length > 0 && ans.ips.every(isSinkhole));
+      out.push({
+        domain: d,
+        status: blocked ? "blocked" : ans.ips.length > 0 ? "resolved" : `rcode ${ans.rcode}`,
+        rcode: ans.rcode,
+        ede: ans.ede,
+        ips: ans.ips,
+      });
     } catch {
       out.push({ domain: d, status: "error" });
     } finally {

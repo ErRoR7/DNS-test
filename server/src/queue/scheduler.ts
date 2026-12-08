@@ -14,6 +14,7 @@ import {
 import { getSampleBuildsInFlight, getSamples, type SampleSet } from "../samples/store";
 import { assertSafeDohUrl } from "../security/ssrf";
 import { churnNoteFor, executeRun, type RunProgress, type RunTarget } from "../runner/execute";
+import { emitEvent } from "./events";
 
 export type JobRow = typeof schema.testJobs.$inferSelect;
 
@@ -263,6 +264,7 @@ async function runOneJob(db: AppDb, job: JobRow, setsCache: Map<string, SampleSe
         .update(schema.testJobs)
         .set({ phase: p.phase, queriesDone: p.done, queriesTotal: p.total, heartbeatAt: new Date() })
         .where(and(eq(schema.testJobs.id, job.id), eq(schema.testJobs.status, "running")));
+      emitEvent("queue");
     } catch { /* progress is best-effort */ }
   };
 
@@ -381,6 +383,8 @@ async function runOneJob(db: AppDb, job: JobRow, setsCache: Map<string, SampleSe
     }
   } finally {
     clearInterval(heartbeatTimer);
+    emitEvent("queue");
+    emitEvent("runs");
   }
 }
 

@@ -16,6 +16,7 @@ import {
   wilson,
 } from "../format";
 import { JobChip, LatencyBandChip, ScoreBadge, StatusBadges } from "./RunPrimitives";
+import { TrendsChart } from "./TrendsChart";
 
 interface HistoryViewProps {
   runs: Run[];
@@ -90,6 +91,8 @@ export function HistoryView({
 
   return (
     <div className="stack-lg">
+      <TrendsChart runs={runs} />
+
       {/* Side-by-side comparison */}
       {compareRuns.length > 1 && (
         <section aria-label="Comparison" className="panel">

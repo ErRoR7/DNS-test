@@ -3,12 +3,16 @@ import { z } from "zod";
 import {
   customProviderSchema,
   diffCategorySchema,
+  domainLookupResultSchema,
   jobSchema,
+  privacyCheckResultSchema,
+  protocolProbeResultSchema,
   providerSchema,
   runDetailSchema,
   runSchema,
   sampleDomainCategorySchema,
   sampleInfoSchema,
+  type DomainLookupResult,
   type Job,
   type Run,
   type RunDetail,
@@ -17,7 +21,9 @@ import type { AppDb } from "./db";
 import * as schema from "./schema";
 import { BASELINE, BASELINE_DATE, CATALOG, CONTROL_KEYS, scopeForKey } from "./data/catalog";
 import { dohQuery, hasRealA } from "./dns/doh";
-import { fastRunnerFor } from "./engine/pacer";
+import { probeProviderProtocols } from "./dns/dot";
+import { checkResolverPrivacy } from "./dns/privacy";
+import { fastRunnerFor, pooled } from "./engine/pacer";
 import {
   ensureWorkersRunning,
   getActiveWorkers,
@@ -27,6 +33,7 @@ import {
   resolveQueueTarget,
   type JobRow,
 } from "./queue/scheduler";
+import { emitEvent } from "./queue/events";
 import { executeRun, getActiveRunExecutions, normalizeDetail, type RunRow } from "./runner/execute";
 import {
   EXPECTED_CATEGORIES,
@@ -36,8 +43,8 @@ import {
   sampleSetId,
   type SampleSet,
 } from "./samples/store";
-import { computeScore, trackForScope } from "./scoring/score";
-import { assertSafeDohUrl, csvCell, hashString, normalizeDomainList } from "./security/ssrf";
+import { checkRefusedCanary, classify, computeScore, trackForScope } from "./scoring/score";
+import { assertSafeDohUrl, csvCell, hashString, normalizeDomain, normalizeDomainList } from "./security/ssrf";
 
 function runToApi(r: RunRow): Run {
   return {
@@ -448,6 +455,7 @@ export const Actions = {
       }
 
       ensureWorkersRunning(db);
+      emitEvent("queue");
       return { job_ids: ids, enqueued, skipped_duplicates: skipped };
     },
   }),
@@ -765,6 +773,100 @@ export const Actions = {
         imported++;
       }
       return { imported };
+    },
+  }),
+
+  lookupDomain: defineAction({
+    request: z.object({
+      domain: z.string().trim().min(3).max(253),
+      qtype: z.enum(["A", "AAAA", "CNAME"]).default("A"),
+    }),
+    response: z.object({
+      domain: z.string(),
+      qtype: z.string(),
+      results: z.array(domainLookupResultSchema),
+    }),
+    async handler(db, args) {
+      const domain = normalizeDomain(args.domain);
+      if (!domain) throw new Error(`Invalid domain: ${args.domain}`);
+      const customs = await db.select().from(schema.customProviders).orderBy(asc(schema.customProviders.label));
+      const targets = [
+        ...CATALOG.map((p) => ({ key: p.key, label: p.label, group: p.group, dohUrl: p.dohUrl })),
+        ...customs.map((c) => ({ key: `custom:${c.dohUrl}`, label: c.label, group: "custom", dohUrl: c.dohUrl })),
+      ];
+      const results = await pooled(targets, 10, async (t): Promise<DomainLookupResult> => {
+        const t0 = performance.now();
+        try {
+          const ans = await dohQuery(t.dohUrl, domain, args.qtype, 4500);
+          const latencyMs = Math.round((performance.now() - t0) * 10) / 10;
+          let canaryOk = true;
+          if (ans.rcode === 5) {
+            const c = await checkRefusedCanary(t.dohUrl);
+            canaryOk = c.alive;
+          }
+          const status = classify(ans, canaryOk);
+          return {
+            provider_key: t.key,
+            label: t.label,
+            group: t.group,
+            doh_url: t.dohUrl,
+            status,
+            rcode: ans.rcode,
+            ede: ans.ede,
+            ips: ans.ips,
+            cnames: ans.cnames,
+            latency_ms: latencyMs,
+            error: null,
+          };
+        } catch (e) {
+          return {
+            provider_key: t.key,
+            label: t.label,
+            group: t.group,
+            doh_url: t.dohUrl,
+            status: "error",
+            rcode: null,
+            ede: [],
+            ips: [],
+            cnames: [],
+            latency_ms: null,
+            error: e instanceof Error ? e.message : String(e),
+          };
+        }
+      });
+      return { domain, qtype: args.qtype, results };
+    },
+  }),
+
+  probeProtocols: defineAction({
+    request: z.object({
+      providerKey: z.string().min(1).max(80),
+      domain: z.string().trim().min(3).max(253).default("example.com"),
+    }),
+    response: z.object({
+      provider_key: z.string(),
+      label: z.string(),
+      domain: z.string(),
+      probes: z.array(protocolProbeResultSchema),
+    }),
+    async handler(_db, args) {
+      const def = CATALOG.find((p) => p.key === args.providerKey);
+      if (!def) throw new Error(`Unknown provider: ${args.providerKey}`);
+      const domain = normalizeDomain(args.domain) ?? "example.com";
+      const probes = await probeProviderProtocols(def, domain);
+      return { provider_key: def.key, label: def.label, domain, probes };
+    },
+  }),
+
+  checkPrivacyProtocols: defineAction({
+    request: z.object({
+      providerKey: z.string().min(1).max(80),
+    }),
+    response: privacyCheckResultSchema,
+    async handler(_db, args) {
+      const def = CATALOG.find((p) => p.key === args.providerKey);
+      if (!def) throw new Error(`Unknown provider: ${args.providerKey}`);
+      return checkResolverPrivacy(def);
     },
   }),
 };

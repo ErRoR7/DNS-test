@@ -6,25 +6,65 @@ import { clearLocalRuns, subscribeBrowserQueue } from "./browserRunner";
 import { buildRunsCsv, downloadFile } from "./format";
 import { HistoryView } from "./components/HistoryView";
 import { LeaderboardView } from "./components/LeaderboardView";
+import { LookupView } from "./components/LookupView";
 import { MethodologyView } from "./components/MethodologyView";
 import { ProvidersView } from "./components/ProvidersView";
 import { QueuePanel } from "./components/QueuePanel";
 import { SamplesView } from "./components/SamplesView";
 
-type TabKey = "leaderboard" | "providers" | "history" | "samples" | "methodology";
+type TabKey = "leaderboard" | "providers" | "lookup" | "history" | "samples" | "methodology";
+const VALID_TABS = new Set<TabKey>(["leaderboard", "providers", "lookup", "history", "samples", "methodology"]);
+
+function readUrlState() {
+  try {
+    const sp = new URLSearchParams(window.location.search);
+    const rawTab = sp.get("tab") as TabKey | null;
+    const tab: TabKey = rawTab && VALID_TABS.has(rawTab) ? rawTab : "leaderboard";
+    const search = sp.get("q") ?? "";
+    const groupFilter = sp.get("group") ?? "all";
+    const compareIds = (sp.get("compare") ?? "")
+      .split(",")
+      .map((s) => Number(s))
+      .filter((n) => Number.isInteger(n) && n > 0)
+      .slice(0, 4);
+    const runParam = Number(sp.get("run"));
+    const detailRunId = Number.isInteger(runParam) && runParam > 0 ? runParam : null;
+    return { tab, search, groupFilter, compareIds, detailRunId };
+  } catch {
+    return { tab: "leaderboard" as TabKey, search: "", groupFilter: "all", compareIds: [] as number[], detailRunId: null as number | null };
+  }
+}
 
 export function App() {
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<TabKey>("leaderboard");
+  const initial = useMemo(readUrlState, []);
+  const [tab, setTab] = useState<TabKey>(initial.tab);
+  const [search, setSearch] = useState(initial.search);
+  const [groupFilter, setGroupFilter] = useState(initial.groupFilter);
   const [staticMode, setStaticMode] = useState(() => isStaticMode());
   const [actionError, setActionError] = useState<string | null>(null);
   const [customText, setCustomText] = useState("");
   const [cpMessage, setCpMessage] = useState<string | null>(null);
-  const [compareIds, setCompareIds] = useState<number[]>([]);
-  const [detailRunId, setDetailRunId] = useState<number | null>(null);
+  const [compareIds, setCompareIds] = useState<number[]>(initial.compareIds);
+  const [detailRunId, setDetailRunId] = useState<number | null>(initial.detailRunId);
   const [diffPair, setDiffPair] = useState<[number, number] | null>(null);
   const [domainsRequested, setDomainsRequested] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
+
+  // Sync key view state to shareable URL query params
+  useEffect(() => {
+    try {
+      const sp = new URLSearchParams();
+      if (tab !== "leaderboard") sp.set("tab", tab);
+      if (search.trim()) sp.set("q", search.trim());
+      if (groupFilter !== "all") sp.set("group", groupFilter);
+      if (compareIds.length > 0) sp.set("compare", compareIds.join(","));
+      if (detailRunId !== null) sp.set("run", String(detailRunId));
+      const qs = sp.toString();
+      const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`;
+      window.history.replaceState(null, "", nextUrl);
+    } catch { /* ignore */ }
+  }, [tab, search, groupFilter, compareIds, detailRunId]);
 
   useEffect(() => subscribeStaticMode(() => setStaticMode(isStaticMode())), []);
 
@@ -35,6 +75,25 @@ export function App() {
       void queryClient.invalidateQueries({ queryKey: ["runs"] });
     });
   }, [queryClient]);
+
+  // In live server mode, subscribe to Server-Sent Events for real-time queue/run updates
+  useEffect(() => {
+    if (staticMode || typeof EventSource === "undefined") return;
+    let es: EventSource | null = null;
+    try {
+      es = new EventSource("./api/events");
+      es.onmessage = (evt) => {
+        try {
+          const msg = JSON.parse(evt.data) as { type?: string };
+          if (msg.type === "queue") void queryClient.invalidateQueries({ queryKey: ["queue"] });
+          if (msg.type === "runs") void queryClient.invalidateQueries({ queryKey: ["runs"] });
+        } catch { /* ignore */ }
+      };
+    } catch { /* fallback to query polling */ }
+    return () => {
+      es?.close();
+    };
+  }, [staticMode, queryClient]);
 
   const catalogQ = useQuery({
     queryKey: ["catalog"],
@@ -48,7 +107,8 @@ export function App() {
       if (staticMode) return false;
       const d = q.state.data;
       const active = d ? d.jobs.some((j) => j.status === "queued" || j.status === "running") : false;
-      return active ? 2500 : 12000;
+      // SSE pushes updates immediately; slow fallback poll keeps state resilient
+      return active ? 8000 : 30000;
     },
   });
 
@@ -62,7 +122,7 @@ export function App() {
   const runsQ = useQuery({
     queryKey: ["runs"],
     queryFn: () => api.listRuns({ limit: 300 }),
-    refetchInterval: !staticMode && queueActive ? 4000 : false,
+    refetchInterval: !staticMode && queueActive ? 10000 : false,
   });
 
   const samplesQ = useQuery({
@@ -304,7 +364,8 @@ export function App() {
               [
                 { key: "leaderboard", label: "Leaderboard", count: leaderboard.length },
                 { key: "providers", label: "Providers & Custom", count: providers.length + customProviders.length },
-                { key: "history", label: "Run History & Diff", count: runs.length },
+                { key: "lookup", label: "Lookup & Protocols" },
+                { key: "history", label: "History & Trends", count: runs.length },
                 { key: "samples", label: "Sample Sets", count: samplesQ.data?.samples.length ?? 0 },
                 { key: "methodology", label: "Methodology" },
               ] as Array<{ key: TabKey; label: string; count?: number }>
@@ -328,8 +389,8 @@ export function App() {
           <div className="banner banner-amber" role="status">
             <span>
               <strong>Live browser mode (static host):</strong> Click <strong>Re-run</strong> on any provider to run
-              live DoH tests directly from your browser (saved locally in this browser). Resolvers without CORS headers
-              (such as Control D) require the local server (<code>bun run start</code>).
+              live DoH tests directly from your browser. For non-CORS resolvers (Control D / HaGeZi), configure a CORS
+              proxy in <strong>Lookup &amp; Protocols</strong> or run locally with <code>bun run start</code>.
             </span>
             {hasLocalBrowserRuns && (
               <button
@@ -372,6 +433,10 @@ export function App() {
             jobByKey={jobByKey}
             queuePosition={queuePosition}
             isLoading={runsQ.isPending}
+            search={search}
+            groupFilter={groupFilter}
+            onSearchChange={setSearch}
+            onGroupFilterChange={setGroupFilter}
             onInspectRun={(runId) => {
               setDetailRunId(runId);
               setTab("history");
@@ -406,6 +471,8 @@ export function App() {
             cpMessage={cpMessage}
           />
         )}
+
+        {tab === "lookup" && <LookupView providers={providers} staticMode={staticMode} />}
 
         {tab === "history" && (
           <HistoryView

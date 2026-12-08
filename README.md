@@ -4,12 +4,18 @@ A standalone DNS-over-HTTPS (RFC 8484) benchmark and filter comparison tool that
 
 ## Quick Start
 
-Requires [Bun](https://bun.sh) 1.2+.
+Requires [Bun](https://bun.sh) 1.2+ (or Docker).
 
 ```bash
 bun install
 bun run build
 bun run start
+```
+
+Or with Docker:
+
+```bash
+docker compose up --build
 ```
 
 Open `http://localhost:3000`. On first run, the server automatically creates `app.db`, applies all Drizzle SQL migrations in `drizzle/`, and seeds initial benchmark results from `data.json`.
@@ -23,22 +29,13 @@ Open `http://localhost:3000`. On first run, the server automatically creates `ap
 - `bun run typecheck` — Typecheck both server and client TypeScript projects
 - `bun test` — Run unit and integration tests
 
-## Architecture
+## Key Features
 
-- `shared/types.ts` — Shared Zod schemas and TypeScript types
-- `server/src/` — Standalone Bun HTTP server + SQLite/Drizzle persistence + DoH test runner:
-  - `index.ts` — HTTP server (`/api/actions/:name`, `/actions`, `/api/health`, static client hosting)
-  - `db.ts` & `schema.ts` — SQLite (WAL mode) + Drizzle migrations + `data.json` first-boot seeding
-  - `data/catalog.ts` — 31 public resolvers, curated domain sets, legacy baseline
-  - `security/ssrf.ts` — Hardened SSRF guard (HTTPS/443, IPv4/IPv6 CIDR & mapped-IP checks, RFC 1035 domain normalization)
-  - `dns/wire.ts` & `dns/doh.ts` — RFC 1035/8484/6891/8914/5001 wire codec + bounded-stream DoH transport
-  - `engine/pacer.ts` — Token-bucket + AIMD pacer, latency quiet lock, `FastEngine`
-  - `samples/store.ts` — 4 MB reservoir sampling, dual-control validation, immutable snapshots
-  - `scoring/score.ts` — Scoring v3 (Privacy & Threats tracks), ordered response classifier, REFUSED canary
-  - `runner/suites.ts` & `runner/execute.ts` — Precision/bulk suites, 23-probe latency split, DNSSEC, AAAA
-  - `queue/scheduler.ts` — Persistent SQLite 2-worker queue with host-group interleaving and circuit breaker
-  - `actions.ts` — Typed RPC action registry
-- `client/src/` — React 19 + TanStack Query UI (Leaderboard, Providers & Custom, Run History & Diff, Sample Sets, Methodology) with automatic read-only `data.json` fallback on static hosts.
+- **Server-side & In-browser DoH Runner**: Full RFC 8484 DoH POST (with HTTP/2 fallback via `node:http2` for Quad9) on the server, plus a live in-browser DoH runner on static hosts (GitHub Pages) with optional Cloudflare Worker CORS proxy ([workers/doh-proxy.js](workers/doh-proxy.js)).
+- **Sortable Leaderboard & HaGeZi Tier Escalation**: Click any column to sort by Score, Ads %, Trackers %, Malware %, Latency, or timestamp, plus a dedicated Light → Normal → Pro → Pro++ → Ultimate → TIF escalation matrix.
+- **Quick Domain Lookup & Protocol Inspector**: Test any single domain (`A` / `AAAA` / `CNAME`) across all 31+ resolvers, compare DoH vs. DoT (port 853) vs. Plain TCP (port 53), and run QNAME minimization, EDNS Client Subnet (ECS), and DNSSEC `AD`-flag privacy checks.
+- **Historical Trends, Comparison & Per-Domain Diff**: Interactive SVG trend charts per provider, side-by-side multi-run comparison, per-domain diffs, and shareable URL query state (`?tab=`, `?q=`, `?group=`, `?compare=`, `?run=`).
+- **Real-time SSE Updates & Weekly GitHub Actions Snapshot**: Live queue/run updates over `GET /api/events` (SSE), plus a weekly scheduled + manual GitHub Actions workflow (`.github/workflows/refresh-benchmark.yml`) to refresh `data.json`.
 
 ## Scoring (v3)
 

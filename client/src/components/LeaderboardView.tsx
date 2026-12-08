@@ -3,6 +3,18 @@ import type { Job, Provider, Run } from "../../../shared/types";
 import { fmtTime, GROUPS, pct } from "../format";
 import { JobChip, LatencyBandChip, ScoreBadge, StatusBadges, SubPills } from "./RunPrimitives";
 
+type SortField = "score" | "ads" | "trackers" | "malware" | "latency" | "when";
+type SortDir = "asc" | "desc";
+
+const HAGEZI_ORDER = [
+  "hagezi-light",
+  "hagezi-normal",
+  "hagezi-pro",
+  "hagezi-proplus",
+  "hagezi-ultimate",
+  "hagezi-tif",
+] as const;
+
 interface LeaderboardViewProps {
   leaderboard: Run[];
   providers: Provider[];
@@ -10,6 +22,10 @@ interface LeaderboardViewProps {
   jobByKey: Map<string, Job>;
   queuePosition: Map<number, number>;
   isLoading: boolean;
+  search: string;
+  groupFilter: string;
+  onSearchChange: (q: string) => void;
+  onGroupFilterChange: (g: string) => void;
   onInspectRun: (runId: number) => void;
   onRerun: (run: Run) => void;
 }
@@ -21,13 +37,65 @@ export function LeaderboardView({
   jobByKey,
   queuePosition,
   isLoading,
+  search,
+  groupFilter,
+  onSearchChange,
+  onGroupFilterChange,
   onInspectRun,
   onRerun,
 }: LeaderboardViewProps) {
-  const [search, setSearch] = useState("");
-  const [groupFilter, setGroupFilter] = useState<string>("all");
+  const [sortField, setSortField] = useState<SortField>("score");
+  const [sortDir, setSortDir] = useState<SortDir>("desc");
+
+  const toggleSort = (field: SortField) => {
+    if (sortField === field) {
+      setSortDir((d) => (d === "desc" ? "asc" : "desc"));
+    } else {
+      setSortField(field);
+      setSortDir(field === "latency" ? "asc" : "desc");
+    }
+  };
+
+  const sortIndicator = (field: SortField) =>
+    sortField === field ? (sortDir === "desc" ? " ↓" : " ↑") : "";
 
   const groupOfRun = (r: Run): string => providers.find((p) => p.key === r.provider_key)?.group ?? "custom";
+
+  const sortRows = (rows: Run[]): Run[] => {
+    const dir = sortDir === "desc" ? -1 : 1;
+    return [...rows].sort((a, b) => {
+      let va: number;
+      let vb: number;
+      switch (sortField) {
+        case "ads":
+          va = pct(a.ads_blocked, a.ads_tested) ?? -1;
+          vb = pct(b.ads_blocked, b.ads_tested) ?? -1;
+          break;
+        case "trackers":
+          va = pct(a.trackers_blocked, a.trackers_tested) ?? -1;
+          vb = pct(b.trackers_blocked, b.trackers_tested) ?? -1;
+          break;
+        case "malware":
+          va = pct(a.malware_blocked, a.malware_tested) ?? -1;
+          vb = pct(b.malware_blocked, b.malware_tested) ?? -1;
+          break;
+        case "latency":
+          va = a.latency_median_ms ?? Number.POSITIVE_INFINITY;
+          vb = b.latency_median_ms ?? Number.POSITIVE_INFINITY;
+          break;
+        case "when":
+          va = new Date(a.created_at).getTime();
+          vb = new Date(b.created_at).getTime();
+          break;
+        default:
+          va = a.score ?? -1;
+          vb = b.score ?? -1;
+          break;
+      }
+      if (va !== vb) return (va - vb) * dir;
+      return (b.score ?? -1) - (a.score ?? -1);
+    });
+  };
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -60,129 +128,174 @@ export function LeaderboardView({
   const fastest = latencyRows[0];
   const latencyScale = Math.max(1, ...latencyRows.map((r) => r.latency_p95_ms ?? r.latency_median_ms ?? 0));
 
-  const renderTable = (rows: Run[]) => (
-    <div className="table-wrap" style={{ marginTop: 8 }}>
-      <table className="data-table">
-        <thead>
-          <tr>
-            <th>#</th>
-            <th>Provider</th>
-            <th>Score</th>
-            <th>Sub-scores</th>
-            <th>Blocking (Ads / Trk / Mal)</th>
-            <th>Latency</th>
-            <th>When</th>
-            <th>
-              <span className="sr-only">Re-run</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r, i) => {
-            const job = jobByKey.get(r.provider_key);
-            const adsP = pct(r.ads_blocked, r.ads_tested);
-            const trkP = pct(r.trackers_blocked, r.trackers_tested);
-            const malP = pct(r.malware_blocked, r.malware_tested);
-            return (
-              <tr key={r.id}>
-                <td className="mono dim">{r.score !== null ? i + 1 : "—"}</td>
-                <td>
-                  <div>
-                    <button
-                      type="button"
-                      onClick={() => onInspectRun(r.id)}
-                      style={{
-                        background: "none",
-                        border: "none",
-                        padding: 0,
-                        fontWeight: 600,
-                        textAlign: "left",
-                        color: "var(--text)",
-                      }}
-                      title="Inspect run detail"
-                    >
-                      {r.label}
-                    </button>
-                    {job && (
-                      <span style={{ marginLeft: 8 }}>
-                        <JobChip job={job} position={queuePosition.get(job.id)} />
-                      </span>
-                    )}
-                    {r.runner_config_version === "browser" && (
-                      <span className="chip chip-accent" style={{ marginLeft: 6 }}>
-                        LIVE BROWSER
-                      </span>
-                    )}
-                  </div>
-                  <div style={{ marginTop: 4 }}>
-                    <StatusBadges run={r} />
-                  </div>
-                </td>
-                <td>
-                  <ScoreBadge run={r} />
-                </td>
-                <td>
-                  <SubPills run={r} />
-                </td>
-                <td className="mono" style={{ fontSize: 12 }}>
-                  <span>{adsP === null ? "—" : `${adsP}%`}</span>
-                  <span className="dim"> / </span>
-                  <span>{trkP === null ? "—" : `${trkP}%`}</span>
-                  <span className="dim"> / </span>
-                  <span>{malP === null ? "—" : `${malP}%`}</span>
-                </td>
-                <td className="mono" style={{ fontSize: 12 }}>
-                  {r.latency_median_ms !== null ? (
+  const hageziRuns = useMemo(() => {
+    const byKey = new Map(leaderboard.map((r) => [r.provider_key, r]));
+    return HAGEZI_ORDER.map((k) => byKey.get(k)).filter((r): r is Run => !!r);
+  }, [leaderboard]);
+
+  const thSortStyle = {
+    background: "none",
+    border: "none",
+    padding: 0,
+    font: "inherit",
+    color: "inherit",
+    cursor: "pointer",
+    whiteSpace: "nowrap" as const,
+  };
+
+  const renderTable = (rows: Run[]) => {
+    const sorted = sortRows(rows);
+    return (
+      <div className="table-wrap" style={{ marginTop: 8 }}>
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Provider</th>
+              <th>
+                <button type="button" style={thSortStyle} onClick={() => toggleSort("score")}>
+                  Score{sortIndicator("score")}
+                </button>
+              </th>
+              <th>Sub-scores</th>
+              <th>
+                <button type="button" style={thSortStyle} onClick={() => toggleSort("ads")}>
+                  Ads{sortIndicator("ads")}
+                </button>
+                {" / "}
+                <button type="button" style={thSortStyle} onClick={() => toggleSort("trackers")}>
+                  Trk{sortIndicator("trackers")}
+                </button>
+                {" / "}
+                <button type="button" style={thSortStyle} onClick={() => toggleSort("malware")}>
+                  Mal{sortIndicator("malware")}
+                </button>
+              </th>
+              <th>
+                <button type="button" style={thSortStyle} onClick={() => toggleSort("latency")}>
+                  Latency{sortIndicator("latency")}
+                </button>
+              </th>
+              <th>
+                <button type="button" style={thSortStyle} onClick={() => toggleSort("when")}>
+                  When{sortIndicator("when")}
+                </button>
+              </th>
+              <th>
+                <span className="sr-only">Re-run</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {sorted.map((r, i) => {
+              const job = jobByKey.get(r.provider_key);
+              const adsP = pct(r.ads_blocked, r.ads_tested);
+              const trkP = pct(r.trackers_blocked, r.trackers_tested);
+              const malP = pct(r.malware_blocked, r.malware_tested);
+              return (
+                <tr key={r.id}>
+                  <td className="mono dim">{r.score !== null ? i + 1 : "—"}</td>
+                  <td>
                     <div>
-                      <span>{r.latency_median_ms} ms </span>
-                      <LatencyBandChip ms={r.latency_median_ms} />
-                      {r.latency_warm_median_ms !== null && (
-                        <div className="dim" style={{ fontSize: 11 }}>
-                          warm {r.latency_warm_median_ms} ms
-                        </div>
+                      <button
+                        type="button"
+                        onClick={() => onInspectRun(r.id)}
+                        style={{
+                          background: "none",
+                          border: "none",
+                          padding: 0,
+                          fontWeight: 600,
+                          textAlign: "left",
+                          color: "var(--text)",
+                        }}
+                        title="Inspect run detail"
+                      >
+                        {r.label}
+                      </button>
+                      {job && (
+                        <span style={{ marginLeft: 8 }}>
+                          <JobChip job={job} position={queuePosition.get(job.id)} />
+                        </span>
                       )}
-                      {r.latency_uncached_median_ms !== null && (
-                        <div className="dim" style={{ fontSize: 11 }}>
-                          uncached {r.latency_uncached_median_ms} ms
-                        </div>
-                      )}
-                      {r.latency_pop && (
-                        <div className="dim" style={{ fontSize: 11 }}>
-                          from {r.latency_pop}
-                        </div>
+                      {r.runner_config_version === "browser" && (
+                        <span className="chip chip-accent" style={{ marginLeft: 6 }}>
+                          LIVE BROWSER
+                        </span>
                       )}
                     </div>
-                  ) : (
-                    "—"
-                  )}
-                  {!!r.latency_unreliable && (
-                    <div style={{ color: "var(--amber)", fontSize: 11 }}>unreliable</div>
-                  )}
-                  {activeSetId && r.sample_set_id && r.sample_set_id !== activeSetId && r.sample_set_id !== "browser-live" && (
-                    <div style={{ color: "var(--amber)", fontSize: 11 }}>older snapshot</div>
-                  )}
-                </td>
-                <td className="mono dim" style={{ fontSize: 11, whiteSpace: "nowrap" }}>
-                  {fmtTime(r.created_at)}
-                </td>
-                <td>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    aria-label={`Re-run test for ${r.label}`}
-                    disabled={!!job}
-                    onClick={() => onRerun(r)}
-                  >
-                    {job ? (job.status === "running" ? "Running…" : "Queued…") : "Re-run"}
-                  </button>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
+                    <div style={{ marginTop: 4 }}>
+                      <StatusBadges run={r} />
+                    </div>
+                  </td>
+                  <td>
+                    <ScoreBadge run={r} />
+                  </td>
+                  <td>
+                    <SubPills run={r} />
+                  </td>
+                  <td className="mono" style={{ fontSize: 12 }}>
+                    <span>{adsP === null ? "—" : `${adsP}%`}</span>
+                    <span className="dim"> / </span>
+                    <span>{trkP === null ? "—" : `${trkP}%`}</span>
+                    <span className="dim"> / </span>
+                    <span>{malP === null ? "—" : `${malP}%`}</span>
+                  </td>
+                  <td className="mono" style={{ fontSize: 12 }}>
+                    {r.latency_median_ms !== null ? (
+                      <div>
+                        <span>{r.latency_median_ms} ms </span>
+                        <LatencyBandChip ms={r.latency_median_ms} />
+                        {r.latency_warm_median_ms !== null && (
+                          <div className="dim" style={{ fontSize: 11 }}>
+                            warm {r.latency_warm_median_ms} ms
+                          </div>
+                        )}
+                        {r.latency_uncached_median_ms !== null && (
+                          <div className="dim" style={{ fontSize: 11 }}>
+                            uncached {r.latency_uncached_median_ms} ms
+                          </div>
+                        )}
+                        {r.latency_pop && (
+                          <div className="dim" style={{ fontSize: 11 }}>
+                            from {r.latency_pop}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      "—"
+                    )}
+                    {!!r.latency_unreliable && (
+                      <div style={{ color: "var(--amber)", fontSize: 11 }}>unreliable</div>
+                    )}
+                    {activeSetId &&
+                      r.sample_set_id &&
+                      r.sample_set_id !== activeSetId &&
+                      r.sample_set_id !== "browser-live" && (
+                        <div style={{ color: "var(--amber)", fontSize: 11 }}>older snapshot</div>
+                      )}
+                  </td>
+                  <td className="mono dim" style={{ fontSize: 11, whiteSpace: "nowrap" }}>
+                    {fmtTime(r.created_at)}
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      aria-label={`Re-run test for ${r.label}`}
+                      disabled={!!job}
+                      onClick={() => onRerun(r)}
+                    >
+                      {job ? (job.status === "running" ? "Running…" : "Queued…") : "Re-run"}
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    );
+  };
 
   return (
     <div className="stack-lg">
@@ -220,6 +333,84 @@ export function LeaderboardView({
         </div>
       </div>
 
+      {/* HaGeZi Tier Escalation Matrix */}
+      {hageziRuns.length >= 2 && (
+        <section aria-label="HaGeZi tier escalation" className="panel">
+          <div className="panel-header">
+            <h2>
+              HaGeZi tier escalation
+              <span className="section-sub">Light → Normal → Pro → Pro++ → Ultimate · plus TIF threats-only</span>
+            </h2>
+          </div>
+          <div className="table-wrap">
+            <table className="data-table" style={{ minWidth: 640 }}>
+              <thead>
+                <tr>
+                  <th>Tier</th>
+                  <th>Score</th>
+                  <th>Ads</th>
+                  <th>Trackers</th>
+                  <th>Malware</th>
+                  <th>Overblocked (T1 / T2)</th>
+                  <th>Latency</th>
+                </tr>
+              </thead>
+              <tbody className="mono" style={{ fontSize: 12 }}>
+                {hageziRuns.map((r, idx) => {
+                  const prev = idx > 0 && r.provider_key !== "hagezi-tif" ? hageziRuns[idx - 1] : undefined;
+                  const adsP = pct(r.ads_blocked, r.ads_tested);
+                  const trkP = pct(r.trackers_blocked, r.trackers_tested);
+                  const malP = pct(r.malware_blocked, r.malware_tested);
+                  const prevAds = prev ? pct(prev.ads_blocked, prev.ads_tested) : null;
+                  const prevTrk = prev ? pct(prev.trackers_blocked, prev.trackers_tested) : null;
+                  const prevMal = prev ? pct(prev.malware_blocked, prev.malware_tested) : null;
+                  const delta = (cur: number | null, p: number | null) => {
+                    if (cur === null || p === null) return null;
+                    const d = Math.round((cur - p) * 10) / 10;
+                    if (d === 0) return null;
+                    return (
+                      <span style={{ color: d > 0 ? "var(--accent)" : "var(--coral)", fontSize: 10, marginLeft: 4 }}>
+                        {d > 0 ? `+${d}` : d}
+                      </span>
+                    );
+                  };
+                  return (
+                    <tr key={r.provider_key}>
+                      <td style={{ fontFamily: "var(--font-sans)", fontWeight: 600 }}>{r.label}</td>
+                      <td>
+                        <ScoreBadge run={r} />
+                      </td>
+                      <td>
+                        {adsP === null ? "—" : `${adsP}%`}
+                        {delta(adsP, prevAds)}
+                      </td>
+                      <td>
+                        {trkP === null ? "—" : `${trkP}%`}
+                        {delta(trkP, prevTrk)}
+                      </td>
+                      <td>
+                        {malP === null ? "—" : `${malP}%`}
+                        {delta(malP, prevMal)}
+                      </td>
+                      <td>
+                        <span style={{ color: r.tier1_blocked > 0 ? "var(--red)" : "var(--dim)" }}>
+                          T1 {r.tier1_blocked}/{r.tier1_tested}
+                        </span>
+                        {" · "}
+                        <span style={{ color: r.tier2_blocked > 0 ? "var(--amber)" : "var(--dim)" }}>
+                          T2 {r.tier2_blocked}/{r.tier2_tested}
+                        </span>
+                      </td>
+                      <td>{r.latency_median_ms !== null ? `${r.latency_median_ms} ms` : "—"}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
       {/* Filter bar */}
       <div className="filter-bar">
         <input
@@ -228,7 +419,7 @@ export function LeaderboardView({
           placeholder="Filter providers by name…"
           aria-label="Filter providers"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => onSearchChange(e.target.value)}
         />
         <div className="pill-group" role="group" aria-label="Filter by group">
           {[
@@ -242,7 +433,7 @@ export function LeaderboardView({
               key={g.key}
               type="button"
               className={`pill-btn${groupFilter === g.key ? " active" : ""}`}
-              onClick={() => setGroupFilter(g.key)}
+              onClick={() => onGroupFilterChange(g.key)}
             >
               {g.label}
             </button>
@@ -263,7 +454,7 @@ export function LeaderboardView({
             <div key={g.key}>
               <h2 className="section-title">
                 {g.header}
-                <span className="section-sub">{rows.length} resolvers</span>
+                <span className="section-sub">{rows.length} resolvers · click column headers to sort</span>
               </h2>
               {renderTable(rows)}
             </div>
@@ -278,7 +469,8 @@ export function LeaderboardView({
         )}
 
         <p className="mono" style={{ fontSize: 12, color: "var(--amber)", margin: 0 }}>
-          Differences under ~5 points are within measurement noise at current sample sizes. Click any provider name to inspect per-domain results, or click Re-run to test live.
+          Differences under ~5 points are within measurement noise at current sample sizes. Click any provider name to
+          inspect per-domain results, or click Re-run to test live.
         </p>
       </section>
 

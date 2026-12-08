@@ -1,9 +1,12 @@
-export const QTYPE: Record<"A" | "CNAME" | "AAAA", number> = { A: 1, CNAME: 5, AAAA: 28 };
+export const QTYPE: Record<"A" | "CNAME" | "TXT" | "AAAA", number> = { A: 1, CNAME: 5, TXT: 16, AAAA: 28 };
 
 export interface DnsAnswer {
   rcode: number;
+  /** Authenticated Data (AD) flag from DNS header (RFC 4035). */
+  ad?: boolean;
   ips: string[];
   cnames: string[];
+  txts?: string[];
   ede: number[];
   /** EDNS NSID (RFC 5001) self-identification, when the resolver answered it. */
   nsid: string | null;
@@ -29,7 +32,7 @@ export function encodeQuery(name: string, qtype: number, opts?: { nsid?: boolean
   const buf = new Uint8Array(len);
   const dv = new DataView(buf.buffer);
   dv.setUint16(0, 0); // RFC 8484 §4.1 recommends ID = 0
-  dv.setUint16(2, 0x0100); // RD=1, CD=0
+  dv.setUint16(2, 0x0120); // RD=1, AD=1 (request AD bit), CD=0
   dv.setUint16(4, 1); // QDCOUNT
   dv.setUint16(10, 1); // ARCOUNT (OPT)
 
@@ -116,14 +119,30 @@ export function decodeName(buf: Uint8Array, off: number): string {
   return parts.join(".");
 }
 
+function decodeTxt(buf: Uint8Array, start: number, len: number): string {
+  const decoder = new TextDecoder();
+  const parts: string[] = [];
+  let p = start;
+  const end = start + len;
+  while (p < end) {
+    const slen = buf[p++] ?? 0;
+    if (p + slen > end) break;
+    parts.push(decoder.decode(buf.subarray(p, p + slen)));
+    p += slen;
+  }
+  return parts.join("");
+}
+
 /**
- * Parses a DNS wire-format response, including RFC 6891 extended RCODE,
- * RFC 8914 Extended DNS Errors (code 15), and RFC 5001 NSID (code 3).
+ * Parses a DNS wire-format response, including AD flag, RFC 6891 extended RCODE,
+ * TXT records, RFC 8914 Extended DNS Errors (code 15), and RFC 5001 NSID (code 3).
  */
 export function parseResponse(buf: Uint8Array): DnsAnswer {
   if (buf.length < 12) throw new Error("short DNS response");
   const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
-  let rcode = (buf[3] ?? 0) & 0x0f;
+  const flags = dv.getUint16(2);
+  const ad = (flags & 0x0020) !== 0;
+  let rcode = flags & 0x000f;
   const qd = dv.getUint16(4);
   const an = dv.getUint16(6);
   const ns = dv.getUint16(8);
@@ -138,6 +157,7 @@ export function parseResponse(buf: Uint8Array): DnsAnswer {
 
   const ips: string[] = [];
   const cnames: string[] = [];
+  const txts: string[] = [];
   const ede: number[] = [];
   let nsid: string | null = null;
   const total = an + ns + ar;
@@ -160,11 +180,12 @@ export function parseResponse(buf: Uint8Array): DnsAnswer {
         ips.push(groups.join(":"));
       } else if (type === 5) {
         cnames.push(decodeName(buf, rdata));
+      } else if (type === 16) {
+        txts.push(decodeTxt(buf, rdata, rdlen));
       }
     }
 
     if (type === 41) {
-      // RFC 6891 §6.1.3: upper 8 bits of extended RCODE live in the high byte of OPT TTL
       const extRcode = (ttl >>> 24) & 0xff;
       if (extRcode > 0) {
         rcode = (extRcode << 4) | (rcode & 0x0f);
@@ -183,5 +204,5 @@ export function parseResponse(buf: Uint8Array): DnsAnswer {
     off = rdata + rdlen;
   }
 
-  return { rcode, ips, cnames, ede, nsid };
+  return { rcode, ad, ips, cnames, txts, ede, nsid };
 }

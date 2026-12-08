@@ -145,7 +145,7 @@ async function executeRunInner(
     size("overblock2") +
     size("cname") +
     5 +
-    3 +
+    6 +
     LATENCY_PROBES_TOTAL +
     (config.version === "fast" ? 3 : 0);
   let done = 0;

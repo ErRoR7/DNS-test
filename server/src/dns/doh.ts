@@ -1,3 +1,4 @@
+import * as http2 from "node:http2";
 import { parseIpv6Groups } from "../security/ssrf";
 import { encodeQuery, parseResponse, QTYPE, type DnsAnswer } from "./wire";
 
@@ -44,11 +45,6 @@ function httpError(res: Response): DohError {
   });
 }
 
-/**
- * Streams a Response body with a strict byte cap BEFORE buffering into
- * memory, while keeping the AbortController timeout active for the entire
- * body read (prevents both OOM and slow-drip tarpits).
- */
 async function readBoundedBytes(res: Response, maxBytes: number, status: number): Promise<Uint8Array> {
   const cl = Number(res.headers.get("content-length"));
   if (Number.isFinite(cl) && cl > maxBytes) {
@@ -114,6 +110,94 @@ async function fetchBounded(
   }
 }
 
+/**
+ * HTTP/2 DoH POST fallback using `node:http2` — unlocks HTTP/2-only DoH
+ * resolvers such as Quad9 (`dns.quad9.net`) that reject HTTP/1.1 with 505/reset.
+ */
+export async function dohPostHttp2(
+  url: string,
+  name: string,
+  qtype: number,
+  timeoutMs = QUERY_TIMEOUT_MS,
+  opts?: { nsid?: boolean },
+): Promise<DnsAnswer> {
+  const u = new URL(url);
+  const body = Buffer.from(encodeQuery(name, qtype, { nsid: opts?.nsid }));
+
+  const bytes = await new Promise<Uint8Array>((resolve, reject) => {
+    let settled = false;
+    const client = http2.connect(`${u.protocol}//${u.host}`);
+    const finish = (err?: Error, data?: Uint8Array) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try {
+        client.close();
+      } catch { /* ignore */ }
+      if (err) reject(err);
+      else resolve(data!);
+    };
+
+    const timer = setTimeout(() => {
+      finish(new DohError(`HTTP/2 request timed out after ${timeoutMs}ms`, { kind: "timeout" }));
+    }, timeoutMs);
+
+    client.on("error", (err) => {
+      finish(new DohError(err.message, { kind: "network" }));
+    });
+
+    const req = client.request({
+      ":method": "POST",
+      ":path": `${u.pathname}${u.search}`,
+      "content-type": "application/dns-message",
+      accept: "application/dns-message",
+      "content-length": String(body.byteLength),
+    });
+
+    let status = 0;
+    const chunks: Buffer[] = [];
+    let total = 0;
+
+    req.on("response", (headers) => {
+      status = Number(headers[":status"] ?? 0);
+      if (status >= 300 && status < 400) {
+        req.close();
+        finish(new DohError(`HTTP ${status} redirect (not followed)`, { kind: "redirect", status }));
+      }
+    });
+
+    req.on("data", (chunk: Buffer) => {
+      total += chunk.byteLength;
+      if (total > MAX_DOH_RESPONSE_BYTES) {
+        req.close();
+        finish(new DohError("DoH HTTP/2 response exceeded 64KB cap", { kind: "oversize", status }));
+        return;
+      }
+      chunks.push(chunk);
+    });
+
+    req.on("end", () => {
+      if (status < 200 || status >= 300) {
+        finish(new DohError(`HTTP ${status}`, { kind: "http", status }));
+        return;
+      }
+      finish(undefined, new Uint8Array(Buffer.concat(chunks)));
+    });
+
+    req.on("error", (err) => {
+      finish(new DohError(err.message, { kind: "network" }));
+    });
+
+    req.end(body);
+  });
+
+  try {
+    return parseResponse(bytes);
+  } catch (e) {
+    throw new DohError(e instanceof Error ? e.message : String(e), { kind: "parse" });
+  }
+}
+
 export async function dohPost(
   url: string,
   name: string,
@@ -121,26 +205,43 @@ export async function dohPost(
   timeoutMs = QUERY_TIMEOUT_MS,
   opts?: { nsid?: boolean; freshConnection?: boolean },
 ): Promise<DnsAnswer> {
+  // Known HTTP/2-only endpoints (Quad9) go straight to HTTP/2
+  if (url.includes("quad9.net")) {
+    return dohPostHttp2(url, name, qtype, timeoutMs, opts);
+  }
+
   const body = encodeQuery(name, qtype, { nsid: opts?.nsid });
   const headers: Record<string, string> = {
     "content-type": "application/dns-message",
     accept: "application/dns-message",
   };
   if (opts?.freshConnection) headers["connection"] = "close";
-  const { status, bytes } = await fetchBounded(
-    url,
-    {
-      method: "POST",
-      headers,
-      body: body as unknown as ArrayBuffer,
-    },
-    timeoutMs,
-    MAX_DOH_RESPONSE_BYTES,
-  );
   try {
-    return parseResponse(bytes);
-  } catch (e) {
-    throw new DohError(e instanceof Error ? e.message : String(e), { kind: "parse", status });
+    const { status, bytes } = await fetchBounded(
+      url,
+      {
+        method: "POST",
+        headers,
+        body: body as unknown as ArrayBuffer,
+      },
+      timeoutMs,
+      MAX_DOH_RESPONSE_BYTES,
+    );
+    try {
+      return parseResponse(bytes);
+    } catch (e) {
+      throw new DohError(e instanceof Error ? e.message : String(e), { kind: "parse", status });
+    }
+  } catch (err) {
+    // Fallback to HTTP/2 on HTTP 505 (Version Not Supported) or protocol reset
+    if (err instanceof DohError && (err.status === 505 || err.kind === "network")) {
+      try {
+        return await dohPostHttp2(url, name, qtype, timeoutMs, opts);
+      } catch {
+        throw err;
+      }
+    }
+    throw err;
   }
 }
 
@@ -157,7 +258,7 @@ export async function dohJsonGet(
     timeoutMs,
     MAX_DOH_RESPONSE_BYTES,
   );
-  let data: { Status?: number; Answer?: Array<{ type: number; data: string }> };
+  let data: { Status?: number; AD?: boolean; Answer?: Array<{ type: number; data: string }> };
   try {
     data = JSON.parse(new TextDecoder().decode(bytes)) as typeof data;
   } catch (e) {
@@ -169,13 +270,16 @@ export async function dohJsonGet(
   const cnames = (data.Answer ?? [])
     .filter((a) => a.type === 5)
     .map((a) => a.data.replace(/\.$/, "").toLowerCase());
-  return { rcode: data.Status ?? 0, ips, cnames, ede: [], nsid: null };
+  const txts = (data.Answer ?? [])
+    .filter((a) => a.type === 16)
+    .map((a) => a.data.replace(/^"|"$/g, ""));
+  return { rcode: data.Status ?? 0, ad: data.AD, ips, cnames, txts, ede: [], nsid: null };
 }
 
 export async function dohQuery(
   url: string,
   name: string,
-  qtypeName: "A" | "AAAA" | "CNAME" = "A",
+  qtypeName: "A" | "AAAA" | "CNAME" | "TXT" = "A",
   timeoutMs = QUERY_TIMEOUT_MS,
   opts?: { nsid?: boolean; freshConnection?: boolean },
 ): Promise<DnsAnswer> {
@@ -199,9 +303,7 @@ export function isSinkhole(ip: string): boolean {
     const g = parseIpv6Groups(clean);
     if (!g) return false;
     const zeroPrefix = (n: number) => g.slice(0, n).every((v) => v === 0);
-    // :: or ::1
     if (zeroPrefix(7) && (g[7] === 0 || g[7] === 1)) return true;
-    // ::ffff:0.0.0.0 or ::ffff:127.0.0.1
     if (zeroPrefix(5) && g[5] === 0xffff) {
       const a = (g[6]! >> 8) & 0xff;
       const b = g[6]! & 0xff;

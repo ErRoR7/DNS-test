@@ -54,14 +54,36 @@ describe("SSRF guard", () => {
 });
 
 describe("DNS wire codec", () => {
-  it("encodes RFC 8484 query with ID=0, EDNS DO=1, and optional NSID", () => {
+  it("encodes RFC 8484 query with ID=0, RD=1/AD=1, EDNS DO=1, and optional NSID", () => {
     const pkt = encodeQuery("example.com", QTYPE.A, { nsid: true });
     const dv = new DataView(pkt.buffer);
     expect(dv.getUint16(0)).toBe(0);
-    expect(dv.getUint16(2)).toBe(0x0100);
+    expect(dv.getUint16(2)).toBe(0x0120);
     expect(dv.getUint16(4)).toBe(1);
     expect(dv.getUint16(10)).toBe(1);
     expect(() => encodeQuery(`${"a".repeat(64)}.com`, QTYPE.A)).toThrow(/63 bytes/);
+  });
+
+  it("parses TXT records and DNSSEC AD flag", () => {
+    const txtBytes = Buffer.from("HOORAY - QNAME minimisation is enabled");
+    const rdata = new Uint8Array(1 + txtBytes.length);
+    rdata[0] = txtBytes.length;
+    rdata.set(txtBytes, 1);
+    const header = new Uint8Array([
+      0x00, 0x00, 0x81, 0xa0, // QR|RD|RA|AD (0x81a0 -> AD bit 0x20 set)
+      0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00,
+      0x00, // root name
+      0x00, 0x10, // TYPE=16 (TXT)
+      0x00, 0x01, // CLASS=IN
+      0x00, 0x00, 0x00, 0x3c, // TTL
+      0x00, rdata.length,
+    ]);
+    const pkt = new Uint8Array(header.length + rdata.length);
+    pkt.set(header, 0);
+    pkt.set(rdata, header.length);
+    const ans = parseResponse(pkt);
+    expect(ans.ad).toBe(true);
+    expect(ans.txts?.[0]).toBe("HOORAY - QNAME minimisation is enabled");
   });
 
   it("decodes extended OPT RCODE (BADVERS = 16) instead of treating as NOERROR", () => {

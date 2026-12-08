@@ -1,8 +1,35 @@
-import type { CustomProvider, DetailEntry, DiffCategory, Job, Provider, Run, RunDetail } from "../../shared/types";
+import type {
+  CustomProvider,
+  DetailEntry,
+  DiffCategory,
+  DomainLookupResult,
+  Job,
+  PrivacyCheckResult,
+  Provider,
+  Run,
+  RunDetail,
+} from "../../shared/types";
 
 const LS_RUNS_KEY = "dns-test:browser-runs:v1";
 const LS_DETAILS_KEY = "dns-test:browser-details:v1";
 const LS_CUSTOMS_KEY = "dns-test:browser-customs:v1";
+const LS_PROXY_KEY = "dns-test:cors-proxy:v1";
+
+export function getCorsProxyUrl(): string {
+  try {
+    return localStorage.getItem(LS_PROXY_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function setCorsProxyUrl(url: string): void {
+  try {
+    const clean = url.trim().replace(/\/+$/, "");
+    if (!clean) localStorage.removeItem(LS_PROXY_KEY);
+    else localStorage.setItem(LS_PROXY_KEY, clean);
+  } catch { /* ignore */ }
+}
 
 /* ------------------------------------------------------------------ */
 /* Curated browser-run test sets (fast, high-signal, zero-CORS feeds)  */
@@ -237,11 +264,13 @@ async function fetchWithTimeout(url: string, init: RequestInit, ms = 4500): Prom
 
 async function browserDohQuery(url: string, domain: string, qtype = 1, nsid = false): Promise<DnsAnswer> {
   const wire = encodeQuery(domain, qtype, nsid);
-  const sep = url.includes("?") ? "&" : "?";
+  const proxy = getCorsProxyUrl();
+  const targetUrl = proxy ? `${proxy}?target=${encodeURIComponent(url)}` : url;
+  const sep = targetUrl.includes("?") ? "&" : "?";
 
   // 1. Try RFC 8484 GET (?dns=...) first — avoids CORS preflight on some providers
   try {
-    const res = await fetchWithTimeout(`${url}${sep}dns=${base64UrlEncode(wire)}`, {
+    const res = await fetchWithTimeout(`${targetUrl}${sep}dns=${base64UrlEncode(wire)}`, {
       method: "GET",
       headers: { accept: "application/dns-message" },
     });
@@ -253,7 +282,7 @@ async function browserDohQuery(url: string, domain: string, qtype = 1, nsid = fa
 
   // 2. Try RFC 8484 POST
   try {
-    const res = await fetchWithTimeout(url, {
+    const res = await fetchWithTimeout(targetUrl, {
       method: "POST",
       headers: { "content-type": "application/dns-message", accept: "application/dns-message" },
       body: wire as unknown as ArrayBuffer,
@@ -265,7 +294,7 @@ async function browserDohQuery(url: string, domain: string, qtype = 1, nsid = fa
   } catch { /* fall through */ }
 
   // 3. Fallback to dns-json GET (widely CORS-enabled on Cloudflare, Google, Quad9, AdGuard)
-  const res = await fetchWithTimeout(`${url}${sep}name=${encodeURIComponent(domain)}&type=${qtype}`, {
+  const res = await fetchWithTimeout(`${targetUrl}${sep}name=${encodeURIComponent(domain)}&type=${qtype}`, {
     method: "GET",
     headers: { accept: "application/dns-json" },
   });
@@ -922,4 +951,130 @@ async function executeBrowserJob(item: BrowserJobInternal): Promise<void> {
     job.error = err instanceof Error ? err.message : String(err);
     job.finished_at = new Date().toISOString();
   }
+}
+
+export async function lookupDomainInBrowser(
+  rawDomain: string,
+  qtypeName: "A" | "AAAA" | "CNAME",
+  catalog: Provider[],
+): Promise<{ domain: string; qtype: string; results: DomainLookupResult[] }> {
+  const domain = rawDomain.trim().toLowerCase().replace(/\.$/, "");
+  if (!domain || !domain.includes(".")) throw new Error("Enter a valid domain name (e.g. ad.doubleclick.net).");
+  const qtype = qtypeName === "AAAA" ? 28 : qtypeName === "CNAME" ? 5 : 1;
+  const customs = getLocalCustomProviders();
+  const targets = [
+    ...catalog.map((p) => ({ key: p.key, label: p.label, group: p.group, dohUrl: p.dohUrl })),
+    ...customs.map((c) => ({ key: `custom:${c.doh_url}`, label: c.label, group: "custom", dohUrl: c.doh_url })),
+  ];
+
+  const results = await pooled(targets, 8, async (t): Promise<DomainLookupResult> => {
+    const t0 = performance.now();
+    try {
+      const ans = await browserDohQuery(t.dohUrl, domain, qtype);
+      const latencyMs = Math.round((performance.now() - t0) * 10) / 10;
+      const status = classify(ans, true);
+      return {
+        provider_key: t.key,
+        label: t.label,
+        group: t.group,
+        doh_url: t.dohUrl,
+        status,
+        rcode: ans.rcode,
+        ede: ans.ede,
+        ips: ans.ips,
+        cnames: [],
+        latency_ms: latencyMs,
+        error: null,
+      };
+    } catch (e) {
+      return {
+        provider_key: t.key,
+        label: t.label,
+        group: t.group,
+        doh_url: t.dohUrl,
+        status: "error",
+        rcode: null,
+        ede: [],
+        ips: [],
+        cnames: [],
+        latency_ms: null,
+        error: e instanceof Error ? e.message : String(e),
+      };
+    }
+  });
+
+  return { domain, qtype: qtypeName, results };
+}
+
+export async function checkPrivacyInBrowser(provider: Provider): Promise<PrivacyCheckResult> {
+  // In browser mode, we can check DNSSEC AD via dns-json or wire, while TXT probes need CORS
+  const proxy = getCorsProxyUrl();
+  const targetUrl = proxy ? `${proxy}?target=${encodeURIComponent(provider.dohUrl)}` : provider.dohUrl;
+  const sep = targetUrl.includes("?") ? "&" : "?";
+
+  const jsonTxt = async (name: string): Promise<string[]> => {
+    const res = await fetchWithTimeout(`${targetUrl}${sep}name=${encodeURIComponent(name)}&type=16`, {
+      headers: { accept: "application/dns-json" },
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = (await res.json()) as { Answer?: Array<{ type: number; data: string }> };
+    return (data.Answer ?? []).filter((a) => a.type === 16).map((a) => a.data.replace(/^"|"$/g, ""));
+  };
+
+  let qname_minimization: PrivacyCheckResult["qname_minimization"] = "unknown";
+  let qname_detail = "Requires CORS or local server.";
+  try {
+    const txts = await jsonTxt("qnamemintest.internet.nl");
+    const joined = txts.join(" ").trim();
+    if (joined) {
+      qname_detail = joined;
+      if (/HOORAY|minimi[sz]ation is enabled/i.test(joined)) qname_minimization = "pass";
+      else if (/NO|not enabled|disabled/i.test(joined)) qname_minimization = "fail";
+    }
+  } catch (e) {
+    qname_detail = e instanceof Error ? e.message : String(e);
+  }
+
+  let ecs_privacy: PrivacyCheckResult["ecs_privacy"] = "unknown";
+  let ecs_detail = "Requires CORS or local server.";
+  try {
+    const txts = await jsonTxt("o-o.myaddr.l.google.com");
+    if (txts.length > 0) {
+      ecs_detail = txts.join(" · ");
+      ecs_privacy = txts.some((t) => /edns0-client-subnet/i.test(t)) ? "ecs_sent" : "no_ecs";
+    }
+  } catch (e) {
+    ecs_detail = e instanceof Error ? e.message : String(e);
+  }
+
+  let dnssec_ad_flag: PrivacyCheckResult["dnssec_ad_flag"] = "unknown";
+  let dnssec_ad_detail = "Requires CORS or local server.";
+  try {
+    const res = await fetchWithTimeout(`${targetUrl}${sep}name=cloudflare.com&type=1`, {
+      headers: { accept: "application/dns-json" },
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { AD?: boolean };
+      if (data.AD === true) {
+        dnssec_ad_flag = "pass";
+        dnssec_ad_detail = "AD=1 returned for cloudflare.com";
+      } else if (data.AD === false) {
+        dnssec_ad_flag = "fail";
+        dnssec_ad_detail = "AD=0 returned for cloudflare.com";
+      }
+    }
+  } catch (e) {
+    dnssec_ad_detail = e instanceof Error ? e.message : String(e);
+  }
+
+  return {
+    provider_key: provider.key,
+    label: provider.label,
+    qname_minimization,
+    qname_detail,
+    ecs_privacy,
+    ecs_detail,
+    dnssec_ad_flag,
+    dnssec_ad_detail,
+  };
 }
