@@ -9,21 +9,38 @@ interface QueuePanelProps {
   nowMs: number;
   queuePosition: Map<number, number>;
   onCancel: (jobId: number) => void;
+  onRetryFailed?: () => void;
 }
 
-export function QueuePanel({ jobs, running, queued, nowMs, queuePosition, onCancel }: QueuePanelProps) {
+export function QueuePanel({
+  jobs,
+  running,
+  queued,
+  nowMs,
+  queuePosition,
+  onCancel,
+  onRetryFailed,
+}: QueuePanelProps) {
   if (jobs.length === 0) return null;
   const active = running > 0 || queued > 0;
+  const failedCount = jobs.filter((j) => j.status === "failed").length;
 
   return (
     <section aria-label="Test queue" className="panel" style={{ marginBottom: 20 }}>
       <div className="panel-header" style={{ marginBottom: 6 }}>
         <h2 style={{ fontSize: 15 }}>Test queue</h2>
-        <span className="mono dim" style={{ fontSize: 11 }} role="status">
-          {active
-            ? `${running} running · ${queued} queued — up to 2 workers, never 2 on the same host group`
-            : "recent jobs"}
-        </span>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <span className="mono dim" style={{ fontSize: 11 }} role="status">
+            {active
+              ? `${running} running · ${queued} queued — up to 2 workers, never 2 on the same host group`
+              : "recent jobs"}
+          </span>
+          {failedCount > 0 && onRetryFailed && (
+            <button type="button" className="btn btn-sm" onClick={onRetryFailed}>
+              Retry failed ({failedCount})
+            </button>
+          )}
+        </div>
       </div>
       <ul className="queue-list">
         {jobs.map((j) => (

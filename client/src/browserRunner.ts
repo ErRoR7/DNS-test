@@ -252,7 +252,11 @@ function base64UrlEncode(bytes: Uint8Array): string {
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-async function fetchWithTimeout(url: string, init: RequestInit, ms = 4500): Promise<Response> {
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+async function fetchWithTimeout(url: string, init: RequestInit, ms = 6000): Promise<Response> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), ms);
   try {
@@ -262,38 +266,45 @@ async function fetchWithTimeout(url: string, init: RequestInit, ms = 4500): Prom
   }
 }
 
-async function browserDohQuery(url: string, domain: string, qtype = 1, nsid = false): Promise<DnsAnswer> {
-  const wire = encodeQuery(domain, qtype, nsid);
+type BrowserTransport = "wire-get" | "json-get" | "proxy-post";
+const transportCache = new Map<string, BrowserTransport>();
+
+async function attemptDohOnce(
+  url: string,
+  domain: string,
+  qtype: number,
+  nsid: boolean,
+  mode: BrowserTransport,
+): Promise<DnsAnswer> {
   const proxy = getCorsProxyUrl();
   const targetUrl = proxy ? `${proxy}?target=${encodeURIComponent(url)}` : url;
   const sep = targetUrl.includes("?") ? "&" : "?";
 
-  // 1. Try RFC 8484 GET (?dns=...) first — avoids CORS preflight on some providers
-  try {
+  if (mode === "wire-get") {
+    // CORS-simple GET request: NO custom headers -> ZERO OPTIONS preflight!
+    // Unlocks Quad9, DNS4EU, Control D, Cloudflare, Google, and CleanBrowsing directly in browsers.
+    const wire = encodeQuery(domain, qtype, nsid);
     const res = await fetchWithTimeout(`${targetUrl}${sep}dns=${base64UrlEncode(wire)}`, {
       method: "GET",
-      headers: { accept: "application/dns-message" },
     });
-    if (res.ok) {
-      const buf = new Uint8Array(await res.arrayBuffer());
-      return parseResponse(buf);
-    }
-  } catch { /* fall through */ }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const buf = new Uint8Array(await res.arrayBuffer());
+    return parseResponse(buf);
+  }
 
-  // 2. Try RFC 8484 POST
-  try {
+  if (mode === "proxy-post") {
+    const wire = encodeQuery(domain, qtype, nsid);
     const res = await fetchWithTimeout(targetUrl, {
       method: "POST",
       headers: { "content-type": "application/dns-message", accept: "application/dns-message" },
       body: wire as unknown as ArrayBuffer,
     });
-    if (res.ok) {
-      const buf = new Uint8Array(await res.arrayBuffer());
-      return parseResponse(buf);
-    }
-  } catch { /* fall through */ }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const buf = new Uint8Array(await res.arrayBuffer());
+    return parseResponse(buf);
+  }
 
-  // 3. Fallback to dns-json GET (widely CORS-enabled on Cloudflare, Google, Quad9, AdGuard)
+  // json-get fallback (works on Cloudflare, Control D, etc.)
   const res = await fetchWithTimeout(`${targetUrl}${sep}name=${encodeURIComponent(domain)}&type=${qtype}`, {
     method: "GET",
     headers: { accept: "application/dns-json" },
@@ -306,13 +317,52 @@ async function browserDohQuery(url: string, domain: string, qtype = 1, nsid = fa
   return { rcode: data.Status ?? 0, ips, ede: [], nsid: null };
 }
 
-async function pooled<T, R>(items: T[], size: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+async function browserDohQuery(
+  url: string,
+  domain: string,
+  qtype = 1,
+  nsid = false,
+  retries = 2,
+): Promise<DnsAnswer> {
+  const proxy = getCorsProxyUrl();
+  const cached = transportCache.get(url);
+  const candidates: BrowserTransport[] = cached
+    ? [cached]
+    : proxy
+      ? ["wire-get", "proxy-post", "json-get"]
+      : ["wire-get", "json-get"];
+
+  let lastErr: unknown;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    for (const mode of candidates) {
+      try {
+        const ans = await attemptDohOnce(url, domain, qtype, nsid, mode);
+        transportCache.set(url, mode);
+        return ans;
+      } catch (err) {
+        lastErr = err;
+        // If cached transport failed with HTTP 400/405/501, clear cache to renegotiate
+        if (cached && err instanceof Error && /HTTP (400|405|501)/.test(err.message)) {
+          transportCache.delete(url);
+        }
+      }
+    }
+    if (attempt < retries) {
+      const backoff = (attempt === 0 ? 400 : 1200) + Math.floor(Math.random() * 250);
+      await sleep(backoff);
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
+}
+
+async function pooled<T, R>(items: T[], size: number, fn: (item: T) => Promise<R>, paceMs = 45): Promise<R[]> {
   const out = new Array<R>(items.length);
   let idx = 0;
   const worker = async () => {
     while (idx < items.length) {
       const i = idx++;
       out[i] = await fn(items[i]!);
+      if (paceMs > 0 && idx < items.length) await sleep(paceMs);
     }
   };
   await Promise.all(Array.from({ length: Math.min(size, Math.max(1, items.length)) }, worker));
@@ -377,6 +427,52 @@ export function clearLocalRuns(): void {
     localStorage.removeItem(LS_RUNS_KEY);
     localStorage.removeItem(LS_DETAILS_KEY);
   } catch { /* ignore */ }
+}
+
+/** Saves any run (e.g. Current DNS or Custom DNS check) into localStorage history. */
+export function saveRunLocally(run: Run, detail?: RunDetail): void {
+  const existing = getLocalRuns().filter((r) => r.id !== run.id);
+  writeJson(LS_RUNS_KEY, [run, ...existing].slice(0, 200));
+  if (detail) {
+    const details = readJson<Record<string, RunDetail>>(LS_DETAILS_KEY, {});
+    details[String(run.id)] = detail;
+    writeJson(LS_DETAILS_KEY, details);
+  }
+  notifyQueue();
+}
+
+/** Imports runs from an exported dns-runs.json array or a full data.json snapshot. */
+export function importRunsLocally(rawText: string): number {
+  const parsed = JSON.parse(rawText) as unknown;
+  let incoming: Run[] = [];
+  if (Array.isArray(parsed)) {
+    incoming = parsed as Run[];
+  } else if (
+    parsed &&
+    typeof parsed === "object" &&
+    Array.isArray((parsed as { listRuns?: { runs?: unknown[] } }).listRuns?.runs)
+  ) {
+    incoming = (parsed as { listRuns: { runs: Run[] } }).listRuns.runs;
+  } else {
+    throw new Error("Expected a JSON array of runs or a data.json snapshot.");
+  }
+  const valid = incoming.filter(
+    (r): r is Run => !!r && typeof r === "object" && typeof r.provider_key === "string" && typeof r.label === "string",
+  );
+  const existing = getLocalRuns();
+  const byId = new Map<number, Run>();
+  for (const r of existing) byId.set(r.id, r);
+  let added = 0;
+  for (const r of valid) {
+    if (!byId.has(r.id)) added++;
+    byId.set(r.id, r);
+  }
+  const merged = [...byId.values()]
+    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+    .slice(0, 250);
+  writeJson(LS_RUNS_KEY, merged);
+  notifyQueue();
+  return added;
 }
 
 export function getLocalCustomProviders(): CustomProvider[] {
@@ -479,6 +575,7 @@ interface BrowserJobInternal {
   job: Job;
   dohUrl: string;
   groupName: string;
+  hostGroup: string;
   scope: string;
   isCustom: boolean;
   customDomains?: string[];
@@ -524,6 +621,26 @@ export function cancelBrowserJob(jobId: number): { ok: boolean; message: string 
   item.job.finished_at = new Date().toISOString();
   notifyQueue();
   return { ok: true, message: "Removed from browser queue." };
+}
+
+export function retryFailedBrowserJobs(): number {
+  let count = 0;
+  for (const item of queueItems) {
+    if (item.job.status === "failed") {
+      item.job.status = "queued";
+      item.job.phase = "Re-queued (browser)";
+      item.job.error = null;
+      item.job.queries_done = 0;
+      item.job.started_at = null;
+      item.job.finished_at = null;
+      count++;
+    }
+  }
+  if (count > 0) {
+    notifyQueue();
+    kickBrowserWorkers();
+  }
+  return count;
 }
 
 export function enqueueBrowserTests(
@@ -576,6 +693,7 @@ export function enqueueBrowserTests(
       job,
       dohUrl,
       groupName: def?.group ?? "custom",
+      hostGroup: def?.host_group ?? "custom",
       scope: def?.scope ?? "All-in-One",
       isCustom: !def,
       customDomains,
@@ -591,7 +709,8 @@ export function enqueueBrowserTests(
 
 function kickBrowserWorkers() {
   while (activeBrowserWorkers < 2) {
-    const next = queueItems.find((q) => q.job.status === "queued");
+    const runningGroups = new Set(queueItems.filter((q) => q.job.status === "running").map((q) => q.hostGroup));
+    const next = queueItems.find((q) => q.job.status === "queued" && !runningGroups.has(q.hostGroup));
     if (!next) break;
     activeBrowserWorkers++;
     next.job.status = "running";
@@ -599,12 +718,11 @@ function kickBrowserWorkers() {
     next.job.phase = "Checking endpoint";
     notifyQueue();
 
-    void executeBrowserJob(next)
-      .finally(() => {
-        activeBrowserWorkers--;
-        notifyQueue();
-        kickBrowserWorkers();
-      });
+    void executeBrowserJob(next).finally(() => {
+      activeBrowserWorkers--;
+      notifyQueue();
+      kickBrowserWorkers();
+    });
   }
 }
 
@@ -669,7 +787,7 @@ async function executeBrowserJob(item: BrowserJobInternal): Promise<void> {
     const runCat = async (phase: string, domains: string[]) => {
       job.phase = phase;
       notifyQueue();
-      const detail = await pooled(domains, 6, async (domain): Promise<DetailEntry> => {
+      const detail = await pooled(domains, 4, async (domain): Promise<DetailEntry> => {
         try {
           const ans = await browserDohQuery(dohUrl, domain);
           const status = classify(ans, canaryAlive);

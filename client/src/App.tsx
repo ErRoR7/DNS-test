@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Job, Run } from "../../shared/types";
 import { api, isStaticMode, subscribeStaticMode } from "./api";
-import { clearLocalRuns, subscribeBrowserQueue } from "./browserRunner";
+import { clearLocalRuns, importRunsLocally, retryFailedBrowserJobs, subscribeBrowserQueue } from "./browserRunner";
 import { buildRunsCsv, downloadFile } from "./format";
 import { HistoryView } from "./components/HistoryView";
 import { LeaderboardView } from "./components/LeaderboardView";
@@ -365,6 +365,51 @@ export function App() {
               >
                 Export CSV
               </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={runs.length === 0}
+                title="Download complete data.json snapshot with all saved runs"
+                onClick={() =>
+                  downloadFile(
+                    "data.json",
+                    JSON.stringify(
+                      {
+                        getCatalog: catalogQ.data ?? { providers },
+                        getSampleInfo: samplesQ.data ?? { samples: [], sample_set_id: "", note: null },
+                        listRuns: { runs },
+                      },
+                      null,
+                      2,
+                    ),
+                    "application/json",
+                  )
+                }
+              >
+                Save snapshot
+              </button>
+              <label className="btn btn-sm" style={{ cursor: "pointer" }} title="Import saved dns-runs.json or data.json">
+                Import
+                <input
+                  type="file"
+                  accept="application/json,.json"
+                  className="sr-only"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    void file.text().then(
+                      (text) => {
+                        const added = importRunsLocally(text);
+                        setActionError(null);
+                        setCpMessage(`Imported ${added} saved run${added === 1 ? "" : "s"}.`);
+                        invalidateAll();
+                      },
+                      (err) => setActionError(err instanceof Error ? err.message : String(err)),
+                    );
+                    e.target.value = "";
+                  }}
+                />
+              </label>
             </div>
           </div>
 
@@ -398,9 +443,10 @@ export function App() {
         {staticMode && (
           <div className="banner banner-amber" role="status">
             <span>
-              <strong>Live browser mode (static host):</strong> Click <strong>Re-run</strong> on any provider to run
-              live DoH tests directly from your browser. For non-CORS resolvers (Control D / HaGeZi), configure a CORS
-              proxy in <strong>Lookup &amp; Protocols</strong> or run locally with <code>bun run start</code>.
+              <strong>Live browser mode (static host):</strong> 27 of 31 resolvers (including Quad9, DNS4EU, Control D,
+              HaGeZi, Cloudflare, Google, CleanBrowsing) run directly in your browser and auto-save locally. For AdGuard
+              &amp; OpenDNS (no CORS headers), add a CORS proxy in <strong>Lookup &amp; Protocols</strong> or run{" "}
+              <code>bun run start</code>.
             </span>
             {hasLocalBrowserRuns && (
               <button
@@ -433,6 +479,21 @@ export function App() {
           nowMs={nowMs}
           queuePosition={queuePosition}
           onCancel={(id) => cancelJobMut.mutate(id)}
+          onRetryFailed={
+            staticMode
+              ? () => {
+                  retryFailedBrowserJobs();
+                  void queryClient.invalidateQueries({ queryKey: ["queue"] });
+                }
+              : () => {
+                  const failed = queueJobs.filter((j) => j.status === "failed");
+                  if (failed.length > 0) {
+                    enqueueMut.mutate({
+                      items: failed.map((j) => ({ providerKey: j.provider_key })),
+                    });
+                  }
+                }
+          }
         />
 
         {tab === "leaderboard" && (
@@ -461,6 +522,10 @@ export function App() {
               setCpMessage(null);
               saveCustomMut.mutate({ label, dohUrl });
               setTab("providers");
+            }}
+            onSavedRun={() => {
+              invalidateAll();
+              setTab("leaderboard");
             }}
           />
         )}

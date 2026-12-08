@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import type { CustomDnsTestResult } from "../../../shared/types";
+import type { CustomDnsTestResult, Run, RunDetail } from "../../../shared/types";
 import { api } from "../api";
+import { saveRunLocally } from "../browserRunner";
 import {
   runCurrentDnsBlockingTest,
   runCurrentDnsSecurityChecks,
@@ -14,9 +15,10 @@ import { ScoreBar } from "./RunPrimitives";
 
 interface MyDnsViewProps {
   onSaveAndBenchmarkDoh: (label: string, dohUrl: string) => void;
+  onSavedRun: () => void;
 }
 
-export function MyDnsView({ onSaveAndBenchmarkDoh }: MyDnsViewProps) {
+export function MyDnsView({ onSaveAndBenchmarkDoh, onSavedRun }: MyDnsViewProps) {
   const [runningAll, setRunningAll] = useState(false);
   const [blockProgress, setBlockProgress] = useState<{ done: number; total: number } | null>(null);
   const [leakReport, setLeakReport] = useState<DnsLeakReport | null>(null);
@@ -280,13 +282,108 @@ export function MyDnsView({ onSaveAndBenchmarkDoh }: MyDnsViewProps) {
                 measured through your active OS/browser DNS
               </span>
             </h2>
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => setShowBlockingDetails((v) => !v)}
-            >
-              {showBlockingDetails ? "Hide domains" : "Inspect domains"}
-            </button>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => {
+                  const adsRate = blockingReport.adsTested > 0 ? blockingReport.adsBlocked / blockingReport.adsTested : 0;
+                  const trkRate =
+                    blockingReport.trackersTested > 0 ? blockingReport.trackersBlocked / blockingReport.trackersTested : 0;
+                  const malRate =
+                    blockingReport.malwareTested > 0 ? blockingReport.malwareBlocked / blockingReport.malwareTested : 0;
+                  const dnsPts = securityReport?.dnssecStatus === "pass" ? 10 : 0;
+                  const raw = 35 * malRate + 25 * adsRate + 25 * trkRate + dnsPts;
+                  const score = Math.round(Math.max(0, Math.min(100, (raw / 95) * 100 - 5 * blockingReport.overblockBlocked)));
+                  const band = score >= 85 ? "Excellent" : score >= 70 ? "Strong" : score >= 55 ? "Moderate" : score >= 40 ? "Limited" : "Minimal";
+                  const resolverName = leakReport?.uniqueIsps[0] ? `My Current DNS (${leakReport.uniqueIsps[0]})` : "My Current DNS";
+                  const run: Run = {
+                    id: Date.now(),
+                    provider_key: "custom:my-current-dns",
+                    label: resolverName,
+                    group_name: "custom",
+                    doh_url: leakReport?.resolvers[0]?.ip ? `current-dns://${leakReport.resolvers[0].ip}` : "current-dns://active",
+                    is_custom: true,
+                    is_baseline: false,
+                    latency_median_ms: blockingReport.medianMs,
+                    latency_min_ms: blockingReport.medianMs,
+                    latency_p95_ms: null,
+                    latency_uncached_median_ms: null,
+                    latency_unreliable: 0,
+                    latency_note: null,
+                    latency_uncached_p95_ms: null,
+                    latency_connect_ms: null,
+                    latency_p90_ms: null,
+                    latency_warm_median_ms: null,
+                    latency_pop: leakReport?.resolvers[0]?.country ?? null,
+                    latency_probe_failures: 0,
+                    ads_blocked: blockingReport.adsBlocked,
+                    ads_tested: blockingReport.adsTested,
+                    trackers_blocked: blockingReport.trackersBlocked,
+                    trackers_tested: blockingReport.trackersTested,
+                    malware_blocked: blockingReport.malwareBlocked,
+                    malware_tested: blockingReport.malwareTested,
+                    nrd_blocked: 0,
+                    nrd_tested: 0,
+                    tier1_blocked: blockingReport.overblockBlocked,
+                    tier1_tested: blockingReport.overblockTested,
+                    tier2_blocked: 0,
+                    tier2_tested: 0,
+                    tier1_errors: 0,
+                    tier2_errors: 0,
+                    churn_note: "Measured directly through your active OS/browser DNS.",
+                    dnssec_pass: securityReport?.dnssecStatus === "pass",
+                    dnssec_level: securityReport?.dnssecStatus === "pass" ? "pass" : securityReport?.dnssecStatus === "fail" ? "fail" : null,
+                    scoring_version: 3,
+                    runner_config_version: "browser",
+                    throttle_retries: 0,
+                    cname_blocked: null,
+                    cname_tested: null,
+                    error_rate: 0,
+                    score,
+                    security_score: Math.round((30 * malRate + dnsPts) * 10) / 10,
+                    privacy_score: Math.round((20 * adsRate + 20 * trkRate) * 10) / 10,
+                    performance_score: null,
+                    band,
+                    scope: "All-in-One",
+                    score_status: "partial",
+                    degraded: false,
+                    custom_blocked: null,
+                    custom_tested: null,
+                    sample_date: new Date().toISOString().slice(0, 10),
+                    sample_set_id: "browser-live",
+                    status: "complete",
+                    error: null,
+                    created_at: new Date().toISOString(),
+                  };
+                  const detail: RunDetail = {
+                    ads: blockingReport.entries.filter((e) => e.category === "ads").map((e) => ({ domain: e.domain, status: e.status })),
+                    trackers: blockingReport.entries.filter((e) => e.category === "trackers").map((e) => ({ domain: e.domain, status: e.status })),
+                    malware: blockingReport.entries.filter((e) => e.category === "malware").map((e) => ({ domain: e.domain, status: e.status })),
+                    malware_phish: [],
+                    malware_c2: [],
+                    nrd: [],
+                    custom: [],
+                    overblock1: blockingReport.entries.filter((e) => e.category === "overblock").map((e) => ({ domain: e.domain, status: e.status })),
+                    overblock2: [],
+                    cname: [],
+                    dnssec: (securityReport?.dnssecChecks ?? []).map((c) => ({ domain: c.domain, status: c.outcome })),
+                    aaaa: [],
+                  };
+                  saveRunLocally(run, detail);
+                  onSavedRun();
+                }}
+              >
+                Save to Leaderboard
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setShowBlockingDetails((v) => !v)}
+              >
+                {showBlockingDetails ? "Hide domains" : "Inspect domains"}
+              </button>
+            </div>
           </div>
 
           <div className="stats-grid-4">

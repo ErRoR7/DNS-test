@@ -17,6 +17,7 @@ const ALLOWED_HOSTS = new Set([
   "doh.familyshield.opendns.com",
   "dns.quad9.net",
   "dns10.quad9.net",
+  "protective.joindns4.eu",
   "dns.dns4eu.eu",
   "dns.google",
 ]);
