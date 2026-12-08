@@ -9,7 +9,7 @@ export interface ProviderDef {
   tier?: string;
   scope: string;
   /** Upstream infrastructure owner — baseline passes interleave host
-   *  groups so one operator (18 of 31 endpoints are Control D-hosted)
+   *  groups so one operator (18 of 29 endpoints are Control D-hosted)
    *  is never hammered back-to-back from one IP. */
   hostGroup: string;
 }
@@ -29,8 +29,6 @@ export const CATALOG: ProviderDef[] = [
   { key: "x-1hosts-lite", label: "1Hosts — Lite (via Control D)", group: "privacy", scope: "All-in-One", dohUrl: "https://freedns.controld.com/x-1hosts-lite", ips: "—", dot: "x-1hosts-lite.freedns.controld.com", note: "1Hosts Lite community blocklist hosted by Control D: ads, trackers, and malware, prioritizing functionality.", hostGroup: "controld" },
   { key: "x-1hosts-xtra", label: "1Hosts — Xtra (via Control D)", group: "privacy", scope: "All-in-One", dohUrl: "https://freedns.controld.com/x-1hosts-xtra", ips: "—", dot: "x-1hosts-xtra.freedns.controld.com", note: "1Hosts Xtra community blocklist hosted by Control D: ads, trackers, and malware, prioritizing privacy.", hostGroup: "controld" },
   { key: "x-adguard", label: "AdGuard Filter (via Control D)", group: "privacy", scope: "Ads & Trackers", dohUrl: "https://freedns.controld.com/x-adguard", ips: "—", dot: "x-adguard.freedns.controld.com", note: "AdGuard's simplified domain-names filter, hosted as a community blocklist by Control D.", hostGroup: "controld" },
-  { key: "adguard", label: "AdGuard Default", group: "privacy", scope: "All-in-One", dohUrl: "https://dns.adguard-dns.com/dns-query", ips: "94.140.14.14 · 94.140.15.15", dot: "dns.adguard-dns.com", note: "Ads + trackers + malware/phishing. Cyprus; no account, no query cap on the public endpoints.", hostGroup: "adguard" },
-  { key: "adguard-family", label: "AdGuard Family", group: "privacy", scope: "Family", dohUrl: "https://family.adguard-dns.com/dns-query", ips: "94.140.14.15 · 94.140.15.16", dot: "family.adguard-dns.com", note: "AdGuard Default plus adult-content blocking and safe search.", hostGroup: "adguard" },
   { key: "controld-p2", label: "Control D — Ads & Tracking (p2)", group: "privacy", scope: "All-in-One", dohUrl: "https://freedns.controld.com/p2", ips: "76.76.2.2", dot: "p2.freedns.controld.com", note: "Free preset: malware + ads + trackers.", hostGroup: "controld" },
   { key: "controld-p3", label: "Control D — Ads, Tracking & Social (p3)", group: "privacy", scope: "All-in-One", dohUrl: "https://freedns.controld.com/p3", ips: "76.76.2.3", dot: "p3.freedns.controld.com", note: "Free preset: p2 plus social-network blocking.", hostGroup: "controld" },
   { key: "controld-family", label: "Control D — Family", group: "privacy", scope: "Family", dohUrl: "https://freedns.controld.com/family", ips: "76.76.2.4", dot: "family.freedns.controld.com", note: "Free preset: p3 plus adult content, gambling and dating.", hostGroup: "controld" },
@@ -195,8 +193,6 @@ export const BASELINE: Array<{
   { key: "cloudflare-security", ads: [0, 14], trackers: [0, 14], malware: [14, 21], nrd: [0, 33] },
   { key: "cloudflare-family", ads: [0, 14], trackers: [0, 14], malware: [14, 21], nrd: [1, 33] },
   { key: "google", ads: [0, 14], trackers: [0, 14], malware: [0, 21], nrd: [0, 33] },
-  { key: "adguard", ads: [9, 14], trackers: [11, 14], malware: [0, 21], nrd: [0, 33] },
-  { key: "adguard-family", ads: [9, 14], trackers: [11, 14], malware: [0, 21], nrd: [0, 33] },
   { key: "controld-p1", ads: [0, 14], trackers: [0, 14], malware: [7, 21], nrd: [0, 33] },
   { key: "controld-p2", ads: [11, 14], trackers: [12, 14], malware: [7, 21], nrd: [0, 33] },
   { key: "hagezi-pro", ads: [10, 14], trackers: [13, 14], malware: [0, 21], nrd: [0, 33] },

@@ -211,16 +211,16 @@ describe("Database migrations and Actions integration", () => {
     migrate(db, { migrationsFolder: resolve(process.cwd(), "drizzle") });
 
     const catalog = await Actions.getCatalog.handler(db, {});
-    expect(catalog.providers.length).toBe(31);
+    expect(catalog.providers.length).toBe(29);
 
     const imported = await Actions.importBaseline.handler(db, {});
-    expect(imported.imported).toBe(14);
+    expect(imported.imported).toBe(12);
     // Idempotent second call
     const second = await Actions.importBaseline.handler(db, {});
     expect(second.imported).toBe(0);
 
     const runs = await Actions.listRuns.handler(db, { limit: 50 });
-    expect(runs.runs.length).toBe(14);
+    expect(runs.runs.length).toBe(12);
 
     // SSRF guard on custom provider
     await expect(
