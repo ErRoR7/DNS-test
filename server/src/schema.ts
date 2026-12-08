@@ -1,4 +1,4 @@
-import { integer, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const testRuns = sqliteTable("test_runs", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -92,17 +92,21 @@ export const samples = sqliteTable("samples", {
 // Immutable versioned sample sets (audit fix #3): every refresh inserts a
 // new set_id here and flips sample_state.current_set_id; rows are never
 // updated in place, so a run pinned to a set_id always sees the same data.
-export const sampleSnapshots = sqliteTable("sample_snapshots", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  setId: text("set_id").notNull(),
-  category: text("category").notNull(),
-  domainsJson: text("domains_json").notNull(),
-  rawCount: integer("raw_count").notNull().default(0),
-  sourceDate: text("source_date").notNull().default(""),
-  fetchedAt: integer("fetched_at", { mode: "timestamp_ms" })
-    .notNull()
-    .$defaultFn(() => new Date()),
-});
+export const sampleSnapshots = sqliteTable(
+  "sample_snapshots",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    setId: text("set_id").notNull(),
+    category: text("category").notNull(),
+    domainsJson: text("domains_json").notNull(),
+    rawCount: integer("raw_count").notNull().default(0),
+    sourceDate: text("source_date").notNull().default(""),
+    fetchedAt: integer("fetched_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (table) => [uniqueIndex("sample_snapshots_set_category").on(table.setId, table.category)],
+);
 
 export const sampleState = sqliteTable("sample_state", {
   id: integer("id").primaryKey(),

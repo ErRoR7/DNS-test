@@ -1,0 +1,515 @@
+import { eq } from "drizzle-orm";
+import type { AppDb } from "../db";
+import * as schema from "../schema";
+import {
+  ADS_DOMAINS,
+  CNAME_CANDIDATES,
+  CNAME_TRACKER_TARGETS,
+  OVERBLOCK_TIER1,
+  OVERBLOCK_TIER2,
+  TRACKER_DOMAINS,
+} from "../data/catalog";
+import { dohQuery, hasRealA } from "../dns/doh";
+import { pooled, shuffle } from "../engine/pacer";
+
+const PHISHING_URL = "https://raw.githubusercontent.com/mitchellkrogza/Phishing.Database/master/phishing-domains-ACTIVE.txt";
+const CERTPL_URL = "https://hole.cert.pl/domains/v2/domains.txt";
+const OPENPHISH_URL = "https://openphish.com/feed.txt";
+const C2_HOSTS_URL = "https://blocklistproject.github.io/Lists/malware.txt";
+const NRD_URL = "https://raw.githubusercontent.com/hagezi/nrd/main/domains/nrd7.txt";
+const D3WARD_URL = "https://raw.githubusercontent.com/d3ward/toolz/master/src/d3host.txt";
+const WSB_URL = "https://raw.githubusercontent.com/crazy-max/WindowsSpyBlocker/master/data/hosts/spy.txt";
+
+const MALWARE_SAMPLE = 520;
+const NRD_SAMPLE = 170;
+const SAMPLE_MAX_AGE_MS = 24 * 3600 * 1000;
+const FEED_BYTE_CAP = 4 * 1024 * 1024;
+const SAMPLE_VALIDATION_CONCURRENCY = 6;
+const FEED_FETCH_TIMEOUT_MS = 30_000;
+
+export const EXPECTED_CATEGORIES = [
+  "ads",
+  "trackers",
+  "malware",
+  "nrd",
+  "overblock1",
+  "overblock2",
+  "cname",
+] as const;
+
+export const CONTROL_URLS = [
+  "https://cloudflare-dns.com/dns-query",
+  "https://dns.google/dns-query",
+];
+
+export interface SampleSet {
+  category: string;
+  domains: string[];
+  sources: Record<string, string>;
+  rawCount: number;
+  sourceDate: string;
+  fetchedAt: Date;
+}
+
+let sampleBuildsInFlight = 0;
+let refreshInFlight: Promise<SampleSet[]> | null = null;
+
+export function getSampleBuildsInFlight(): number {
+  return sampleBuildsInFlight;
+}
+
+export function spreadSample(lines: string[], n: number): string[] {
+  if (lines.length <= n) return [...lines];
+  const step = lines.length / n;
+  const out: string[] = [];
+  for (let i = 0; i < n; i++) {
+    const item = lines[Math.floor(i * step)];
+    if (item !== undefined) out.push(item);
+  }
+  return out;
+}
+
+const DOMAIN_RE_SIMPLE = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
+
+export function extractFeedDomain(line: string, format: "domains" | "hosts" | "urls"): string | null {
+  const trimmed = line.trim();
+  if (!trimmed || trimmed.startsWith("#") || trimmed.startsWith("!") || trimmed.startsWith("//")) return null;
+  let candidate = "";
+  if (format === "domains") {
+    candidate = trimmed.split(/\s+/)[0] ?? "";
+  } else if (format === "hosts") {
+    const parts = trimmed.split(/\s+/);
+    if (parts.length >= 2 && (parts[0] === "0.0.0.0" || parts[0] === "127.0.0.1" || parts[0] === "::" || parts[0] === "::1")) {
+      candidate = parts[1] ?? "";
+    } else if (parts.length === 1) {
+      candidate = parts[0] ?? "";
+    }
+  } else {
+    try {
+      candidate = new URL(trimmed).hostname;
+    } catch {
+      return null;
+    }
+  }
+  const clean = candidate.toLowerCase().replace(/\.$/, "");
+  if (!clean || clean === "localhost" || clean.startsWith("localhost.")) return null;
+  return DOMAIN_RE_SIMPLE.test(clean) ? clean : null;
+}
+
+/**
+ * Streams a feed with a 4MB byte cap and Vitter reservoir sampling.
+ * Keeps the timeout active for the entire stream read, follows safe redirects
+ * on trusted feed URLs, and discards any partial mid-line fragment when cut
+ * at the byte cap.
+ */
+export async function fetchReservoirSample(
+  url: string,
+  format: "domains" | "hosts" | "urls",
+  k: number,
+  maxBytes = FEED_BYTE_CAP,
+): Promise<{ domains: string[]; rawSeen: number }> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), FEED_FETCH_TIMEOUT_MS);
+  try {
+    const res = await fetch(url, { signal: ctrl.signal, redirect: "follow" });
+    if (!res.ok) throw new Error(`feed HTTP ${res.status}`);
+    if (!res.body) return { domains: [], rawSeen: 0 };
+
+    const reservoir: string[] = [];
+    const seen = new Set<string>();
+    let rawSeen = 0;
+
+    const consider = (line: string) => {
+      const domain = extractFeedDomain(line, format);
+      if (!domain || seen.has(domain)) return;
+      seen.add(domain);
+      rawSeen++;
+      if (reservoir.length < k) {
+        reservoir.push(domain);
+      } else {
+        const j = Math.floor(Math.random() * rawSeen);
+        if (j < k) reservoir[j] = domain;
+      }
+    };
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let bytesRead = 0;
+    let leftover = "";
+    let truncated = false;
+
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        if (!value) continue;
+        bytesRead += value.byteLength;
+        const text = leftover + decoder.decode(value, { stream: true });
+        const lines = text.split(/\r?\n/);
+        leftover = lines.pop() ?? "";
+        for (const line of lines) consider(line);
+        if (bytesRead >= maxBytes) {
+          truncated = true;
+          try {
+            await reader.cancel();
+          } catch { /* ignore */ }
+          break;
+        }
+      }
+      // Only consider leftover if we reached natural EOF (not a mid-line 4MB cut)
+      if (!truncated && leftover) consider(leftover);
+    } finally {
+      reader.releaseLock();
+    }
+
+    return { domains: reservoir, rawSeen };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function validateTagged(
+  candidates: Array<{ domain: string; source: string }>,
+): Promise<Array<{ domain: string; source: string }>> {
+  const seen = new Set<string>();
+  const unique: Array<{ domain: string; source: string }> = [];
+  for (const c of candidates) {
+    const d = c.domain.toLowerCase().replace(/\.$/, "");
+    if (!d || seen.has(d)) continue;
+    seen.add(d);
+    unique.push({ domain: d, source: c.source });
+  }
+  const results = await pooled(unique, SAMPLE_VALIDATION_CONCURRENCY, async (c) => {
+    const checks = await Promise.all(
+      CONTROL_URLS.map(async (u) => {
+        try {
+          return hasRealA(await dohQuery(u, c.domain));
+        } catch {
+          return false;
+        }
+      }),
+    );
+    return checks.every(Boolean) ? c : null;
+  });
+  return results.filter((x): x is { domain: string; source: string } => x !== null);
+}
+
+export async function validateWithControls(domains: string[]): Promise<string[]> {
+  const validated = await validateTagged(domains.map((domain) => ({ domain, source: "custom" })));
+  return validated.map((v) => v.domain);
+}
+
+async function validateCnameCloaksTagged(
+  candidates: Array<{ domain: string; source: string }>,
+): Promise<Array<{ domain: string; source: string }>> {
+  const results = await pooled(candidates, SAMPLE_VALIDATION_CONCURRENCY, async (c) => {
+    const checks = await Promise.all(
+      CONTROL_URLS.map(async (u) => {
+        try {
+          const [aAns, cAns] = await Promise.all([dohQuery(u, c.domain, "A"), dohQuery(u, c.domain, "CNAME")]);
+          if (!hasRealA(aAns)) return false;
+          return cAns.cnames.some((cn) => {
+            const lower = cn.toLowerCase();
+            return CNAME_TRACKER_TARGETS.some((t) => lower === t || lower.endsWith(`.${t}`));
+          });
+        } catch {
+          return false;
+        }
+      }),
+    );
+    return checks.every(Boolean) ? c : null;
+  });
+  return results.filter((x): x is { domain: string; source: string } => x !== null);
+}
+
+function encodeDomainsJson(domains: string[], sources: Record<string, string>): string {
+  return JSON.stringify({ domains, sources });
+}
+
+function decodeDomainsJson(raw: string): { domains: string[]; sources: Record<string, string> } {
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (Array.isArray(parsed)) {
+      return { domains: parsed.filter((x): x is string => typeof x === "string"), sources: {} };
+    }
+    if (parsed && typeof parsed === "object" && Array.isArray((parsed as { domains?: unknown }).domains)) {
+      const obj = parsed as { domains: unknown[]; sources?: Record<string, unknown> };
+      const domains = obj.domains.filter((x): x is string => typeof x === "string");
+      const sources: Record<string, string> = {};
+      if (obj.sources && typeof obj.sources === "object") {
+        for (const [k, v] of Object.entries(obj.sources)) {
+          if (typeof v === "string") sources[k] = v;
+        }
+      }
+      return { domains, sources };
+    }
+  } catch { /* fall through */ }
+  return { domains: [], sources: {} };
+}
+
+export function sampleSetId(sets: SampleSet[]): string {
+  if (sets.length === 0) return "";
+  const latest = sets.reduce((m, s) => Math.max(m, s.fetchedAt.getTime()), 0);
+  if (latest === 0) return "";
+  // Second-level granularity avoids same-minute snapshot ID collisions
+  return `ss-${new Date(latest).toISOString().slice(0, 19).replace("T", "-")}`;
+}
+
+async function currentSampleSetId(db: AppDb): Promise<string> {
+  const rows = await db.select().from(schema.sampleState).where(eq(schema.sampleState.id, 1)).limit(1);
+  return rows[0]?.currentSetId ?? "";
+}
+
+async function loadSnapshot(db: AppDb, setId: string): Promise<SampleSet[] | null> {
+  if (!setId) return null;
+  const rows = await db.select().from(schema.sampleSnapshots).where(eq(schema.sampleSnapshots.setId, setId));
+  if (rows.length === 0) return null;
+  return rows.map((r) => {
+    const { domains, sources } = decodeDomainsJson(r.domainsJson);
+    return { category: r.category, domains, sources, rawCount: r.rawCount, sourceDate: r.sourceDate, fetchedAt: r.fetchedAt };
+  });
+}
+
+async function loadLegacySamples(db: AppDb): Promise<SampleSet[]> {
+  const rows = await db.select().from(schema.samples);
+  return rows.map((r) => {
+    const { domains, sources } = decodeDomainsJson(r.domainsJson);
+    return { category: r.category, domains, sources, rawCount: r.rawCount, sourceDate: r.sourceDate, fetchedAt: r.fetchedAt };
+  });
+}
+
+export async function assertControlsHealthy(): Promise<void> {
+  const results = await Promise.all(
+    CONTROL_URLS.map(async (u) => {
+      try {
+        return hasRealA(await dohQuery(u, "example.com"));
+      } catch {
+        return false;
+      }
+    }),
+  );
+  if (results.some((ok) => !ok)) {
+    throw new Error(
+      "Sample refresh aborted: one of the validation controls (Cloudflare / Google unfiltered) is unreachable, so new samples cannot be validated. The previous sample set is unchanged.",
+    );
+  }
+}
+
+async function buildSamples(): Promise<SampleSet[]> {
+  const today = new Date().toISOString().slice(0, 10);
+  const builtAt = new Date();
+  const sets: SampleSet[] = [];
+
+  const pushTagged = (
+    category: string,
+    rawCount: number,
+    validated: Array<{ domain: string; source: string }>,
+    sourceDate: string,
+  ) => {
+    const domains = validated.map((v) => v.domain);
+    const sources: Record<string, string> = {};
+    for (const v of validated) sources[v.domain] = v.source;
+    sets.push({ category, domains, sources, rawCount, sourceDate, fetchedAt: builtAt });
+  };
+
+  const pushCurated = async (category: string, list: string[], sourceDate: string) => {
+    const validated = await validateTagged(list.map((d) => ({ domain: d, source: "curated" })));
+    pushTagged(category, list.length, validated, sourceDate);
+  };
+
+  const feedCandidates = async (url: string, source: string, n: number): Promise<Array<{ domain: string; source: string }>> => {
+    try {
+      const r = await fetchReservoirSample(url, "hosts", n);
+      return r.domains.map((d) => ({ domain: d, source }));
+    } catch {
+      return [];
+    }
+  };
+
+  const [d3wardAll, wsbCandidates] = await Promise.all([
+    feedCandidates(D3WARD_URL, "d3ward", 240),
+    feedCandidates(WSB_URL, "windowsspyblocker", 200),
+  ]);
+
+  // Split d3ward candidates disjointly between ads and trackers so identical
+  // domains are never double-counted across both Privacy-track categories.
+  const d3Shuffled = shuffle(d3wardAll);
+  const halfD3 = Math.ceil(d3Shuffled.length / 2);
+  const d3ForAds = d3Shuffled.slice(0, halfD3);
+  const d3ForTrackers = d3Shuffled.slice(halfD3);
+
+  const pushAugmented = async (
+    category: string,
+    list: string[],
+    extra: Array<{ domain: string; source: string }>,
+  ) => {
+    const candidates = [...list.map((d) => ({ domain: d, source: "curated" })), ...extra];
+    const validated = await validateTagged(candidates);
+    pushTagged(category, candidates.length, validated, "curated list + community test feeds");
+  };
+
+  await pushAugmented("ads", ADS_DOMAINS, d3ForAds);
+  await pushAugmented("trackers", TRACKER_DOMAINS, [...d3ForTrackers, ...wsbCandidates]);
+  await pushCurated("overblock1", OVERBLOCK_TIER1, "curated list");
+  await pushCurated("overblock2", OVERBLOCK_TIER2, "curated list");
+  {
+    const validated = await validateCnameCloaksTagged(CNAME_CANDIDATES.map((d) => ({ domain: d, source: "curated" })));
+    pushTagged("cname", CNAME_CANDIDATES.length, validated, "curated list");
+  }
+
+  let malwareRawCount = 0;
+  const malwareCandidates: Array<{ domain: string; source: string }> = [];
+  const malwareFeeds: Array<{ url: string; format: "domains" | "hosts" | "urls"; count: number; source: string }> = [
+    { url: PHISHING_URL, format: "domains", count: 150, source: "phishing-db" },
+    { url: CERTPL_URL, format: "domains", count: 100, source: "cert-pl" },
+    { url: OPENPHISH_URL, format: "urls", count: 60, source: "openphish" },
+    { url: C2_HOSTS_URL, format: "hosts", count: 220, source: "blocklist-malware" },
+  ];
+  for (const feed of malwareFeeds) {
+    try {
+      const r = await fetchReservoirSample(feed.url, feed.format, feed.count);
+      malwareRawCount += r.rawSeen;
+      for (const d of r.domains) malwareCandidates.push({ domain: d, source: feed.source });
+    } catch { /* feed down */ }
+  }
+
+  {
+    const seen = new Set<string>();
+    const deduped: Array<{ domain: string; source: string }> = [];
+    for (const c of malwareCandidates) {
+      if (seen.has(c.domain)) continue;
+      seen.add(c.domain);
+      deduped.push(c);
+    }
+    const capped = shuffle(deduped).slice(0, MALWARE_SAMPLE);
+    if (capped.length > 0) {
+      const validated = await validateTagged(capped);
+      if (validated.length > 0) {
+        pushTagged("malware", malwareRawCount, validated, today);
+        const phishValidated = validated.filter(
+          (v) => v.source === "phishing-db" || v.source === "cert-pl" || v.source === "openphish",
+        );
+        const c2Validated = validated.filter((v) => v.source === "blocklist-malware");
+        if (phishValidated.length > 0) pushTagged("malware_phish", malwareRawCount, phishValidated, today);
+        if (c2Validated.length > 0) pushTagged("malware_c2", malwareRawCount, c2Validated, today);
+      }
+    }
+  }
+
+  try {
+    const r = await fetchReservoirSample(NRD_URL, "domains", NRD_SAMPLE);
+    const candidates = r.domains.map((d) => ({ domain: d, source: "hagezi-nrd7" }));
+    if (candidates.length > 0) {
+      const validated = await validateTagged(candidates);
+      pushTagged("nrd", r.rawSeen, validated, today);
+    }
+  } catch { /* NRD feed down */ }
+
+  return sets;
+}
+
+/**
+ * Builds and atomically persists a new immutable sample snapshot.
+ * Deduplicates concurrent refresh calls via a shared in-flight promise.
+ */
+export async function refreshSampleSets(db: AppDb): Promise<SampleSet[]> {
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
+    await assertControlsHealthy();
+    sampleBuildsInFlight++;
+    try {
+      const built = await buildSamples();
+      const previous = (await loadSnapshot(db, await currentSampleSetId(db))) ?? (await loadLegacySamples(db));
+      const merged = new Map<string, SampleSet>();
+      for (const s of previous) merged.set(s.category, s);
+      for (const s of built) merged.set(s.category, s);
+      const sets = [...merged.values()];
+      if (!EXPECTED_CATEGORIES.every((c) => merged.has(c))) {
+        throw new Error("Sample refresh produced an incomplete snapshot; the previous sample set is unchanged.");
+      }
+      const setId = sampleSetId(built.length > 0 ? built : sets);
+
+      db.transaction((tx) => {
+        for (const s of sets) {
+          tx.insert(schema.sampleSnapshots)
+            .values({
+              setId,
+              category: s.category,
+              domainsJson: encodeDomainsJson(s.domains, s.sources ?? {}),
+              rawCount: s.rawCount,
+              sourceDate: s.sourceDate,
+              fetchedAt: s.fetchedAt,
+            })
+            .onConflictDoNothing()
+            .run();
+        }
+        tx.insert(schema.sampleState)
+          .values({ id: 1, currentSetId: setId, updatedAt: new Date() })
+          .onConflictDoUpdate({
+            target: schema.sampleState.id,
+            set: { currentSetId: setId, updatedAt: new Date() },
+          })
+          .run();
+        for (const s of sets) {
+          const row = {
+            category: s.category,
+            domainsJson: encodeDomainsJson(s.domains, s.sources ?? {}),
+            rawCount: s.rawCount,
+            sourceDate: s.sourceDate,
+            fetchedAt: s.fetchedAt,
+          };
+          tx.insert(schema.samples)
+            .values(row)
+            .onConflictDoUpdate({ target: schema.samples.category, set: row })
+            .run();
+        }
+      });
+
+      return sets.map((s) => ({ ...s }));
+    } finally {
+      sampleBuildsInFlight--;
+      refreshInFlight = null;
+    }
+  })();
+  return refreshInFlight;
+}
+
+export async function getSamples(db: AppDb, force: boolean, pinnedSetId?: string): Promise<SampleSet[]> {
+  if (pinnedSetId) {
+    const pinned = await loadSnapshot(db, pinnedSetId);
+    if (pinned && pinned.length > 0) return pinned;
+  }
+  const currentId = await currentSampleSetId(db);
+  const current = (await loadSnapshot(db, currentId)) ?? (await loadLegacySamples(db));
+  const have = new Set(current.map((s) => s.category));
+  const count = (c: string) => current.find((s) => s.category === c)?.domains.length ?? 0;
+  const meetsMinimums =
+    count("ads") >= 50 && count("trackers") >= 50 && count("malware") >= 100 && count("nrd") >= 30;
+  const fresh =
+    EXPECTED_CATEGORIES.every((c) => have.has(c)) &&
+    meetsMinimums &&
+    current.every((s) => Date.now() - s.fetchedAt.getTime() < SAMPLE_MAX_AGE_MS);
+
+  if (fresh && !force) return current;
+  if (force) return refreshSampleSets(db);
+  try {
+    return await refreshSampleSets(db);
+  } catch (e) {
+    if (current.length > 0) return current;
+    throw e;
+  }
+}
+
+/**
+ * Returns existing cached samples without triggering a slow network rebuild
+ * on initial page load if no samples exist yet.
+ */
+export async function getCachedSamples(db: AppDb): Promise<SampleSet[]> {
+  const currentId = await currentSampleSetId(db);
+  return (await loadSnapshot(db, currentId)) ?? (await loadLegacySamples(db));
+}
+
+export async function lastSampleRefreshAt(db: AppDb): Promise<number> {
+  const rows = await db.select().from(schema.sampleState).where(eq(schema.sampleState.id, 1)).limit(1);
+  return rows[0]?.updatedAt.getTime() ?? 0;
+}

@@ -12,7 +12,7 @@
     {
       "idx": 1,
       "version": "6",
-      "when": 1796347257541,
+      "when": 1796347257542,
       "tag": "0002_dns_testing_tables",
       "breakpoints": true
     },
@@ -33,7 +33,7 @@
     {
       "idx": 4,
       "version": "6",
-      "when": 1796351532669,
+      "when": 1796351532670,
       "tag": "0005_add_latency_reliability_flag",
       "breakpoints": true
     },
@@ -47,7 +47,7 @@
     {
       "idx": 6,
       "version": "6",
-      "when": 1796352810235,
+      "when": 1796352810236,
       "tag": "0007_scoring_v3_tracks",
       "breakpoints": true
     },

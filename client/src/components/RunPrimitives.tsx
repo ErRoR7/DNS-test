@@ -1,0 +1,274 @@
+import type { Job, Run } from "../../../shared/types";
+import {
+  bandColor,
+  barColor,
+  CATEGORIES,
+  catScore,
+  dnssecLabel,
+  fmtTime,
+  gradeColor,
+  latencyBand,
+  letterGrade,
+  pct,
+  reliabilityPct,
+  safeAccuracyPct,
+  scoreLabel,
+  wilson,
+} from "../format";
+
+export function JobChip({ job, position }: { job: Job; position?: number }) {
+  switch (job.status) {
+    case "running":
+      return <span className="chip chip-accent">RUNNING</span>;
+    case "queued":
+      return <span className="chip chip-amber">QUEUED{position ? ` · #${position}` : ""}</span>;
+    case "complete":
+      return <span className="chip">COMPLETE</span>;
+    case "failed":
+      return <span className="chip chip-red">FAILED</span>;
+    default:
+      return <span className="chip">CANCELLED</span>;
+  }
+}
+
+export function LatencyBandChip({ ms }: { ms: number | null }) {
+  const band = latencyBand(ms);
+  if (!band) return null;
+  return (
+    <span className="chip" style={{ borderColor: band.color, color: band.color }}>
+      {band.label.toUpperCase()}
+    </span>
+  );
+}
+
+export function GradeChip({ score }: { score: number | null }) {
+  const g = letterGrade(score);
+  if (!g) return null;
+  return (
+    <span
+      className="chip"
+      style={{ borderColor: gradeColor(g), color: gradeColor(g), fontWeight: 700 }}
+      title={`Letter grade ${g} — derived from composite score`}
+    >
+      {g}
+    </span>
+  );
+}
+
+export function ScoreBadge({ run, large }: { run: Run; large?: boolean }) {
+  if (run.score === null) {
+    return <span className="chip">{scoreLabel(run)}</span>;
+  }
+  return (
+    <span className="score-inline">
+      <span className={`score-num${large ? " large" : ""}`} style={{ color: bandColor(run.band) }}>
+        {run.score}
+      </span>
+      {run.band && (
+        <span className="mono" style={{ fontSize: 11, color: bandColor(run.band) }}>
+          {run.band}
+        </span>
+      )}
+      <GradeChip score={run.score} />
+    </span>
+  );
+}
+
+export function StatusBadges({ run }: { run: Run }) {
+  return (
+    <span className="chip-row">
+      <span className="chip">{run.scope || "—"}</span>
+      {run.score_status === "partial" && <span className="chip chip-amber">PARTIAL</span>}
+      {(run.score_status === "incomplete" || (run.score === null && run.is_baseline)) &&
+        run.score_status !== "control" && <span className="chip chip-amber">INCOMPLETE</span>}
+      {run.degraded && <span className="chip chip-red">DEGRADED</span>}
+      {run.score_status === "unreliable" && <span className="chip chip-red">UNRELIABLE</span>}
+      {run.score_status === "high-overblock" && <span className="chip chip-red">HIGH OVERBLOCK</span>}
+      {run.scoring_version === 2 && <span className="chip">v2 SCORE</span>}
+      {run.runner_config_version === "legacy" && run.scoring_version >= 3 && (
+        <span className="chip">LEGACY RUNNER</span>
+      )}
+      {run.throttle_retries > 0 && (
+        <span className="chip chip-amber" title="Rate-limit retries (not counted as resolver errors)">
+          {run.throttle_retries} THROTTLE RETR{run.throttle_retries === 1 ? "Y" : "IES"}
+        </span>
+      )}
+      {run.is_baseline && <span className="chip chip-amber">LEGACY v1 · Dec 3</span>}
+      {run.is_custom && <span className="chip">CUSTOM</span>}
+    </span>
+  );
+}
+
+export function SubPills({ run }: { run: Run }) {
+  const threatsOnly = run.scope === "Security-Only";
+  return (
+    <span className="chip-row">
+      <span className="chip chip-bg">Security {run.security_score ?? "—"}/50</span>
+      {threatsOnly ? (
+        <span className="chip chip-bg dim">Privacy n/a</span>
+      ) : (
+        <span className="chip chip-bg">Privacy {run.privacy_score ?? "—"}/40</span>
+      )}
+      {run.scoring_version >= 3 ? (
+        <span className="chip chip-bg dim">
+          Latency info{run.latency_unreliable ? " · under load" : ""}
+        </span>
+      ) : run.latency_unreliable ? (
+        <span className="chip chip-amber">Perf excluded</span>
+      ) : (
+        <span className="chip chip-bg">Perf {run.performance_score ?? "—"}/10</span>
+      )}
+    </span>
+  );
+}
+
+export function ScoreBar({
+  label,
+  blocked,
+  tested,
+  ci,
+}: {
+  label: string;
+  blocked: number;
+  tested: number;
+  ci?: boolean;
+}) {
+  const p = pct(blocked, tested);
+  const ciText = ci ? wilson(blocked, tested) : null;
+  return (
+    <div style={{ minWidth: 0 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 6 }}>
+        <span className="dim" style={{ fontSize: 12 }}>
+          {label}
+        </span>
+        <span className="mono" style={{ fontSize: 12 }}>
+          {p === null ? "—" : `${p}%`}{" "}
+          <span className="dim">
+            {blocked}/{tested}
+          </span>
+        </span>
+      </div>
+      <div
+        className="bar-track"
+        style={{ marginTop: 4 }}
+        role="img"
+        aria-label={`${label}: ${blocked} of ${tested} blocked`}
+      >
+        <div className="bar-fill" style={{ width: `${p ?? 0}%`, background: barColor(p) }} />
+      </div>
+      {ciText && (
+        <div className="mono dim" style={{ fontSize: 10, marginTop: 2 }}>
+          {ciText}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function RunStatsBlock({ run }: { run: Run }) {
+  const rel = reliabilityPct(run);
+  const safe = safeAccuracyPct(run);
+  const dnssec = dnssecLabel(run);
+  const dnssecWidth =
+    run.dnssec_level === "pass" || run.dnssec_pass
+      ? "100%"
+      : run.dnssec_level === "partial"
+        ? "50%"
+        : "0%";
+
+  return (
+    <div className="stack-sm" style={{ marginTop: 12 }}>
+      <div className="chip-row" style={{ gap: 8 }}>
+        <ScoreBadge run={run} />
+        <StatusBadges run={run} />
+        <SubPills run={run} />
+      </div>
+
+      <div className="chip-row">
+        <span className="chip chip-bg">Reliability {rel !== null ? `${rel}%` : "—"}</span>
+        <span className="chip chip-bg">Safe accuracy {safe !== null ? `${safe}%` : "—"}</span>
+        {run.latency_median_ms !== null && (
+          <span className="chip chip-bg">
+            Cached {run.latency_median_ms} ms
+            {run.latency_warm_median_ms !== null ? ` · warm ${run.latency_warm_median_ms} ms` : ""}
+            {run.latency_uncached_median_ms !== null ? ` · uncached ${run.latency_uncached_median_ms} ms` : ""}
+          </span>
+        )}
+        {run.latency_pop && <span className="chip chip-bg">PoP {run.latency_pop}</span>}
+        <span className="mono dim" style={{ fontSize: 11 }}>
+          {fmtTime(run.created_at)}
+        </span>
+      </div>
+
+      <div className="stats-grid-4">
+        {CATEGORIES.map((c) => {
+          const s = catScore(run, c.key);
+          return (
+            <ScoreBar
+              key={c.key}
+              label={c.label}
+              blocked={s.blocked}
+              tested={s.tested}
+              ci={c.key === "malware" || c.key === "nrd"}
+            />
+          );
+        })}
+      </div>
+
+      <div className="stats-grid-4">
+        <ScoreBar label="Overblock · Tier 1" blocked={run.tier1_blocked} tested={run.tier1_tested} />
+        <ScoreBar label="Overblock · Tier 2" blocked={run.tier2_blocked} tested={run.tier2_tested} />
+        <div>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 6 }}>
+            <span className="dim" style={{ fontSize: 12 }}>
+              DNSSEC
+            </span>
+            <span className="mono" style={{ fontSize: 12 }}>
+              {dnssec}
+            </span>
+          </div>
+          <div className="bar-track" style={{ marginTop: 4 }}>
+            <div
+              className="bar-fill"
+              style={{
+                width: dnssecWidth,
+                background: run.dnssec_level === "partial" ? "var(--amber)" : "var(--accent)",
+              }}
+            />
+          </div>
+        </div>
+        {run.cname_tested !== null && run.cname_tested > 0 ? (
+          <ScoreBar label="CNAME cloaking" blocked={run.cname_blocked ?? 0} tested={run.cname_tested} />
+        ) : (
+          <div>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+              <span className="dim" style={{ fontSize: 12 }}>
+                CNAME cloaking
+              </span>
+              <span className="mono dim" style={{ fontSize: 11 }}>
+                no set
+              </span>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {run.custom_tested !== null && (
+        <div style={{ maxWidth: 260 }}>
+          <ScoreBar label="Your domains" blocked={run.custom_blocked ?? 0} tested={run.custom_tested} />
+        </div>
+      )}
+
+      {(run.tier1_errors > 0 || run.tier2_errors > 0) && (
+        <p className="mono" style={{ fontSize: 11, color: "var(--amber)", margin: 0 }}>
+          Should-resolve failures: {run.tier1_errors} Tier-1 · {run.tier2_errors} Tier-2
+        </p>
+      )}
+      {run.churn_note && (
+        <p className="mono dim" style={{ fontSize: 11, margin: 0 }}>
+          {run.churn_note}
+        </p>
+      )}
+    </div>
+  );
+}

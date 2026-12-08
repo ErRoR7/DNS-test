@@ -1,10 +1,12 @@
 node_modules/
 dist/
-dist-cvm/
+client/dist/
+server/dist/
+.bun-cache/
 .tsbuildinfo
+*.tsbuildinfo*
 .generated/
 app.db
 app.db-shm
 app.db-wal
 audits/
-*.tsbuildinfo
