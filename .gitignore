@@ -1,0 +1,9 @@
+node_modules/
+dist/
+dist-cvm/
+.tsbuildinfo
+.generated/
+app.db
+app.db-shm
+app.db-wal
+audits/

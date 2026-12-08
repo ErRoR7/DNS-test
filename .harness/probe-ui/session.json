@@ -1,0 +1,8 @@
+{
+  "schema_version": "hatch.probe_ui_session.v1",
+  "socket": "/home/hatch/workspace/ts-spaces/dns-testing-tool/.harness/probe-ui/sock",
+  "slug": "dns-testing-tool",
+  "url": "https://artifact-capture.invalid/spaces/v2/hatch-audit-94516562-4593-4280-bd21-29d2ebd60c1e/",
+  "audit_session_id": "ff307fa7-9f1d-4e81-b48d-9bd3aaf713e1",
+  "pid": 18143
+}
