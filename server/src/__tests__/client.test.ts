@@ -22,7 +22,7 @@ describe("Shared DNS wire & scoring parity (client/server)", () => {
     expect(DNSSEC_INVALID).not.toContain("bad-dnssec.wb.sidnlabs.nl");
   });
 
-  it("scores Privacy-track resolvers with calibrated 35/35/15/5/10 weights", () => {
+  it("scores Privacy-track resolvers with calibrated 35/35/18/2/10 weights", () => {
     const res = computeScore({
       isControl: false,
       track: trackForScope("All-in-One"),
@@ -40,7 +40,7 @@ describe("Shared DNS wire & scoring parity (client/server)", () => {
       dnssecPoints: 10,
       errorRate: 0,
     });
-    // 35 + 35 + 1.5 + 0 + 10 = 81.5 -> 82 (Strong)
+    // 35 + 35 + 1.8 + 0 + 10 = 81.8 -> 82 (Strong)
     expect(res.score).toBe(82);
     expect(res.band).toBe("Strong");
     expect(res.status).toBe("complete");

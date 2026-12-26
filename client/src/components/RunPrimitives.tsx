@@ -1,16 +1,23 @@
 import type { Run } from "../../../shared/types";
 import {
+  adultCounts,
   bandColor,
   barColor,
   CATEGORIES,
+  categoryLabel,
   catScore,
+  correctnessCounts,
   dnssecLabel,
   fmtTime,
   gradeColor,
   latencyBand,
   letterGrade,
   pct,
+  phishingCounts,
+  protocolPoints,
   reliabilityPct,
+  runTrack,
+  subscoreMaxima,
   runBandLabel,
   safeAccuracyPct,
   scoreLabel,
@@ -46,8 +53,9 @@ export function ScoreBadge({ run, large }: { run: Run; large?: boolean }) {
   if (run.score === null) {
     return <span className="chip">{scoreLabel(run)}</span>;
   }
-  // Band always carries its scope caveat (Family: privacy track, adult
-  // content not scored; Security-Only: threats track) — never the bare band.
+  // Band always carries its track qualifier (v5: one track per group;
+  // pre-v5: the era's scope caveats) — never the bare band, which would
+  // imply scores are comparable across groups.
   // Keep the score, main band word, and letter grade on one crisp row, and
   // wrap long parenthetical scope caveats neatly underneath so tables never
   // overflow horizontally on desktop or drop the grade chip on mobile.
@@ -83,9 +91,24 @@ export function StatusBadges({ run }: { run: Run }) {
       {run.scope === "Family" ? (
         <span
           className="chip"
-          title="Family scope: also blocks adult content / enforces safe search. The score uses the privacy-track formula and does not measure family-filtering quality."
+          title={
+            run.scoring_version >= 5
+              ? "Family scope: blocks adult content / enforces safe search, scored on the family track (adult content is 25 of 100 points). Not comparable to Privacy & Ad Blocking scores."
+              : "Family scope: also blocks adult content / enforces safe search. This pre-v5 score uses the privacy-track formula and does not measure family-filtering quality."
+          }
         >
           Family (adult-content)
+        </span>
+      ) : run.scope === "Control" ? (
+        <span
+          className="chip"
+          title={
+            run.scoring_version >= 5
+              ? "Unfiltered resolver (no blocking), scored on the unfiltered track: latency, reliability, DNSSEC, correctness and protocol support. Not comparable to blocking-track scores."
+              : "Unfiltered control resolver: reference baseline, no composite score before v5."
+          }
+        >
+          {run.scoring_version >= 5 ? "Unfiltered" : "Control"}
         </span>
       ) : (
         <span className="chip">{run.scope || "—"}</span>
@@ -99,7 +122,9 @@ export function StatusBadges({ run }: { run: Run }) {
         <span className="chip chip-amber">PARTIAL</span>
       )}
       {(run.score_status === "incomplete" || (run.score === null && run.is_baseline)) &&
-        run.score_status !== "control" && <span className="chip chip-amber">INCOMPLETE</span>}
+        !(run.score_status === "control" && run.scoring_version < 5) && (
+          <span className="chip chip-amber">INCOMPLETE</span>
+        )}
       {run.degraded && <span className="chip chip-red">DEGRADED</span>}
       {run.score_status === "unreliable" && <span className="chip chip-red">UNRELIABLE</span>}
       {run.score_status === "high-overblock" && <span className="chip chip-red">HIGH OVERBLOCK</span>}
@@ -131,18 +156,27 @@ export function StatusBadges({ run }: { run: Run }) {
 }
 
 export function SubPills({ run }: { run: Run }) {
-  const threatsOnly = run.scope === "Security-Only";
+  // Maxima differ per track (and per era): v5 privacy 30/70, family 25/75,
+  // threats 80/20, unfiltered security /35 + performance /65.
+  const max = subscoreMaxima(run);
+  const unfilteredV5 = run.scoring_version >= 5 && runTrack(run) === "unfiltered";
   return (
     <span className="chip-row">
       <span className="chip chip-bg">
-        Security {run.security_score ?? "—"}/{threatsOnly && run.scoring_version >= 4 ? 100 : 30}
+        Security {run.security_score ?? "—"}/{max.security}
       </span>
-      {threatsOnly ? (
+      {max.privacy === null ? (
         <span className="chip chip-bg dim">Privacy n/a</span>
       ) : (
-        <span className="chip chip-bg">Privacy {run.privacy_score ?? "—"}/70</span>
+        <span className="chip chip-bg">
+          Privacy {run.privacy_score ?? "—"}/{max.privacy}
+        </span>
       )}
-      {run.scoring_version >= 3 ? (
+      {unfilteredV5 ? (
+        <span className="chip chip-bg">
+          Performance {run.performance_score ?? "—"}/{max.performance}
+        </span>
+      ) : run.scoring_version >= 3 ? (
         <span className="chip chip-bg dim">
           Latency info{run.latency_unreliable ? " · under load" : ""}
         </span>
@@ -160,11 +194,14 @@ export function ScoreBar({
   blocked,
   tested,
   ci,
+  noun = "blocked",
 }: {
   label: string;
   blocked: number;
   tested: number;
   ci?: boolean;
+  /** What the numerator counts ("blocked", or "passed" for correctness). */
+  noun?: string;
 }) {
   const p = pct(blocked, tested);
   const ciText = ci ? wilson(blocked, tested) : null;
@@ -193,7 +230,7 @@ export function ScoreBar({
         className="bar-track"
         style={{ marginTop: 4 }}
         role="img"
-        aria-label={`${label}: ${blocked} of ${tested} blocked`}
+        aria-label={`${label}: ${blocked} of ${tested} ${noun}`}
       >
         <div className="bar-fill" style={{ width: `${p ?? 0}%`, background: barColor(p) }} />
       </div>
@@ -207,6 +244,11 @@ export function ScoreBar({
 }
 
 export function RunStatsBlock({ run }: { run: Run }) {
+  const adult = adultCounts(run);
+  const phishing = phishingCounts(run);
+  const correctness = correctnessCounts(run);
+  const protocol = protocolPoints(run);
+  const track = runTrack(run);
   const rel = reliabilityPct(run);
   const safe = safeAccuracyPct(run);
   const dnssec = dnssecLabel(run);
@@ -236,6 +278,14 @@ export function RunStatsBlock({ run }: { run: Run }) {
           </span>
         )}
         {run.latency_pop && <span className="chip chip-bg">PoP {run.latency_pop}</span>}
+        {protocol !== null && (
+          <span
+            className="chip chip-bg"
+            title="Protocol support points: DoH 5 + DoT 5, as measured. ECS and DoQ are not measured and earn no points."
+          >
+            Protocol {protocol}/10 (DoH + DoT; ECS/DoQ not measured)
+          </span>
+        )}
         <span className="mono dim" style={{ fontSize: 11 }}>
           {fmtTime(run.created_at)}
         </span>
@@ -247,14 +297,45 @@ export function RunStatsBlock({ run }: { run: Run }) {
           return (
             <ScoreBar
               key={c.key}
-              label={c.label}
+              label={categoryLabel(c.key, run)}
               blocked={s.blocked}
               tested={s.tested}
               ci={c.key === "malware" || c.key === "nrd"}
             />
           );
         })}
+        {adult !== null && adult.tested > 0 && (
+          <ScoreBar label="Adult content" blocked={adult.blocked} tested={adult.tested} ci />
+        )}
+        {phishing !== null && phishing.tested > 0 && (
+          <ScoreBar label="Phishing" blocked={phishing.blocked} tested={phishing.tested} ci />
+        )}
+        {correctness !== null && correctness.tested > 0 && (
+          <ScoreBar
+            label="Correctness passed"
+            blocked={correctness.blocked}
+            tested={correctness.tested}
+            ci
+            noun="passed"
+          />
+        )}
       </div>
+      {run.scoring_version >= 5 && track === "family" && (adult === null || adult.tested === 0) && (
+        <p className="mono" style={{ fontSize: 11, color: "var(--amber)", margin: 0 }}>
+          Adult-content suite not measured in this run — adult is a core family-track category (25 pts), so the score is withheld or the component unearned.
+        </p>
+      )}
+      {run.scoring_version >= 5 && track === "threats" && (phishing === null || phishing.tested === 0) && (
+        <p className="mono" style={{ fontSize: 11, color: "var(--amber)", margin: 0 }}>
+          Phishing suite not measured in this run — phishing is a core threats-track category (25 pts), so the score is withheld or the component unearned.
+        </p>
+      )}
+      {run.scoring_version >= 5 && track === "unfiltered" && (correctness === null || correctness.tested === 0) && (
+        <p className="mono" style={{ fontSize: 11, color: "var(--amber)", margin: 0 }}>
+          Correctness suite not measured in this run — correctness is a core unfiltered-track category
+          (15 pts), so the score is withheld or the component unearned.
+        </p>
+      )}
 
       <div className="stats-grid-4">
         <ScoreBar label="Overblock · Tier 1" blocked={run.tier1_blocked} tested={run.tier1_tested} />

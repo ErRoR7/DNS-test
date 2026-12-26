@@ -187,15 +187,19 @@ export function App() {
   const hasLocalRuns = useMemo(() => getLocalRuns().length > 0, [runs]);
 
   const latestByKey = useMemo(() => {
-    // Preference per provider: a complete current-era (v4) run beats a
-    // complete older-era run, which beats a partial run; anything else
-    // (control/incomplete/unreliable/legacy) ranks last. Within a rank the
+    // Preference per provider: a complete current-era (v5) run beats a
+    // complete older-era run, which beats a partial current-era run, which
+    // beats a partial older-era run; anything else (pre-v5
+    // control/incomplete/unreliable/legacy) ranks last. Within a rank the
     // newest run wins. This keeps a fresh partial/browser re-run or a stale
-    // pre-v4 score from displacing the best comparable complete result,
-    // while still surfacing partials when nothing complete exists.
+    // pre-v5 score from displacing the best comparable complete result,
+    // while still surfacing partials when nothing complete exists. From v5
+    // unfiltered resolvers are scored like everyone else, so their complete
+    // v5 runs rank at the top instead of sitting in the control bucket.
     const rank = (r: Run): number => {
-      if (r.score_status === "complete") return r.scoring_version >= SCORING_VERSION ? 3 : 2;
-      if (r.score_status === "partial") return 1;
+      const current = r.scoring_version >= SCORING_VERSION;
+      if (r.score_status === "complete") return current ? 4 : 3;
+      if (r.score_status === "partial") return current ? 2 : 1;
       return 0;
     };
     const m = new Map<string, Run>();

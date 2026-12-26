@@ -503,3 +503,105 @@ export async function aaaaSpotCheck(
   }
   return out;
 }
+
+export interface CorrectnessResult {
+  /** NXDOMAIN probes answered correctly (rcode 3, no A records). */
+  passed: number;
+  /** Probes that got an answer (transport/protocol errors excluded). */
+  tested: number;
+  errors: number;
+  total: number;
+  detail: DetailEntry[];
+}
+
+/** Zones for the 10 NXDOMAIN correctness probes (random label under each). */
+export const CORRECTNESS_ZONES = [
+  "example.com",
+  "ietf.org",
+  "w3.org",
+  "mozilla.org",
+  "example.com",
+  "ietf.org",
+  "w3.org",
+  "mozilla.org",
+  "invalid",
+  "invalid",
+] as const;
+
+export const CORRECTNESS_PROBES_TOTAL = CORRECTNESS_ZONES.length;
+
+/**
+ * NXDOMAIN correctness suite (v5, scored on the unfiltered track): a
+ * correct resolver answers a random nonexistent label with NXDOMAIN and
+ * no addresses. A records for a name that cannot exist = wildcard/hijack
+ * (failed); any other answered rcode (NOERROR/NODATA, SERVFAIL, REFUSED)
+ * is also a failure — it is an answer, not an error. Transport failures,
+ * truncation, and EDE 18 (rate-limited) are errors and excluded from
+ * `tested`, matching the blocking-suite classification.
+ */
+export async function testCorrectness(
+  dohUrl: string,
+  onTick?: () => void,
+  opts?: {
+    queryFn?: (name: string) => Promise<DnsAnswer>;
+    poolFn?: (domains: string[], fn: (d: string) => Promise<void>) => Promise<void>;
+    skipRetry?: boolean;
+    pinnedIps?: string[];
+  },
+): Promise<CorrectnessResult> {
+  const baseQuery =
+    opts?.queryFn ?? ((d: string) => dohQuery(dohUrl, d, "A", undefined, { pinnedIps: opts?.pinnedIps }));
+  const names = CORRECTNESS_ZONES.map((zone) => `${randomLabel()}.${zone}`);
+  const detail: DetailEntry[] = [];
+  let passed = 0;
+  let tested = 0;
+  let errors = 0;
+
+  const queryOne = async (d: string): Promise<DnsAnswer> => {
+    if (opts?.skipRetry) return baseQuery(d);
+    try {
+      return await baseQuery(d);
+    } catch {
+      return await baseQuery(d);
+    }
+  };
+
+  const check = async (d: string): Promise<void> => {
+    try {
+      const ans = await queryOne(d);
+      if (ans.truncated || ans.ede.includes(18)) {
+        errors++;
+        detail.push({ domain: d, status: "error", rcode: ans.rcode, ede: ans.ede, ips: ans.ips });
+        return;
+      }
+      tested++;
+      if (ans.rcode === 3 && ans.ips.length === 0) {
+        passed++;
+        detail.push({ domain: d, status: "nxdomain", rcode: ans.rcode, ede: ans.ede, ips: ans.ips });
+      } else if (ans.ips.length > 0) {
+        detail.push({ domain: d, status: "hijacked", rcode: ans.rcode, ede: ans.ede, ips: ans.ips });
+      } else {
+        detail.push({
+          domain: d,
+          status: `rcode ${ans.rcode} ede=[${ans.ede.join(",")}] ips=[${ans.ips.slice(0, 3).join(",")}]`,
+          rcode: ans.rcode,
+          ede: ans.ede,
+          ips: ans.ips,
+        });
+      }
+    } catch {
+      errors++;
+      detail.push({ domain: d, status: "error" });
+    } finally {
+      onTick?.();
+    }
+  };
+
+  if (opts?.poolFn) {
+    await opts.poolFn(names, check);
+  } else {
+    for (const d of names) await check(d);
+  }
+
+  return { passed, tested, errors, total: names.length, detail };
+}

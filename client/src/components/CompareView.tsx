@@ -1,7 +1,19 @@
 import { useMemo, useState } from "react";
 import type { Provider, Run } from "../../../shared/types";
-import { pct as calcPct, providerIps, runBandLabel, scoreLabel, scoringEra } from "../format";
-import { trackForScope } from "../../../shared/scoring";
+import {
+  adultCounts,
+  correctnessCounts,
+  groupTrackFor,
+  pct as calcPct,
+  phishingCounts,
+  protocolPoints,
+  providerIps,
+  runBandLabel,
+  scoreLabel,
+  scoringEra,
+  subscoreMaxima,
+  trackLabel,
+} from "../format";
 
 function fmtMs(ms: number | null | undefined): string {
   return ms == null ? "—" : `${ms.toFixed(1)} ms`;
@@ -29,7 +41,7 @@ const PRESETS: Array<{ label: string; keys: string[] }> = [
   { label: "Top Privacy", keys: ["controld-p2", "hagezi-pro", "hagezi-ultimate", "x-adguard"] },
   { label: "HaGeZi Tiers", keys: ["hagezi-light", "hagezi-normal", "hagezi-pro", "hagezi-ultimate"] },
   { label: "Security-Only", keys: ["quad9", "cloudflare-security", "opendns", "dns4eu"] },
-  { label: "Unfiltered Controls", keys: ["cloudflare", "google", "quad9-unfiltered", "controld-p0"] },
+  { label: "Unfiltered", keys: ["cloudflare", "google", "quad9-unfiltered", "controld-p0"] },
 ];
 
 export function CompareView({
@@ -84,12 +96,18 @@ export function CompareView({
 
   // Comparability group per column: scoring era + scoring track. Scores (and
   // the category rates feeding them) are only "best" against columns from
-  // the same era and track — a v3 privacy-track 80 and a v4 threats-track 80
-  // are different formulas, so highlighting one over the other misleads.
+  // the same era and track — a v4 privacy-track 80 and a v5 family-track 80
+  // are different formulas measuring different things, so highlighting one
+  // over the other misleads. From v5 there are four tracks (privacy, family,
+  // threats, unfiltered); pre-v5 Family runs fall in the family bucket here
+  // but their era differs, so they still never share a comparability group
+  // with v5 family runs.
+  const trackOf = (c: (typeof cols)[number]) =>
+    groupTrackFor(c.run?.scope ?? c.provider.scope, c.run?.group_name ?? c.provider.group);
   const groupOf = (c: (typeof cols)[number]): string | null =>
-    c.run ? `${scoringEra(c.run)}|${trackForScope(c.run.scope)}` : null;
+    c.run ? `${scoringEra(c.run)}|${trackOf(c)}` : null;
   const eraLabel = (c: (typeof cols)[number]): string =>
-    c.run ? `Scoring ${scoringEra(c.run)} · ${trackForScope(c.run.scope)} track` : "Not tested";
+    c.run ? `Scoring ${scoringEra(c.run)} · ${trackLabel(trackOf(c))} track` : "Not tested";
   const distinctGroups = new Set(cols.map(groupOf).filter((g) => g !== null));
   const mixedErasOrTracks = distinctGroups.size > 1;
 
@@ -126,6 +144,21 @@ export function CompareView({
   const bestAdsKeys = bestKeys((c) => { const r = pct(c.run?.ads_blocked, c.run?.ads_tested); return r > 0 ? r : null; }, higher);
   const bestTrkKeys = bestKeys((c) => { const r = pct(c.run?.trackers_blocked, c.run?.trackers_tested); return r > 0 ? r : null; }, higher);
   const bestMalKeys = bestKeys((c) => { const r = pct(c.run?.malware_blocked, c.run?.malware_tested); return r > 0 ? r : null; }, higher);
+  const bestAdultKeys = bestKeys((c) => {
+    const counts = c.run ? adultCounts(c.run) : null;
+    const r = counts ? pct(counts.blocked, counts.tested) : -1;
+    return r > 0 ? r : null;
+  }, higher);
+  const bestPhishKeys = bestKeys((c) => {
+    const counts = c.run ? phishingCounts(c.run) : null;
+    const r = counts ? pct(counts.blocked, counts.tested) : -1;
+    return r > 0 ? r : null;
+  }, higher);
+  const bestCorrectKeys = bestKeys((c) => {
+    const counts = c.run ? correctnessCounts(c.run) : null;
+    const r = counts ? pct(counts.blocked, counts.tested) : -1;
+    return r > 0 ? r : null;
+  }, higher);
 
   return (
     <div className="compare-view">
@@ -193,11 +226,19 @@ export function CompareView({
                       className="badge"
                       title={
                         col.provider.scope === "Family"
-                          ? "Family scope: also blocks adult content; scored on the privacy-track formula"
-                          : undefined
+                          ? col.run && col.run.scoring_version >= 5
+                            ? "Family scope: blocks adult content, scored on the family track (adult content 25 of 100)"
+                            : "Family scope: also blocks adult content; this pre-v5 run was scored on the privacy-track formula"
+                          : col.provider.scope === "Control"
+                            ? "Unfiltered resolver (no blocking); scored on the unfiltered track from v5"
+                            : undefined
                       }
                     >
-                      {col.provider.scope === "Family" ? "Family (adult-content)" : col.provider.scope}
+                      {col.provider.scope === "Family"
+                        ? "Family (adult-content)"
+                        : col.provider.scope === "Control"
+                          ? "Unfiltered"
+                          : col.provider.scope}
                     </span>
                   </div>
                 </th>
@@ -282,7 +323,7 @@ export function CompareView({
               })}
             </tr>
             <tr>
-              <td>Malware / Phishing</td>
+              <td>Malware</td>
               {cols.map(({ provider, run }) => {
                 const isBest = bestMalKeys.has(provider.key);
                 return (
@@ -295,6 +336,96 @@ export function CompareView({
                     ) : (
                       "—"
                     )}
+                  </td>
+                );
+              })}
+            </tr>
+            <tr>
+              <td>Phishing Blocked</td>
+              {cols.map(({ provider, run }) => {
+                const counts = run ? phishingCounts(run) : null;
+                const isBest = bestPhishKeys.has(provider.key);
+                return (
+                  <td key={provider.key} className={isBest ? "cell-best" : ""}>
+                    {counts && counts.tested > 0 ? (
+                      <>
+                        <strong>{fmtPct(counts.blocked, counts.tested)}</strong>
+                        <span className="muted small"> ({counts.blocked}/{counts.tested})</span>
+                      </>
+                    ) : (
+                      <span className="muted">{run && run.scoring_version < 5 ? "in malware (pre-v5)" : "—"}</span>
+                    )}
+                  </td>
+                );
+              })}
+            </tr>
+            <tr>
+              <td>Adult Content Blocked</td>
+              {cols.map(({ provider, run }) => {
+                const counts = run ? adultCounts(run) : null;
+                const isBest = bestAdultKeys.has(provider.key);
+                return (
+                  <td key={provider.key} className={isBest ? "cell-best" : ""}>
+                    {counts && counts.tested > 0 ? (
+                      <>
+                        <strong>{fmtPct(counts.blocked, counts.tested)}</strong>
+                        <span className="muted small"> ({counts.blocked}/{counts.tested})</span>
+                      </>
+                    ) : (
+                      <span className="muted">{run && run.scoring_version < 5 ? "not scored (pre-v5)" : "—"}</span>
+                    )}
+                  </td>
+                );
+              })}
+            </tr>
+            <tr>
+              <td>Correctness Passed</td>
+              {cols.map(({ provider, run }) => {
+                const counts = run ? correctnessCounts(run) : null;
+                const isBest = bestCorrectKeys.has(provider.key);
+                return (
+                  <td key={provider.key} className={isBest ? "cell-best" : ""}>
+                    {counts && counts.tested > 0 ? (
+                      <>
+                        <strong>{fmtPct(counts.blocked, counts.tested)}</strong>
+                        <span className="muted small"> ({counts.blocked}/{counts.tested})</span>
+                      </>
+                    ) : (
+                      <span className="muted">—</span>
+                    )}
+                  </td>
+                );
+              })}
+            </tr>
+            <tr>
+              <td>Protocol Support</td>
+              {cols.map(({ provider, run }) => {
+                const proto = run ? protocolPoints(run) : null;
+                return (
+                  <td key={provider.key}>
+                    {proto !== null ? (
+                      <>
+                        {proto}/10
+                        <span className="muted small"> (DoH 5 + DoT 5; ECS/DoQ not measured)</span>
+                      </>
+                    ) : (
+                      <span className="muted">—</span>
+                    )}
+                  </td>
+                );
+              })}
+            </tr>
+            <tr>
+              <td>Sub-scores (Security / Privacy / Performance)</td>
+              {cols.map(({ provider, run }) => {
+                if (!run) return <td key={provider.key}>—</td>;
+                const max = subscoreMaxima(run);
+                const part = (v: number | null, m: number | null) =>
+                  m === null ? "n/a" : `${v ?? "—"}/${m}`;
+                return (
+                  <td key={provider.key}>
+                    {part(run.security_score, max.security)} / {part(run.privacy_score, max.privacy)} /{" "}
+                    {part(run.performance_score, max.performance)}
                   </td>
                 );
               })}

@@ -19,6 +19,17 @@ export const testRuns = sqliteTable("test_runs", {
   malwareTested: integer("malware_tested").notNull().default(0),
   nrdBlocked: integer("nrd_blocked").notNull().default(0),
   nrdTested: integer("nrd_tested").notNull().default(0),
+  // v5 per-group components (migration 0012). Adult/phishing are tested for
+  // every provider; correctness_* stores the raw NXDOMAIN suite only (the
+  // scoring input folds in Tier-1 resolutions); protocol_points is the
+  // unfiltered DoH 5 + DoT 5, null when not measured (all other tracks).
+  adultBlocked: integer("adult_blocked").notNull().default(0),
+  adultTested: integer("adult_tested").notNull().default(0),
+  phishingBlocked: integer("phishing_blocked").notNull().default(0),
+  phishingTested: integer("phishing_tested").notNull().default(0),
+  correctnessPassed: integer("correctness_passed").notNull().default(0),
+  correctnessTested: integer("correctness_tested").notNull().default(0),
+  protocolPoints: real("protocol_points"),
   customBlocked: integer("custom_blocked"),
   customTested: integer("custom_tested"),
   score: real("score"),
@@ -29,9 +40,11 @@ export const testRuns = sqliteTable("test_runs", {
   scope: text("scope").notNull().default(""),
   scoreStatus: text("score_status").notNull().default("complete"),
   // JSON array of machine-readable scoring flags from computeScore
-  // (small-sample, nrd-undertested, dnssec-unmeasured, overblock-undertested,
-  // family-scope-privacy-track, baseline-partial). Null on rows stored
-  // before this column existed — unknown, not "no flags".
+  // (small-sample, nrd/adult/phishing/correctness-undertested,
+  // dnssec/latency/protocol/reliability-unmeasured, overblock-undertested,
+  // unfiltered-blocking-observed, baseline-partial; pre-v5 rows may carry
+  // family-scope-privacy-track). Null on rows stored before this column
+  // existed — unknown, not "no flags".
   scoreFlags: text("score_flags"),
   tier1Blocked: integer("tier1_blocked").notNull().default(0),
   tier1Tested: integer("tier1_tested").notNull().default(0),

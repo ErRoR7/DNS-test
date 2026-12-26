@@ -27,6 +27,8 @@ const threats: ScoreInput = {
   trackersTested: 80,
   nrdBlocked: 8,
   nrdTested: 40,
+  phishingBlocked: 50,
+  phishingTested: 100,
   tier1Blocked: 0,
   tier2Blocked: 0,
   overblockTested: 40,
@@ -50,6 +52,7 @@ describe("scoring era split at the exact v3 formula-change instant", () => {
   it("keeps v2/v4 and baseline imports as their own eras", () => {
     expect(scoringEraFor(2, "2026-12-04T01:00:00.000Z")).toBe("v2");
     expect(scoringEraFor(4, "2026-12-26T00:00:00.000Z")).toBe("v4");
+    expect(scoringEraFor(5, "2026-12-26T00:00:00.000Z")).toBe("v5");
     expect(scoringEraFor(4, "2026-12-04T01:00:00.000Z", true)).toBe("v4 baseline (partial)");
     expect(scoringEraFor(2, "2026-12-04T01:00:00.000Z", true)).toBe("v2 baseline (partial)");
     expect(scoringEraFor(3, "not-a-date")).toBe("v3 (era unknown)");
@@ -57,28 +60,29 @@ describe("scoring era split at the exact v3 formula-change instant", () => {
 });
 
 describe("no-inflate missing components", () => {
-  it("NRD-missing example: was 64 renormalized over a 62 complete score, now 61", () => {
-    // Complete: 85*0.60 malware + 5*0.20 NRD + 10 DNSSEC = 62.
+  it("NRD-missing example: unmeasured NRD earns 0, never renormalizes up", () => {
+    // Complete (v5 threats): 35*0.60 malware + 25*0.50 phishing +
+    // 10*0.20 NRD + 10 DNSSEC + 0 ads/trackers = 45.5 -> 46.
     const complete = computeScore(threats);
-    expect(complete.score).toBe(62);
+    expect(complete.score).toBe(46);
     expect(complete.status).toBe("complete");
 
-    // NRD unmeasured used to renormalize (51+10)/95*100 = 64 > 62, rewarding
-    // the missing suite. Now NRD earns 0 of 5: 61, partial, flagged.
+    // NRD unmeasured earns 0 of 10: 43.5 -> 44, partial, flagged — a
+    // partial score can never exceed the complete-run score.
     const missing = computeScore({ ...threats, nrdBlocked: 0, nrdTested: 0 });
-    expect(missing.score).toBe(61);
+    expect(missing.score).toBe(44);
     expect(missing.score!).toBeLessThanOrEqual(complete.score!);
     expect(missing.status).toBe("partial");
     expect(missing.flags).toContain("nrd-undertested");
-    // Subscore denominator stays the full 100; shortfall is visible.
-    expect(missing.security).toBe(61);
+    // Subscore denominator stays the full 80; shortfall is visible.
+    expect(missing.security).toBe(43.5);
   });
 
   it("privacy track: missing NRD+DNSSEC caps at 88 with honest 30/70 denominators", () => {
     const r = computeScore({
       ...threats,
       track: "privacy",
-      scope: "Family",
+      scope: "All-in-One",
       malwareBlocked: 100,
       adsBlocked: 80,
       trackersBlocked: 80,
@@ -91,10 +95,7 @@ describe("no-inflate missing components", () => {
     expect(r.security).toBe(18); // of 30 — 12 points unearned, not divided away
     expect(r.flags).toContain("nrd-undertested");
     expect(r.flags).toContain("dnssec-unmeasured");
-    expect(r.flags).toContain("family-scope-privacy-track");
-    // Band label carries the Family caveat wherever the band is displayed.
-    expect(r.bandLabel).toBe(bandLabelFor(88, "Family"));
-    expect(r.bandLabel).toContain("adult-content filtering not scored");
+    expect(r.bandLabel).toBe(bandLabelFor(88, "All-in-One"));
   });
 });
 
@@ -169,11 +170,21 @@ describe("score flags persistence + baseline partial labeling", () => {
       const flags = JSON.parse(r.scoreFlags ?? "[]") as string[];
       expect(flags).toContain("baseline-partial");
       expect(flags).toContain("dnssec-unmeasured");
-      expect(flags).toContain("overblock-undertested");
+      // Overblock is a filtering-track penalty; unfiltered baselines have
+      // no overblock component to under-test.
+      if (r.scope !== "Control") expect(flags).toContain("overblock-undertested");
       expect(r.churnNote).toContain("partial historical counts");
     }
     const family = rows.find((r) => r.scope === "Family");
-    expect(JSON.parse(family!.scoreFlags ?? "[]")).toContain("family-scope-privacy-track");
+    expect(JSON.parse(family!.scoreFlags ?? "[]")).toContain("adult-undertested");
+    const unfiltered = rows.filter((r) => r.scope === "Control");
+    expect(unfiltered.length).toBeGreaterThan(0);
+    for (const r of unfiltered) {
+      const flags = JSON.parse(r.scoreFlags ?? "[]") as string[];
+      expect(flags).toContain("latency-unmeasured");
+      expect(flags).toContain("correctness-undertested");
+      expect(r.score).toBeNull(); // partial via core gates, not a control null
+    }
 
     // API surface labels them partial (era chip is shown for baselines in UI).
     const listed = await Actions.listRuns.handler(db, { limit: 50 });

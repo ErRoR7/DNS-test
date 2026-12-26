@@ -32,19 +32,21 @@ const base: ScoreInput = {
   errorRate: 0,
 };
 
-describe("scoring v4", () => {
+describe("scoring v5 (privacy weights carried from v4)", () => {
   it("bumps version and weights sum to 100 per track with NRD cut", () => {
-    expect(SCORING_VERSION).toBe(4);
+    expect(SCORING_VERSION).toBe(5);
     const p = SCORE_WEIGHTS.privacy;
     const t = SCORE_WEIGHTS.threats;
     expect(p.ads + p.trackers + p.malware + p.nrd + p.dnssec).toBe(100);
-    expect(t.malware + t.nrd + t.dnssec).toBe(100);
+    expect(t.malware + t.phishing + t.nrd + t.dnssec + t.ads + t.trackers).toBe(100);
     // NRD dead weight (best 4.5%, mean 0.57%) cut; freed points to malware.
     expect(p.nrd).toBe(2);
     expect(p.malware).toBe(18);
-    expect(t.nrd).toBe(5);
-    expect(t.malware).toBe(85);
-    expect(computeScore(base).scoringVersion).toBe(4);
+    // v5 threats: malware/phishing split, NRD back to 10, ads/trackers 10/10.
+    expect(t.malware).toBe(35);
+    expect(t.phishing).toBe(25);
+    expect(t.nrd).toBe(10);
+    expect(computeScore(base).scoringVersion).toBe(5);
   });
 
   it("privacy composite uses 35/35/18/2/10 and subscores sum to it", () => {
@@ -64,33 +66,44 @@ describe("scoring v4", () => {
     expect(r.track).toBe("privacy");
   });
 
-  it("threats composite uses 85/5/10 and security decomposes it fully", () => {
+  it("threats composite uses 35/25/10/10/10/10 and subscores decompose it", () => {
     const r = computeScore({
       ...base,
       track: "threats",
       scope: "Security-Only",
       adsBlocked: 0,
       trackersBlocked: 0,
-      malwareBlocked: 80, // 80% -> 68
-      nrdBlocked: 0, // -> 0 (was a 15-point dead-weight cap in v3)
+      malwareBlocked: 80, // 80% -> 28
+      phishingBlocked: 80, // 80% of 100 -> 20
+      phishingTested: 100,
+      nrdBlocked: 0, // -> 0
       dnssecPoints: 10,
     });
-    expect(r.score).toBe(78);
-    expect(r.privacy).toBeNull();
-    expect(r.security).toBe(78);
-    // A perfect-malware, zero-NRD security resolver can now pass 90.
-    const perfect = computeScore({ ...base, track: "threats", scope: "Security-Only", nrdBlocked: 0 });
-    expect(perfect.score).toBe(95);
+    expect(r.score).toBe(58); // 28+20+0+10, ads/trackers 0
+    expect(r.privacy).toBe(0); // of 20 (ads+trackers), no longer null
+    expect(r.security).toBe(58); // of 80
+    // Perfect malware+phishing+DNSSEC, zero NRD/ads/trackers: 70.
+    const perfect = computeScore({
+      ...base, track: "threats", scope: "Security-Only",
+      adsBlocked: 0, trackersBlocked: 0, nrdBlocked: 0,
+      phishingBlocked: 100, phishingTested: 100,
+    });
+    expect(perfect.score).toBe(70);
+    expect(perfect.security).toBe(70);
   });
 
   it("missing components earn 0 and never inflate a partial score", () => {
-    // DNSSEC unmeasured: 85 malware + 5 NRD + 0 DNSSEC = 90, not a
-    // renormalized 100. Denominator stays 100; the gap stays visible.
-    const r = computeScore({ ...base, track: "threats", scope: "Security-Only", dnssecPoints: null });
+    // DNSSEC unmeasured: 35 malware + 25 phishing + 10 NRD + 0 DNSSEC +
+    // 10 ads + 10 trackers = 90, not a renormalized 100.
+    const r = computeScore({
+      ...base, track: "threats", scope: "Security-Only", dnssecPoints: null,
+      phishingBlocked: 100, phishingTested: 100,
+    });
     expect(r.status).toBe("partial");
     expect(r.flags).toContain("dnssec-unmeasured");
     expect(r.score).toBe(90);
-    expect(r.security).toBe(90);
+    expect(r.security).toBe(70); // of 80
+    expect(r.privacy).toBe(20); // of 20
   });
 
   it("DNSSEC credit is smoothed by probe fraction, not 10/5/0", () => {
@@ -163,15 +176,22 @@ describe("scoring v4", () => {
     expect(scoredErrorRate([])).toBe(0);
   });
 
-  it("Family scope gets a scope-aware band label and flag", () => {
-    const r = computeScore({ ...base, scope: "Family", adsBlocked: 0, trackersBlocked: 0 });
-    expect(r.score).toBe(30); // 0 ads/trackers + 18 malware + 2 NRD + 10 DNSSEC
-    expect(r.band).toBe("Minimal");
-    expect(r.flags).toContain("family-scope-privacy-track");
-    expect(r.bandLabel).toContain("Family scope");
-    expect(r.bandLabel).toContain("adult-content filtering not scored");
+  it("Family scope is its own track with adult blocking scored (v5)", () => {
+    const r = computeScore({
+      ...base, track: "family", scope: "Family",
+      adsBlocked: 0, trackersBlocked: 0, adultBlocked: 80, adultTested: 80,
+    });
+    expect(r.score).toBe(50); // 0 ads/trackers + 15 malware + 25 adult + 10 DNSSEC
+    expect(r.band).toBe("Limited");
+    expect(r.track).toBe("family");
+    expect(r.security).toBe(25); // of 25
+    expect(r.privacy).toBe(25); // of 75 (adult only)
+    expect(r.flags).not.toContain("family-scope-privacy-track");
+    expect(r.bandLabel).toContain("family track");
     expect(bandLabelFor(90, "All-in-One")).toBe("Excellent");
     expect(bandLabelFor(90, "Security-Only")).toContain("threats track");
+    expect(bandLabelFor(90, "Family")).toContain("family track");
+    expect(bandLabelFor(90, "Control")).toContain("unfiltered track");
   });
 });
 

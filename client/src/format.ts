@@ -1,18 +1,187 @@
 export { providerIps } from "../../shared/providerIps";
-import { bandLabelFor, scoringEraFor } from "../../shared/scoring";
+import {
+  bandFor,
+  bandLabelFor,
+  groupTrackFor as sharedGroupTrackFor,
+  scoringEraFor,
+  type ScoreTrack,
+} from "../../shared/scoring";
 import type { Run } from "../../shared/types";
+
+/**
+ * Scoring v5 (per-group methodology): four tracks, one per leaderboard
+ * group, each summing to 100 with its own weights. Scores are comparable
+ * only within the same track AND the same scoring era — a Family 80, a
+ * Privacy 80, a Threats 80 and an Unfiltered 80 measure different things.
+ *
+ * The weights below mirror the v5 contract for display (methodology table,
+ * subscore maxima). The authoritative scoring implementation lives in
+ * shared/scoring.ts; if these ever disagree, shared wins and this table is
+ * the bug.
+ */
+export type GroupTrack = ScoreTrack;
+
+export const TRACK_WEIGHTS: Record<GroupTrack, ReadonlyArray<{ key: string; label: string; points: number }>> = {
+  privacy: [
+    { key: "ads", label: "Ads", points: 35 },
+    { key: "trackers", label: "Trackers", points: 35 },
+    { key: "malware", label: "Malware", points: 18 },
+    { key: "nrd", label: "Newly registered (NRD)", points: 2 },
+    { key: "dnssec", label: "DNSSEC", points: 10 },
+  ],
+  family: [
+    { key: "ads", label: "Ads", points: 25 },
+    { key: "trackers", label: "Trackers", points: 25 },
+    { key: "adult", label: "Adult content", points: 25 },
+    { key: "malware", label: "Malware", points: 15 },
+    { key: "dnssec", label: "DNSSEC", points: 10 },
+  ],
+  threats: [
+    { key: "malware", label: "Malware", points: 35 },
+    { key: "phishing", label: "Phishing", points: 25 },
+    { key: "nrd", label: "Newly registered (NRD)", points: 10 },
+    { key: "dnssec", label: "DNSSEC", points: 10 },
+    { key: "ads", label: "Ads", points: 10 },
+    { key: "trackers", label: "Trackers", points: 10 },
+  ],
+  unfiltered: [
+    { key: "latency", label: "Latency", points: 30 },
+    { key: "reliability", label: "Reliability", points: 25 },
+    { key: "dnssec", label: "DNSSEC", points: 20 },
+    { key: "correctness", label: "Correctness (no hijack / honest NXDOMAIN)", points: 15 },
+    { key: "protocol", label: "Protocol support (DoH 5 + DoT 5)", points: 10 },
+  ],
+};
+
+export function trackLabel(track: GroupTrack): string {
+  switch (track) {
+    case "privacy":
+      return "Privacy";
+    case "family":
+      return "Family";
+    case "threats":
+      return "Threats";
+    case "unfiltered":
+      return "Unfiltered";
+  }
+}
+
+/**
+ * Track for a run/provider from its scope + catalog group (shared
+ * groupTrackFor; this wrapper only tolerates missing scope/group on
+ * custom or legacy rows). Family scope wins over the privacy catalog
+ * group Family resolvers sit in; Control scope / unfiltered group is the
+ * unfiltered track.
+ */
+export function groupTrackFor(scope: string | undefined, groupName: string | undefined): GroupTrack {
+  return sharedGroupTrackFor(scope ?? "", groupName ?? null);
+}
+
+export function runTrack(run: Pick<Run, "scope" | "group_name">): GroupTrack {
+  return groupTrackFor(run.scope, run.group_name);
+}
+
+/**
+ * Subscore maxima per track (v5). The three stored subscores decompose the
+ * composite on every track, but the split differs:
+ *  - privacy:    Privacy = ads+trackers (70), Security = malware+NRD+DNSSEC (30)
+ *  - family:     Privacy = ads+trackers+adult (75), Security = malware+DNSSEC (25)
+ *  - threats:    Security = malware+phishing+NRD+DNSSEC (80), Privacy = ads+trackers (20)
+ *  - unfiltered: Performance = latency+reliability+protocol (65),
+ *                Security = DNSSEC+correctness (35), Privacy n/a
+ * Pre-v5 runs keep their era's maxima (privacy 70/30; threats security 30
+ * before v4, 100 from v4; performance was a 10-pt informational component
+ * before v3 and unscored from v3).
+ */
+export interface SubscoreMaxima {
+  security: number;
+  privacy: number | null;
+  performance: number | null;
+}
+
+export function subscoreMaxima(run: Pick<Run, "scope" | "group_name" | "scoring_version">): SubscoreMaxima {
+  if (run.scoring_version >= 5) {
+    switch (runTrack(run)) {
+      case "family":
+        return { security: 25, privacy: 75, performance: null };
+      case "threats":
+        return { security: 80, privacy: 20, performance: null };
+      case "unfiltered":
+        return { security: 35, privacy: null, performance: 65 };
+      default:
+        return { security: 30, privacy: 70, performance: null };
+    }
+  }
+  if (run.scope === "Security-Only") {
+    return { security: run.scoring_version >= 4 ? 100 : 30, privacy: null, performance: null };
+  }
+  return { security: 30, privacy: 70, performance: null };
+}
+
+/**
+ * v5 run fields. Declared optional locally so the client compiles and
+ * renders correctly whether or not the shared Run type / stored snapshot
+ * carries them yet: absent fields read as "not measured", never as 0.
+ */
+export interface RunV5Fields {
+  adult_blocked?: number | null;
+  adult_tested?: number | null;
+  phishing_blocked?: number | null;
+  phishing_tested?: number | null;
+  correctness_passed?: number | null;
+  correctness_tested?: number | null;
+  protocol_points?: number | null;
+}
+
+export type RunWithV5 = Run & RunV5Fields;
+
+export interface CategoryCounts {
+  blocked: number;
+  tested: number;
+}
+
+function counts(blocked: number | null | undefined, tested: number | null | undefined): CategoryCounts | null {
+  if (blocked === null || blocked === undefined || tested === null || tested === undefined) return null;
+  return { blocked, tested };
+}
+
+/** Adult-content counts (family track, v5+); null when not measured. */
+export function adultCounts(run: Run): CategoryCounts | null {
+  const r = run as RunWithV5;
+  return counts(r.adult_blocked, r.adult_tested);
+}
+
+/** Phishing counts (threats track, v5+; repartitioned out of malware); null when not measured. */
+export function phishingCounts(run: Run): CategoryCounts | null {
+  const r = run as RunWithV5;
+  return counts(r.phishing_blocked, r.phishing_tested);
+}
+
+/** Correctness counts (unfiltered track, v5+): `blocked` holds probes passed. */
+export function correctnessCounts(run: Run): CategoryCounts | null {
+  const r = run as RunWithV5;
+  return counts(r.correctness_passed, r.correctness_tested);
+}
+
+/** Protocol points, 0–10 (DoH 5 + DoT 5; ECS/DoQ not measured); null when not measured. */
+export function protocolPoints(run: Run): number | null {
+  const v = (run as RunWithV5).protocol_points;
+  return v === null || v === undefined ? null : v;
+}
 
 export const GROUPS = [
   { key: "privacy", header: "Privacy & Ad Blocking" },
+  { key: "family", header: "Family" },
   { key: "threats", header: "Threat Blocking Only" },
   { key: "unfiltered", header: "Unfiltered (No Blocking)" },
 ] as const;
 
 export const GROUP_ORDER: Record<string, number> = {
   privacy: 0,
-  threats: 1,
-  unfiltered: 2,
-  custom: 3,
+  family: 1,
+  threats: 2,
+  unfiltered: 3,
+  custom: 4,
 };
 
 export function groupHeader(key: string): string {
@@ -20,10 +189,12 @@ export function groupHeader(key: string): string {
 }
 
 /**
- * Leaderboard sections. Family-scope resolvers get their own top-level
- * group (after Privacy & Ad Blocking in display order) instead of being
- * ranked inside the main privacy table, so their adult-content filtering
- * isn't compared head-to-head with pure ads/trackers resolvers.
+ * Leaderboard sections, one per v5 track. Family-scope resolvers get their
+ * own top-level group (after Privacy & Ad Blocking in display order) —
+ * since v5 they are scored on the family track (adult content measured),
+ * and unfiltered resolvers are scored on the unfiltered track instead of
+ * being unscored controls. Scores rank within a section only; they are
+ * not comparable across sections.
  */
 export const LEADERBOARD_GROUPS = [
   { key: "privacy", header: "Privacy & Ad Blocking" },
@@ -37,16 +208,43 @@ export function leaderboardGroupOf(scope: string | undefined, group: string): st
   return scope === "Family" ? "family" : group;
 }
 
+/**
+ * Base blocking categories shown for every run. Adult (family) and
+ * phishing (threats) are v5 additions rendered where measured — see
+ * adultCounts/phishingCounts. Pre-v5, the malware sample combined malware
+ * and phishing feeds; from v5 phishing is its own category and the
+ * malware sample is malware/C2 only, so the malware label is era-aware
+ * via categoryLabel.
+ */
 export const CATEGORIES = [
   { key: "ads", label: "Ads" },
   { key: "trackers", label: "Trackers" },
-  { key: "malware", label: "Malware / phishing" },
+  { key: "malware", label: "Malware" },
   { key: "nrd", label: "Newly registered" },
 ] as const;
 
-export type CatKey = (typeof CATEGORIES)[number]["key"];
+export type CatKey = (typeof CATEGORIES)[number]["key"] | "adult" | "phishing" | "correctness";
 
-export function catScore(run: Run, cat: CatKey): { blocked: number; tested: number } {
+export function categoryLabel(key: CatKey, run?: Pick<Run, "scoring_version">): string {
+  switch (key) {
+    case "ads":
+      return "Ads";
+    case "trackers":
+      return "Trackers";
+    case "malware":
+      return run && run.scoring_version < 5 ? "Malware / phishing" : "Malware";
+    case "nrd":
+      return "Newly registered";
+    case "adult":
+      return "Adult content";
+    case "phishing":
+      return "Phishing";
+    case "correctness":
+      return "Correctness";
+  }
+}
+
+export function catScore(run: Run, cat: CatKey): CategoryCounts {
   switch (cat) {
     case "ads":
       return { blocked: run.ads_blocked, tested: run.ads_tested };
@@ -56,6 +254,12 @@ export function catScore(run: Run, cat: CatKey): { blocked: number; tested: numb
       return { blocked: run.malware_blocked, tested: run.malware_tested };
     case "nrd":
       return { blocked: run.nrd_blocked, tested: run.nrd_tested };
+    case "adult":
+      return adultCounts(run) ?? { blocked: 0, tested: 0 };
+    case "phishing":
+      return phishingCounts(run) ?? { blocked: 0, tested: 0 };
+    case "correctness":
+      return correctnessCounts(run) ?? { blocked: 0, tested: 0 };
   }
 }
 
@@ -104,7 +308,10 @@ export function latencyBand(ms: number | null): { label: string; color: string }
 
 export function scoreLabel(run: Run): string {
   if (run.score !== null) return String(run.score);
-  if (run.score_status === "control" || run.scope === "Control") return "Control";
+  // Pre-v5 unfiltered resolvers were unscored controls. From v5 they are
+  // scored on the unfiltered track, so a missing v5 score is an ordinary
+  // incomplete/unreliable result, never "Control".
+  if (run.scoring_version < 5 && (run.score_status === "control" || run.scope === "Control")) return "Control";
   // Baseline imports are partial historical counts with no composite score;
   // label them distinctly instead of a generic Legacy/Incomplete. Covers
   // both current imports (score_status "partial") and older stored/snapshot
@@ -117,14 +324,30 @@ export function scoreLabel(run: Run): string {
 }
 
 /**
- * Band text for display, with its scope caveat attached. Family resolvers
- * are scored on the privacy track (adult-content filtering not measured) and
- * Security-Only on the threats track, so the bare band must never be shown
- * without that qualifier — every band display goes through here.
+ * Band text for display, with its track qualifier attached — every band
+ * display goes through here so a bare band never implies cross-group
+ * comparability. From v5 each group has its own track (Family adult
+ * content IS scored; unfiltered resolvers are scored on performance), so
+ * the qualifier is simply the track name. Pre-v5 runs keep their era's
+ * caveats via shared bandLabelFor (Family: privacy track, adult-content
+ * filtering not scored; Security-Only: threats track).
  */
-export function runBandLabel(run: Pick<Run, "score" | "band" | "scope">): string | null {
-  if (run.score !== null) return bandLabelFor(run.score, run.scope);
-  return run.band;
+export function runBandLabel(
+  run: Pick<Run, "score" | "band" | "scope" | "group_name" | "scoring_version">,
+): string | null {
+  if (run.score === null) return run.band;
+  if (run.scoring_version >= 5) {
+    return bandLabelFor(run.score, run.scope, runTrack(run));
+  }
+  // Pre-v5 caveats are era-specific and no longer what shared bandLabelFor
+  // produces (it is v5 track-aware), so they are spelled out here: Family
+  // was scored on the privacy track with adult filtering unmeasured.
+  const band = run.band ?? bandFor(run.score);
+  if (run.scope === "Family") {
+    return `${band} (Family scope, privacy track — adult-content filtering not scored)`;
+  }
+  if (run.scope === "Security-Only") return `${band} (threats track)`;
+  return band;
 }
 
 export function letterGrade(score: number | null): string | null {
@@ -182,9 +405,13 @@ export function safeAccuracyPct(run: Run): number | null {
 export const DETAIL_LABELS: Record<string, string> = {
   ads: "Ads",
   trackers: "Trackers",
-  malware: "Malware / phishing (combined)",
+  malware: "Malware",
+  // Pre-v5 detail splits of the combined malware/phishing sample.
   malware_phish: "↳ from phishing feeds",
   malware_c2: "↳ from malware / C2 list",
+  phishing: "Phishing",
+  adult: "Adult content",
+  correctness: "Correctness — honest NXDOMAIN / no hijack (passed = correct answer)",
   nrd: "Newly registered",
   custom: "Your domains",
   overblock1: "Should resolve — Tier 1 (blocked = false positive)",
@@ -198,8 +425,10 @@ export const SOURCE_LABELS: Record<string, string> = {
   "phishing-db": "Phishing.Database",
   "cert-pl": "CERT.PL",
   openphish: "OpenPhish",
+  urlhaus: "URLhaus",
   "blocklist-malware": "Blocklist Project — malware",
   "hagezi-nrd7": "HaGeZi NRD",
+  "hagezi-nsfw": "HaGeZi NSFW",
   d3ward: "d3ward toolz",
   windowsspyblocker: "WindowsSpyBlocker",
   curated: "Curated list",
@@ -208,11 +437,29 @@ export const SOURCE_LABELS: Record<string, string> = {
 export const SAMPLE_CAT_LABELS: Record<string, string> = {
   ads: "Ads",
   trackers: "Trackers",
-  malware: "Malware / phishing",
+  malware: "Malware",
+  phishing: "Phishing",
+  adult: "Adult content",
   nrd: "Newly registered",
   overblock1: "Should resolve — Tier 1",
   overblock2: "Should resolve — Tier 2",
   cname: "CNAME-cloaked trackers",
+};
+
+/** What each sample category measures and where it is scored (v5). */
+export const SAMPLE_CAT_DESCRIPTIONS: Record<string, string> = {
+  ads: "Ad-serving domains. Scored on the privacy (35), family (25) and threats (10) tracks.",
+  trackers: "Tracking / telemetry domains. Scored on the privacy (35), family (25) and threats (10) tracks.",
+  malware:
+    "Malware / C2 domains. Scored on the privacy (18), family (15) and threats (35) tracks. Before v5 this sample also contained the phishing feeds; from v5 phishing is sampled and scored separately.",
+  phishing:
+    "Phishing domains from Phishing.Database, OpenPhish and the URLhaus mirror, repartitioned out of the pre-v5 combined malware sample. Scored on the threats track (25). Every domain is control-validated (must resolve via the unfiltered controls) so dead phishing domains cannot inflate scores.",
+  adult:
+    "Adult-content domains from HaGeZi's NSFW list. Scored on the family track (25) — this is what separates Family resolvers from Privacy & Ad Blocking resolvers from v5 onward.",
+  nrd: "Newly registered domains (HaGeZi 7-day NRD). Scored on the privacy (2) and threats (10) tracks.",
+  overblock1: "Core services that must resolve; blocking one is a false positive (overblock penalty).",
+  overblock2: "Popular services that should resolve; blocking one is a false positive (overblock penalty).",
+  cname: "CNAME-cloaked trackers (informational; not scored).",
 };
 
 export function sourceLabel(source: string | undefined): string {
@@ -240,10 +487,11 @@ export function rcodeName(rcode: number | null | undefined): string {
  * Scoring-era label for a run. The v3 formula changed at
  * 2026-12-08T04:04:18Z without a scoring_version bump, so v3 runs split into
  * two non-comparable eras at that instant (runs earlier on Dec 8 are still
- * the old formula); v4 is the next formula, and baseline imports are their
- * own partial era. Scores must not be trended/compared across an era break
- * as if they were one series. Logic lives in shared/scoring (scoringEraFor)
- * so client and server agree on the split.
+ * the old formula); v4 reweighted the two blocking tracks, v5 splits into
+ * four per-group tracks, and baseline imports are their own partial era.
+ * Scores must not be trended/compared across an era break as if they were
+ * one series. Logic lives in shared/scoring (scoringEraFor) so client and
+ * server agree on the split.
  */
 export function scoringEra(run: Pick<Run, "scoring_version" | "created_at" | "is_baseline">): string {
   return scoringEraFor(run.scoring_version, run.created_at, run.is_baseline);

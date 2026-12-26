@@ -1,7 +1,7 @@
 import type { DetailEntry, RunDetail } from "../../../shared/types";
 import type { AppDb } from "../db";
 import * as schema from "../schema";
-import { CONTROL_KEYS, scopeForKey, type ProviderDef } from "../data/catalog";
+import { scopeForKey, type ProviderDef } from "../data/catalog";
 import { dohQuery, hasRealA, isQuad9DohUrl } from "../dns/doh";
 import {
   acquireLatencyLock,
@@ -14,11 +14,12 @@ import {
   type RunThrottleStats,
 } from "../engine/pacer";
 import { getSampleBuildsInFlight, sampleSetId, spreadSample, validateWithControls, type SampleSet } from "../samples/store";
-import { checkRefusedCanary, computeScore, scoredErrorRate, SCORING_VERSION, trackForScope } from "../scoring/score";
+import { checkRefusedCanary, computeScore, groupTrackFor, scoredErrorRate, SCORING_VERSION } from "../scoring/score";
 import { ClientError, resolveSafeDohUrl } from "../security/ssrf";
-import { sanitizeDnsError } from "../dns/dot";
+import { probeProviderProtocols, sanitizeDnsError } from "../dns/dot";
 import {
   aaaaSpotCheck,
+  CORRECTNESS_PROBES_TOTAL,
   emptyCategoryResult,
   LATENCY_CACHED_NAMES,
   LATENCY_PROBES_TOTAL,
@@ -26,8 +27,10 @@ import {
   testBulkFast,
   testCategory,
   testCategoryFast,
+  testCorrectness,
   testDnssec,
   type CategoryResult,
+  type CorrectnessResult,
   type DnssecResult,
   type LatencyResult,
 } from "./suites";
@@ -67,6 +70,9 @@ export function normalizeDetail(raw: unknown): RunDetail {
     malware: [],
     malware_phish: [],
     malware_c2: [],
+    adult: [],
+    phishing: [],
+    correctness: [],
     nrd: [],
     custom: [],
     overblock1: [],
@@ -89,7 +95,7 @@ export function normalizeDetail(raw: unknown): RunDetail {
 export async function churnNoteFor(sets: SampleSet[]): Promise<string | null> {
   try {
     const probe: string[] = [];
-    for (const cat of ["malware", "nrd"]) {
+    for (const cat of ["malware", "phishing", "nrd"]) {
       const s = sets.find((x) => x.category === cat);
       if (s) probe.push(...spreadSample(s.domains, 15));
     }
@@ -97,7 +103,7 @@ export async function churnNoteFor(sets: SampleSet[]): Promise<string | null> {
     const alive = await validateWithControls(probe);
     const died = probe.length - alive.length;
     if (died === 0) return null;
-    return `Sample churn: ${died} of ${probe.length} re-checked malware/NRD domains no longer resolved on both controls by the end of this run — short-lived phishing/NRD domains die mid-pass; treat small score gaps cautiously.`;
+    return `Sample churn: ${died} of ${probe.length} re-checked malware/phishing/NRD domains no longer resolved on both controls by the end of this run — short-lived phishing/NRD domains die mid-pass; treat small score gaps cautiously.`;
   } catch {
     return null;
   }
@@ -139,6 +145,8 @@ async function executeRunInner(
   const byCat = new Map(sets.map((s) => [s.category, s]));
   const sampleDate = byCat.get("malware")?.sourceDate ?? byCat.get("nrd")?.sourceDate ?? "";
   const setId = sampleSetId(sets);
+  const runScope = scopeForKey(target.def?.key, target.isCustom === 1);
+  const track = groupTrackFor(runScope, target.groupName);
 
   const size = (cat: string) => byCat.get(cat)?.domains.length ?? 0;
   let total =
@@ -146,13 +154,18 @@ async function executeRunInner(
     size("ads") +
     size("trackers") +
     size("malware") +
+    size("phishing") +
+    size("adult") +
     size("nrd") +
     size("overblock1") +
     size("overblock2") +
     size("cname") +
     5 +
     6 +
+    CORRECTNESS_PROBES_TOTAL +
     LATENCY_PROBES_TOTAL +
+    // Unfiltered protocol probe (DoT check) counts as one progress step.
+    (track === "unfiltered" && target.def ? 1 : 0) +
     (config.version === "fast" ? 3 : 0);
   let done = 0;
   let phase = "Checking endpoint";
@@ -192,6 +205,9 @@ async function executeRunInner(
   let ads: CategoryResult;
   let trackers: CategoryResult;
   let malware: CategoryResult;
+  let phishing: CategoryResult;
+  let adult: CategoryResult;
+  let correctness: CorrectnessResult;
   let nrd: CategoryResult;
   let tier1: CategoryResult;
   let tier2: CategoryResult;
@@ -242,12 +258,35 @@ async function executeRunInner(
     });
     setPhase("IPv6 spot-check");
     aaaa = await aaaaSpotCheck(dohUrl, tick, (name, qtype) => eng.query(name, qtype));
+    setPhase("Correctness (NXDOMAIN)");
+    correctness = await testCorrectness(dohUrl, tick, {
+      queryFn: (name) => eng.query(name, "A", true),
+      skipRetry: true, // FastEngine already handles transport retries
+      poolFn: async (domains, fn) => {
+        await pooledDynamic(
+          domains,
+          {
+            maxInFlight: () => eng.pacer.maxInFlight(config.fineConcurrency),
+            beforeDispatch: async () => {
+              checkWallClock();
+              await eng.pacer.acquire();
+            },
+          },
+          async (d) => fn(d),
+        );
+      },
+    });
 
-    setPhase("Blocking suites (ads · trackers · malware · NRD)");
+    // Adult + phishing are tested for EVERY provider (not just family /
+    // threats): the unfiltered blocking-observed flag and cross-group
+    // comparisons need the counts, and per-group scores stay comparable.
+    setPhase("Blocking suites (ads · trackers · malware · phishing · adult · NRD)");
     const bulkCats: Array<{ cat: string; domains: string[]; sources?: Record<string, string> }> = [
       { cat: "ads", domains: byCat.get("ads")?.domains ?? [], sources: byCat.get("ads")?.sources },
       { cat: "trackers", domains: byCat.get("trackers")?.domains ?? [], sources: byCat.get("trackers")?.sources },
       { cat: "malware", domains: byCat.get("malware")?.domains ?? [], sources: byCat.get("malware")?.sources },
+      { cat: "phishing", domains: byCat.get("phishing")?.domains ?? [], sources: byCat.get("phishing")?.sources },
+      { cat: "adult", domains: byCat.get("adult")?.domains ?? [], sources: byCat.get("adult")?.sources },
       { cat: "nrd", domains: byCat.get("nrd")?.domains ?? [], sources: byCat.get("nrd")?.sources },
     ];
     if (customDomains && customDomains.length > 0) {
@@ -262,6 +301,8 @@ async function executeRunInner(
     ads = bulk.get("ads") ?? emptyCategoryResult();
     trackers = bulk.get("trackers") ?? emptyCategoryResult();
     malware = bulk.get("malware") ?? emptyCategoryResult();
+    phishing = bulk.get("phishing") ?? emptyCategoryResult();
+    adult = bulk.get("adult") ?? emptyCategoryResult();
     nrd = bulk.get("nrd") ?? emptyCategoryResult();
     custom = bulk.get("custom") ?? null;
 
@@ -277,8 +318,12 @@ async function executeRunInner(
     ads = await testCategory(dohUrl, byCat.get("ads")?.domains ?? [], tick, byCat.get("ads")?.sources, pinnedIps);
     setPhase("Trackers");
     trackers = await testCategory(dohUrl, byCat.get("trackers")?.domains ?? [], tick, byCat.get("trackers")?.sources, pinnedIps);
-    setPhase("Malware / phishing");
+    setPhase("Malware");
     malware = await testCategory(dohUrl, byCat.get("malware")?.domains ?? [], tick, byCat.get("malware")?.sources, pinnedIps);
+    setPhase("Phishing");
+    phishing = await testCategory(dohUrl, byCat.get("phishing")?.domains ?? [], tick, byCat.get("phishing")?.sources, pinnedIps);
+    setPhase("Adult content");
+    adult = await testCategory(dohUrl, byCat.get("adult")?.domains ?? [], tick, byCat.get("adult")?.sources, pinnedIps);
     setPhase("Newly registered");
     nrd = await testCategory(dohUrl, byCat.get("nrd")?.domains ?? [], tick, byCat.get("nrd")?.sources, pinnedIps);
     setPhase("Overblocking check");
@@ -290,6 +335,8 @@ async function executeRunInner(
     dnssec = await testDnssec(dohUrl, tick, { pinnedIps });
     setPhase("IPv6 spot-check");
     aaaa = await aaaaSpotCheck(dohUrl, tick, undefined, pinnedIps);
+    setPhase("Correctness (NXDOMAIN)");
+    correctness = await testCorrectness(dohUrl, tick, { pinnedIps });
 
     if (customDomains && customDomains.length > 0) {
       setPhase("Custom domains");
@@ -327,12 +374,18 @@ async function executeRunInner(
   const latencyUnreliable = loadReasons.length > 0;
   const latencyReason = latencyUnreliable ? loadReasons.join("; ") : null;
 
-  const scoredCats = [ads, trackers, malware, nrd, tier1, tier2];
+  const scoredCats = [ads, trackers, malware, phishing, adult, nrd, tier1, tier2];
   const totalQueries = total;
-  // Scored error rate excludes latency/DNSSEC probes (they diluted blocking errors).
+  // Scored error rate excludes latency/DNSSEC/correctness probes (they
+  // diluted blocking errors; each is scored on its own component).
   const errorRate = scoredErrorRate(scoredCats);
   const totalErrors =
-    scoredCats.reduce((s, c) => s + c.errors, 0) + latency.errors + dnssec.errors + cname.errors + (custom?.errors ?? 0);
+    scoredCats.reduce((s, c) => s + c.errors, 0) +
+    latency.errors +
+    dnssec.errors +
+    correctness.errors +
+    cname.errors +
+    (custom?.errors ?? 0);
 
   if (engine) {
     const stats = engine.pacer.stats();
@@ -345,11 +398,38 @@ async function executeRunInner(
     }
   }
 
-  const isControl = target.def ? CONTROL_KEYS.has(target.def.key) : false;
-  const runScope = scopeForKey(target.def?.key, target.isCustom === 1);
+  // Protocol support (unfiltered track only, to save time elsewhere):
+  // DoH is proven by this run itself (5); DoT adds 5 when the protocol
+  // probe answers. ECS and DoQ are not measured or scored.
+  let protocolPoints: number | null = null;
+  if (track === "unfiltered" && target.def) {
+    setPhase("Protocol support (DoT)");
+    try {
+      const probes = await probeProviderProtocols(target.def);
+      protocolPoints = 5 + (probes.some((pr) => pr.protocol === "dot" && pr.ok) ? 5 : 0);
+    } catch {
+      // DoH is proven by the run; an unconfirmed DoT earns 0 of its 5.
+      protocolPoints = 5;
+    }
+    tick();
+  }
+
+  // Reliability = 1 − max(scored-suite error rate, latency probe failure
+  // rate): whichever measurement saw more failures prices the component.
+  const latencyFailureRate = latency.probes > 0 ? latency.probeFailures / latency.probes : 0;
+  const reliabilityRate = 1 - Math.max(errorRate, latencyFailureRate);
+  // Correctness scoring input (unfiltered) combines the NXDOMAIN suite
+  // with Tier-1 resolutions: a correct resolver NXDOMAINs names that do
+  // not exist AND resolves names that do. The stored correctness_*
+  // columns keep the raw NXDOMAIN counts only (see insert below).
+  const correctnessPassedInput = correctness.passed + (tier1.tested - tier1.blocked);
+  const correctnessTestedInput = correctness.tested + tier1.tested;
+
   const scored = computeScore({
-    isControl,
-    track: trackForScope(runScope),
+    // Catalog unfiltered providers are scored on the unfiltered track in
+    // v5, not treated as unscored controls.
+    isControl: false,
+    track,
     scope: runScope,
     malwareBlocked: malware.blocked,
     malwareTested: malware.tested,
@@ -359,6 +439,16 @@ async function executeRunInner(
     trackersTested: trackers.tested,
     nrdBlocked: nrd.blocked,
     nrdTested: nrd.tested,
+    adultBlocked: adult.blocked,
+    adultTested: adult.tested,
+    phishingBlocked: phishing.blocked,
+    phishingTested: phishing.tested,
+    latencyMedianMs: latency.median,
+    latencyP95Ms: latency.p95,
+    reliabilityRate,
+    correctnessPassed: correctnessPassedInput,
+    correctnessTested: correctnessTestedInput,
+    protocolPoints,
     tier1Blocked: tier1.blocked,
     tier2Blocked: tier2.blocked,
     overblockTested: tier1.tested + tier2.tested,
@@ -367,14 +457,17 @@ async function executeRunInner(
     errorRate,
   });
 
-  const phishSet = new Set(byCat.get("malware_phish")?.domains ?? []);
-  const c2Set = new Set(byCat.get("malware_c2")?.domains ?? []);
   const detail: RunDetail = {
     ads: ads.detail,
     trackers: trackers.detail,
     malware: malware.detail,
-    malware_phish: malware.detail.filter((e) => phishSet.has(e.domain)),
-    malware_c2: malware.detail.filter((e) => c2Set.has(e.domain)),
+    // Legacy split fields mirror the v5 categories: malware_phish is the
+    // phishing detail, malware_c2 is the malware detail.
+    malware_phish: phishing.detail,
+    malware_c2: malware.detail,
+    adult: adult.detail,
+    phishing: phishing.detail,
+    correctness: correctness.detail,
     nrd: nrd.detail,
     custom: custom?.detail ?? [],
     overblock1: tier1.detail,
@@ -413,6 +506,14 @@ async function executeRunInner(
       malwareTested: malware.tested,
       nrdBlocked: nrd.blocked,
       nrdTested: nrd.tested,
+      adultBlocked: adult.blocked,
+      adultTested: adult.tested,
+      phishingBlocked: phishing.blocked,
+      phishingTested: phishing.tested,
+      // Raw NXDOMAIN suite counts; scoring input folded in Tier-1 resolves.
+      correctnessPassed: correctness.passed,
+      correctnessTested: correctness.tested,
+      protocolPoints,
       tier1Blocked: tier1.blocked,
       tier1Tested: tier1.tested,
       tier2Blocked: tier2.blocked,

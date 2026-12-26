@@ -1,7 +1,22 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Provider, Run } from "../../../shared/types";
-import { dnssecLabel, fmtTime, groupHeader, pct, providerIps, scoreLabel, scoringEra } from "../format";
+import {
+  adultCounts,
+  correctnessCounts,
+  dnssecLabel,
+  fmtTime,
+  groupHeader,
+  leaderboardGroupOf,
+  pct,
+  phishingCounts,
+  protocolPoints,
+  providerIps,
+  runTrack,
+  scoreLabel,
+  scoringEra,
+  trackLabel,
+} from "../format";
 import { RunStatsBlock, ScoreBadge } from "./RunPrimitives";
 import { TrendsChart } from "./TrendsChart";
 
@@ -97,7 +112,10 @@ export function ResolverModal({
   const dohUrl = provider?.dohUrl || latestRun.doh_url || "";
   const dotHost = provider?.dot || "";
   const { primary: primaryIp, secondary: secondaryIp, primaryIpv6, secondaryIpv6 } = providerIps(provider);
-  const groupKey = provider?.group ?? (latestRun.is_custom ? "custom" : latestRun.group_name);
+  const groupKey = leaderboardGroupOf(
+    provider?.scope ?? latestRun.scope,
+    provider?.group ?? (latestRun.is_custom ? "custom" : latestRun.group_name),
+  );
   const hasRealValue = (v: string) => {
     const t = v.trim();
     return t.length > 0 && t !== "—" && t !== "-" && t.toLowerCase() !== "n/a";
@@ -137,6 +155,12 @@ export function ResolverModal({
               </h2>
               <div className="chip-row" style={{ marginTop: 4 }}>
                 <span className="chip">{groupHeader(groupKey)}</span>
+                <span
+                  className="chip"
+                  title="Scoring track for this group (v5). Scores are comparable only within the same track and scoring era."
+                >
+                  {trackLabel(runTrack(latestRun))} track
+                </span>
                 {provider?.tier && <span className="chip">Tier: {provider.tier}</span>}
                 {latestRun.runner_config_version === "browser" && (
                   <span className="chip chip-accent">LOCAL</span>
@@ -294,6 +318,27 @@ export function ResolverModal({
                             <span>{trkP === null ? "—" : `${trkP}%`}</span>
                             <span className="dim"> / </span>
                             <span>{malP === null ? "—" : `${malP}%`}</span>
+                            {(() => {
+                              const adult = adultCounts(r);
+                              const phish = phishingCounts(r);
+                              const correct = correctnessCounts(r);
+                              const proto = protocolPoints(r);
+                              const parts: string[] = [];
+                              if (adult && adult.tested > 0)
+                                parts.push(`Adult ${pct(adult.blocked, adult.tested)}% (${adult.blocked}/${adult.tested})`);
+                              if (phish && phish.tested > 0)
+                                parts.push(`Phish ${pct(phish.blocked, phish.tested)}% (${phish.blocked}/${phish.tested})`);
+                              if (correct && correct.tested > 0)
+                                parts.push(
+                                  `Correct ${pct(correct.blocked, correct.tested)}% (${correct.blocked}/${correct.tested})`,
+                                );
+                              if (proto !== null) parts.push(`Protocol ${proto}/10`);
+                              return parts.length > 0 ? (
+                                <div className="dim" style={{ fontSize: 11 }}>
+                                  {parts.join(" · ")}
+                                </div>
+                              ) : null;
+                            })()}
                           </td>
                           <td className="mono mh-latency" data-label="Latency" style={{ fontSize: 12 }}>
                             {r.latency_median_ms !== null ? `${r.latency_median_ms} ms` : "—"}

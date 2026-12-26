@@ -63,22 +63,46 @@ export function diffLocalRuns(
   const bRow = allRuns.find((r) => r.id === runB);
   const aDetail = getLocalRunDetail(runA);
   const bDetail = getLocalRunDetail(runB);
-  const cats: Array<keyof RunDetail> = ["ads", "trackers", "malware", "nrd", "overblock1", "overblock2", "cname", "custom"];
+  // v5 detail categories (adult/phishing/correctness) included defensively:
+  // absent on pre-v5 local runs, they simply diff as empty.
+  const cats: string[] = [
+    "ads",
+    "trackers",
+    "malware",
+    "phishing",
+    "adult",
+    "correctness",
+    "nrd",
+    "overblock1",
+    "overblock2",
+    "cname",
+    "custom",
+  ];
+  const entriesOf = (detail: RunDetail | null, cat: string) =>
+    (detail as unknown as Record<string, Array<{ domain: string; status: string }> | undefined> | null)?.[cat] ?? [];
   const categories = cats.map((cat) => {
-    const aMap = new Map((aDetail?.[cat] ?? []).map((e) => [e.domain, e.status]));
-    const bMap = new Map((bDetail?.[cat] ?? []).map((e) => [e.domain, e.status]));
+    const aMap = new Map(entriesOf(aDetail, cat).map((e) => [e.domain, e.status]));
+    const bMap = new Map(entriesOf(bDetail, cat).map((e) => [e.domain, e.status]));
     const onlyA: string[] = [];
     const onlyB: string[] = [];
     let bothBlocked = 0;
     let bothAllowed = 0;
+    // Correctness probes pass/fail; treat a pass like a "block" for diff
+    // purposes (both_blocked = both passed, both_allowed = both failed).
+    const hit = (status: string | undefined) =>
+      cat === "correctness"
+        ? status === "nxdomain" || status === "passed" || status === "correct" || status === "allowed"
+        : status === "blocked";
     for (const [domain, status] of aMap) {
       const bs = bMap.get(domain);
-      if (status === "blocked" && bs !== "blocked") onlyA.push(domain);
-      if (status === "blocked" && bs === "blocked") bothBlocked++;
-      if (status === "allowed" && bs === "allowed") bothAllowed++;
+      if (hit(status) && !hit(bs)) onlyA.push(domain);
+      if (hit(status) && hit(bs)) bothBlocked++;
+      if (status === "allowed" && bs === "allowed" && cat !== "correctness") bothAllowed++;
+      if (cat === "correctness" && !hit(status) && status !== "error" && bs !== undefined && !hit(bs) && bs !== "error")
+        bothAllowed++;
     }
     for (const [domain, status] of bMap) {
-      if (status === "blocked" && aMap.get(domain) !== "blocked") onlyB.push(domain);
+      if (hit(status) && !hit(aMap.get(domain))) onlyB.push(domain);
     }
     return { category: cat, only_a: onlyA, only_b: onlyB, both_blocked: bothBlocked, both_allowed: bothAllowed };
   });
