@@ -1367,55 +1367,99 @@ export async function lookupDomainInBrowser(
   qtypeName: "A" | "AAAA" | "CNAME",
   catalog: Provider[],
 ): Promise<{ domain: string; qtype: string; results: DomainLookupResult[] }> {
-  const domain = rawDomain.trim().toLowerCase().replace(/\.$/, "");
-  if (!domain || !domain.includes(".")) throw new Error("Enter a valid domain name (e.g. ad.doubleclick.net).");
+  const cleaned = rawDomain.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/[/?#].*$/, "").replace(/:\d+$/, "").replace(/\.$/, "");
+  if (!cleaned || !cleaned.includes(".")) throw new Error("Enter a valid domain name (e.g. ad.doubleclick.net).");
+  const domain = cleaned;
   const qtype = qtypeName === "AAAA" ? 28 : qtypeName === "CNAME" ? 5 : 1;
   const customs = getLocalCustomProviders();
   const targets = [
-    ...catalog.map((p) => ({ key: p.key, label: p.label, group: p.group, dohUrl: p.dohUrl })),
-    ...customs.map((c) => ({ key: `custom:${c.doh_url}`, label: c.label, group: "custom", dohUrl: c.doh_url })),
+    ...catalog.map((p) => ({ key: p.key, label: p.label, group: p.group, dohUrl: p.dohUrl, hostGroup: p.host_group || p.dohUrl })),
+    ...customs.map((c) => ({ key: `custom:${c.doh_url}`, label: c.label, group: "custom", dohUrl: c.doh_url, hostGroup: c.doh_url })),
   ];
 
-  const results = await pooled(targets, 8, async (t): Promise<DomainLookupResult> => {
-    const t0 = performance.now();
-    try {
-      const ans = await browserDohQuery(t.dohUrl, domain, qtype);
-      const latencyMs = Math.round((performance.now() - t0) * 10) / 10;
-      const status =
-        qtype === 5 && ans.rcode === 0 && !ans.truncated && ans.cnames.length > 0 && !ans.ede.includes(18)
-          ? ans.ede.includes(15) || ans.ede.includes(16) || ans.ede.includes(17)
-            ? "blocked"
-            : "allowed"
-          : classify(ans, true);
-      return {
-        provider_key: t.key,
-        label: t.label,
-        group: t.group,
-        doh_url: t.dohUrl,
-        status,
-        rcode: ans.rcode,
-        ede: ans.ede,
-        ips: ans.ips,
-        cnames: ans.cnames,
-        latency_ms: latencyMs,
-        error: null,
-      };
-    } catch (e) {
-      return {
-        provider_key: t.key,
-        label: t.label,
-        group: t.group,
-        doh_url: t.dohUrl,
-        status: "error",
-        rcode: null,
-        ede: [],
-        ips: [],
-        cnames: [],
-        latency_ms: null,
-        error: e instanceof Error ? e.message : String(e),
-      };
+  // Limit concurrent requests per upstream hostname (e.g. Control D hosts 10+
+  // endpoints under freedns.controld.com) to avoid HTTP 429 rate-limit bursts.
+  const inFlightByHost = new Map<string, number>();
+  const acquireHost = async (host: string) => {
+    while ((inFlightByHost.get(host) ?? 0) >= 2) {
+      await sleep(60);
     }
-  });
+    inFlightByHost.set(host, (inFlightByHost.get(host) ?? 0) + 1);
+  };
+  const releaseHost = (host: string) => {
+    const next = Math.max(0, (inFlightByHost.get(host) ?? 1) - 1);
+    if (next === 0) inFlightByHost.delete(host);
+    else inFlightByHost.set(host, next);
+  };
+
+  const results = await pooled(
+    targets,
+    6,
+    async (t): Promise<DomainLookupResult> => {
+      await acquireHost(t.hostGroup);
+      const t0 = performance.now();
+      try {
+        const ans = await browserDohQuery(t.dohUrl, domain, qtype, false, 1);
+        const latencyMs = Math.round((performance.now() - t0) * 10) / 10;
+        const hasBlockEde = ans.ede.includes(15) || ans.ede.includes(16) || ans.ede.includes(17);
+        let status: "blocked" | "allowed" | "error";
+        if (ans.truncated || ans.ede.includes(18)) {
+          status = "error";
+        } else if (hasBlockEde) {
+          status = "blocked";
+        } else if (
+          (qtype === 28 || qtype === 5) &&
+          ans.rcode === 0 &&
+          ans.ips.length === 0 &&
+          ans.cnames.length === 0
+        ) {
+          // Bare NOERROR/NODATA on AAAA or CNAME usually means no record of that
+          // type exists — do not mislabel unfiltered resolvers as BLOCKED.
+          status = "allowed";
+        } else if (qtype === 5 && ans.rcode === 0 && ans.cnames.length > 0 && ans.ips.length === 0) {
+          status = "allowed";
+        } else {
+          status = classify(ans, true);
+        }
+        return {
+          provider_key: t.key,
+          label: t.label,
+          group: t.group,
+          doh_url: t.dohUrl,
+          status,
+          rcode: ans.rcode,
+          ede: ans.ede,
+          ips: ans.ips,
+          cnames: ans.cnames,
+          latency_ms: latencyMs,
+          error: null,
+        };
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        const isCorsLike = /failed to fetch|networkerror|load failed/i.test(msg);
+        const friendlyError =
+          isCorsLike && !getCorsProxyUrl()
+            ? "Blocked by browser CORS policy — configure a CORS proxy below or run locally"
+            : msg;
+        return {
+          provider_key: t.key,
+          label: t.label,
+          group: t.group,
+          doh_url: t.dohUrl,
+          status: "error",
+          rcode: null,
+          ede: [],
+          ips: [],
+          cnames: [],
+          latency_ms: null,
+          error: friendlyError,
+        };
+      } finally {
+        releaseHost(t.hostGroup);
+      }
+    },
+    35,
+  );
 
   return { domain, qtype: qtypeName, results };
 }

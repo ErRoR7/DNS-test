@@ -148,6 +148,8 @@ export function LookupView({ providers, staticMode }: LookupViewProps) {
                           r.ips.slice(0, 3).join(", ")
                         ) : r.cnames.length > 0 ? (
                           r.cnames.slice(0, 2).join(" → ")
+                        ) : r.status === "allowed" && (lookupMut.data?.qtype === "AAAA" || lookupMut.data?.qtype === "CNAME") ? (
+                          <span className="dim">no {lookupMut.data.qtype} record</span>
                         ) : (
                           "—"
                         )}

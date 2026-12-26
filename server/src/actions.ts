@@ -866,7 +866,20 @@ export const Actions = {
             );
             canaryOk = c.alive;
           }
-          const status = classify(ans, canaryOk);
+          const hasBlockEde = ans.ede.includes(15) || ans.ede.includes(16) || ans.ede.includes(17);
+          const status =
+            ans.truncated || ans.ede.includes(18)
+              ? "error"
+              : hasBlockEde
+                ? "blocked"
+                : (args.qtype === "AAAA" || args.qtype === "CNAME") &&
+                    ans.rcode === 0 &&
+                    ans.ips.length === 0 &&
+                    ans.cnames.length === 0
+                  ? "allowed"
+                  : args.qtype === "CNAME" && ans.rcode === 0 && ans.cnames.length > 0 && ans.ips.length === 0
+                    ? "allowed"
+                    : classify(ans, canaryOk);
           return {
             provider_key: t.key,
             label: t.label,
