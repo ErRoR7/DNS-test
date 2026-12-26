@@ -169,16 +169,7 @@ export function ResolverModal({
               </div>
             </div>
 
-            <div className="modal-actions">
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => onInspectRun(latestRun.id)}
-                title="Open per-domain breakdown in History & Trends"
-              >
-                Full detail
-              </button>
-            </div>
+            <div className="modal-actions" />
 
             <button
               ref={closeBtnRef}
