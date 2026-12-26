@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { SampleInfo } from "../../../shared/types";
 import { fmtTime, SAMPLE_CAT_DESCRIPTIONS, SAMPLE_CAT_LABELS, sourceLabel } from "../format";
 
@@ -16,6 +17,221 @@ interface SamplesViewProps {
   domainsRequested: boolean;
 }
 
+type CategoryDomains = SamplesViewProps["domainsData"] extends { categories: Array<infer C> } | undefined
+  ? C
+  : never;
+
+function SampleCategoryModal({
+  sample,
+  sampleSetId,
+  categoryDomains,
+  domainsPending,
+  domainsError,
+  onClose,
+}: {
+  sample: SampleInfo;
+  sampleSetId: string;
+  categoryDomains: CategoryDomains | undefined;
+  domainsPending: boolean;
+  domainsError: Error | null;
+  onClose: () => void;
+}) {
+  const titleId = useId();
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const [filter, setFilter] = useState("");
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    const prevFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    closeBtnRef.current?.focus();
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = prevOverflow;
+      prevFocused?.focus();
+    };
+  }, [onClose]);
+
+  const label = SAMPLE_CAT_LABELS[sample.category] ?? sample.category;
+  const domains = useMemo(() => categoryDomains?.domains ?? [], [categoryDomains]);
+  const matching = useMemo(() => {
+    const q = filter.trim().toLowerCase();
+    return q ? domains.filter((d) => d.domain.toLowerCase().includes(q)) : domains;
+  }, [domains, filter]);
+  const sourceBreakdown = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const d of domains) {
+      const key = d.source ?? "";
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  }, [domains]);
+
+  const handleCopy = async () => {
+    const text = matching.map((d) => d.domain).join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // clipboard unavailable in restricted environments; list stays selectable
+    }
+  };
+
+  const detailRows: Array<[string, string]> = [
+    ["Validated domains", sample.valid_domains.toLocaleString()],
+    ["Raw feed size", sample.raw_count.toLocaleString()],
+    ["Source date", sample.source_date || "—"],
+    ["Fetched", sample.fetched_at ? fmtTime(sample.fetched_at) : "—"],
+    ["Sample set", sampleSetId || "not built yet"],
+  ];
+
+  return createPortal(
+    <div
+      className="modal-backdrop"
+      role="presentation"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="modal-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <div className="modal-header">
+          <div className="modal-grab" aria-hidden="true" />
+          <div className="modal-header-row">
+            <div className="modal-title-group">
+              <h2 id={titleId} className="modal-title">
+                {label}
+              </h2>
+              <div className="chip-row" style={{ marginTop: 4 }}>
+                <span className="chip">{sample.valid_domains.toLocaleString()} validated domains</span>
+                <span className="chip chip-bg">Category: {sample.category}</span>
+              </div>
+            </div>
+            <div className="modal-actions" />
+            <button
+              ref={closeBtnRef}
+              type="button"
+              className="btn btn-sm modal-close"
+              aria-label={`Close ${label} sample details`}
+              onClick={onClose}
+            >
+              ×
+            </button>
+          </div>
+        </div>
+
+        <div className="modal-body">
+          <section className="modal-section" aria-label="Sample category details">
+            <h3 className="modal-section-title">Details</h3>
+            {SAMPLE_CAT_DESCRIPTIONS[sample.category] && (
+              <p className="dim" style={{ margin: "0 0 10px", fontSize: 13 }}>
+                {SAMPLE_CAT_DESCRIPTIONS[sample.category]}
+              </p>
+            )}
+            <div className="table-wrap">
+              <table className="data-table" style={{ minWidth: 320 }}>
+                <tbody>
+                  {detailRows.map(([k, v]) => (
+                    <tr key={k}>
+                      <td className="dim" style={{ fontWeight: 500 }}>
+                        {k}
+                      </td>
+                      <td className="mono" style={{ fontSize: 12 }}>
+                        {v}
+                      </td>
+                    </tr>
+                  ))}
+                  {sourceBreakdown.length > 0 && (
+                    <tr>
+                      <td className="dim" style={{ fontWeight: 500 }}>
+                        Sources
+                      </td>
+                      <td style={{ fontSize: 12 }}>
+                        {sourceBreakdown
+                          .map(([src, n]) => `${sourceLabel(src || undefined)} (${n.toLocaleString()})`)
+                          .join(" · ")}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <p className="dim" style={{ fontSize: 12, margin: "10px 0 0" }}>
+              Every domain in this set is control-validated against the unfiltered controls at sample-build
+              time, so dead domains never inflate a score.
+            </p>
+          </section>
+
+          <section className="modal-section" aria-label="Sample domains">
+            <div className="modal-section-head">
+              <h3 className="modal-section-title" style={{ margin: 0 }}>
+                Domains
+              </h3>
+              <span className="mono dim" style={{ fontSize: 11 }}>
+                {matching.length.toLocaleString()} of {domains.length.toLocaleString()}
+              </span>
+            </div>
+            <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+              <input
+                type="search"
+                className="input input-search"
+                placeholder="Filter domains…"
+                aria-label={`Filter ${label} domains`}
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+              />
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => void handleCopy()}
+                disabled={matching.length === 0}
+              >
+                {copied ? "Copied" : "Copy domains"}
+              </button>
+            </div>
+
+            {domainsPending && !categoryDomains && <p className="dim">Loading sample domains…</p>}
+            {domainsError && (
+              <div className="banner banner-red" role="alert" style={{ marginTop: 10 }}>
+                {domainsError.message}
+              </div>
+            )}
+            {categoryDomains && matching.length === 0 && (
+              <p className="dim" style={{ fontSize: 12, margin: "10px 0 0" }}>
+                No matching domains.
+              </p>
+            )}
+            {matching.length > 0 && (
+              <ul className="domain-tags sample-domain-scroll">
+                {matching.map((d) => (
+                  <li key={d.domain} className="domain-tag">
+                    {d.domain}
+                    {d.source && (
+                      <span className="dim" style={{ fontSize: 9, marginLeft: 5 }}>
+                        {sourceLabel(d.source)}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 export function SamplesView({
   samples,
   sampleSetId,
@@ -26,8 +242,13 @@ export function SamplesView({
   onRequestDomains,
   domainsRequested,
 }: SamplesViewProps) {
-  const [showAll, setShowAll] = useState(false);
-  const [filter, setFilter] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const selected = samples.find((s) => s.category === selectedCategory);
+
+  const openCategory = (category: string) => {
+    setSelectedCategory(category);
+    if (!domainsRequested) onRequestDomains();
+  };
 
   return (
     <div className="stack-lg">
@@ -37,11 +258,6 @@ export function SamplesView({
             Active sample snapshot
             <span className="section-sub">{sampleSetId || "not built yet"}</span>
           </h2>
-          <div style={{ display: "flex", gap: 8 }}>
-            <button type="button" className="btn btn-sm" onClick={onRequestDomains}>
-              {domainsRequested ? "Reload domains" : "Inspect domains"}
-            </button>
-          </div>
         </div>
 
         {sampleNote && (
@@ -59,112 +275,71 @@ export function SamplesView({
                 <th>Raw feed size</th>
                 <th>Source date</th>
                 <th>Fetched</th>
+                <th>
+                  <span className="sr-only">Details</span>
+                </th>
               </tr>
             </thead>
             <tbody className="mono" style={{ fontSize: 12 }}>
-              {samples.map((s) => (
-                <tr key={s.category}>
-                  <td style={{ fontFamily: "var(--font-sans)", fontWeight: 500 }}>
-                    {SAMPLE_CAT_LABELS[s.category] ?? s.category}
-                    {SAMPLE_CAT_DESCRIPTIONS[s.category] && (
-                      <div className="dim" style={{ fontSize: 11, fontWeight: 400, maxWidth: 520 }}>
-                        {SAMPLE_CAT_DESCRIPTIONS[s.category]}
-                      </div>
-                    )}
-                  </td>
-                  <td>{s.valid_domains}</td>
-                  <td className="dim">{s.raw_count.toLocaleString()}</td>
-                  <td className="dim">{s.source_date || "—"}</td>
-                  <td className="dim">{s.fetched_at ? fmtTime(s.fetched_at) : "—"}</td>
-                </tr>
-              ))}
+              {samples.map((s) => {
+                const label = SAMPLE_CAT_LABELS[s.category] ?? s.category;
+                return (
+                  <tr
+                    key={s.category}
+                    className="clickable-row sample-row"
+                    onClick={() => openCategory(s.category)}
+                  >
+                    <td style={{ fontFamily: "var(--font-sans)", fontWeight: 500 }}>
+                      <button
+                        type="button"
+                        className="sample-row-button"
+                        aria-haspopup="dialog"
+                        aria-label={`View ${label} sample details and domains`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openCategory(s.category);
+                        }}
+                      >
+                        {label}
+                      </button>
+                      {SAMPLE_CAT_DESCRIPTIONS[s.category] && (
+                        <div className="dim" style={{ fontSize: 11, fontWeight: 400, maxWidth: 520 }}>
+                          {SAMPLE_CAT_DESCRIPTIONS[s.category]}
+                        </div>
+                      )}
+                    </td>
+                    <td>{s.valid_domains}</td>
+                    <td className="dim">{s.raw_count.toLocaleString()}</td>
+                    <td className="dim">{s.source_date || "—"}</td>
+                    <td className="dim">{s.fetched_at ? fmtTime(s.fetched_at) : "—"}</td>
+                    <td className="dim" aria-hidden="true" style={{ textAlign: "right" }}>
+                      ›
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
         <p className="dim" style={{ fontSize: 12, margin: "10px 0 0" }}>
-          From scoring v5 the sample set carries separate <strong>Adult content</strong> (HaGeZi NSFW, scored on
-          the family track) and <strong>Phishing</strong> (Phishing.Database / OpenPhish / URLhaus mirror,
-          repartitioned out of the pre-v5 combined malware sample, scored on the threats track) categories.
-          Every test domain — phishing included — is control-validated against the unfiltered controls at
-          sample-build time, so dead domains never inflate a score.
+          Click a category to see its details and domain list. From scoring v5 the sample set carries
+          separate <strong>Adult content</strong> (HaGeZi NSFW, scored on the family track) and{" "}
+          <strong>Phishing</strong> (Phishing.Database / OpenPhish / URLhaus mirror, repartitioned out of the
+          pre-v5 combined malware sample, scored on the threats track) categories. Every test domain —
+          phishing included — is control-validated against the unfiltered controls at sample-build time, so
+          dead domains never inflate a score.
         </p>
       </section>
 
-      {domainsRequested && (
-        <section aria-label="Sample domain list" className="panel">
-          <div className="panel-header">
-            <h2>Snapshot domains</h2>
-            <input
-              type="search"
-              className="input input-search"
-              placeholder="Filter domains…"
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-            />
-          </div>
-
-          {domainsPending && <p className="dim">Loading sample domains…</p>}
-          {domainsError && (
-            <div className="banner banner-red" role="alert">
-              {domainsError.message}
-            </div>
-          )}
-          {domainsData && (
-            <div className="stack-md">
-              {domainsData.categories.map((c) => {
-                const q = filter.trim().toLowerCase();
-                const matching = q ? c.domains.filter((d) => d.domain.includes(q)) : c.domains;
-                const shown = showAll ? matching : matching.slice(0, 50);
-                return (
-                  <div key={c.category}>
-                    <h3 style={{ margin: 0, fontSize: 14 }}>
-                      {SAMPLE_CAT_LABELS[c.category] ?? c.category}{" "}
-                      <span className="mono dim" style={{ fontSize: 11, fontWeight: 400 }}>
-                        {matching.length} domains
-                      </span>
-                    </h3>
-                    {SAMPLE_CAT_DESCRIPTIONS[c.category] && (
-                      <p className="dim" style={{ fontSize: 12, margin: "4px 0 0" }}>
-                        {SAMPLE_CAT_DESCRIPTIONS[c.category]}
-                      </p>
-                    )}
-                    {matching.length === 0 ? (
-                      <p className="dim" style={{ fontSize: 12, margin: "6px 0 0" }}>
-                        No matching domains.
-                      </p>
-                    ) : (
-                      <ul className="domain-tags">
-                        {shown.map((d) => (
-                          <li key={d.domain} className="domain-tag">
-                            {d.domain}
-                            {d.source && (
-                              <span className="dim" style={{ fontSize: 9, marginLeft: 5 }}>
-                                {sourceLabel(d.source)}
-                              </span>
-                            )}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    {!showAll && matching.length > 50 && (
-                      <p className="mono dim" style={{ fontSize: 11, margin: "6px 0 0" }}>
-                        …and {matching.length - 50} more
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
-
-              {domainsData.categories.some((c) => c.domains.length > 50) && (
-                <div>
-                  <button type="button" className="btn btn-sm" onClick={() => setShowAll((v) => !v)}>
-                    {showAll ? "Show first 50 per category" : "Show all domains"}
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-        </section>
+      {selected && (
+        <SampleCategoryModal
+          sample={selected}
+          sampleSetId={domainsData?.sample_set_id || sampleSetId}
+          categoryDomains={domainsData?.categories.find((c) => c.category === selected.category)}
+          domainsPending={domainsPending}
+          domainsError={domainsError}
+          onClose={() => setSelectedCategory(null)}
+        />
       )}
     </div>
   );
