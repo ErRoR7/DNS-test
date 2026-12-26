@@ -10,8 +10,7 @@ import {
   subscribeStaticMode,
 } from "./api";
 import { SCORING_VERSION } from "../../shared/scoring";
-import { clearLocalRuns, getLocalRuns, importRunsLocally } from "./localRuns";
-import { buildRunsCsv, downloadFile } from "./format";
+import { clearLocalRuns, getLocalRuns } from "./localRuns";
 const CompareView = lazy(() =>
   import("./components/CompareView").then((m) => ({ default: m.CompareView })),
 );
@@ -236,14 +235,6 @@ export function App() {
     onError: (e) => setActionError(e instanceof Error ? e.message : String(e)),
   });
 
-  const handleExport = (format: "json" | "csv") => {
-    if (format === "json") {
-      downloadFile("dns-runs.json", JSON.stringify(runs, null, 2), "application/json");
-    } else {
-      downloadFile("dns-runs.csv", buildRunsCsv(runs), "text/csv");
-    }
-  };
-
   return (
     <div className="app-shell">
       <header className="top-header">
@@ -255,77 +246,11 @@ export function App() {
             </div>
             <div className="header-actions">
               <div className="header-secondary-desktop">
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  disabled={runs.length === 0}
-                  onClick={() => handleExport("json")}
-                >
-                  Export JSON
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  disabled={runs.length === 0}
-                  onClick={() => handleExport("csv")}
-                >
-                  Export CSV
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  disabled={runs.length === 0}
-                  title="Download complete data.json snapshot with all saved runs"
-                  onClick={() =>
-                    downloadFile(
-                      "data.json",
-                      JSON.stringify(
-                        {
-                          getCatalog: catalogQ.data ?? { providers },
-                          getSampleInfo: samplesQ.data ?? { samples: [], sample_set_id: "", note: null },
-                          listRuns: { runs },
-                        },
-                        null,
-                        2,
-                      ),
-                      "application/json",
-                    )
-                  }
-                >
-                  Save snapshot
-                </button>
-                <label className="btn btn-sm" style={{ cursor: "pointer" }} title="Import saved dns-runs.json or data.json">
-                  Import
-                  <input
-                    type="file"
-                    accept="application/json,.json"
-                    className="sr-only"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) return;
-                      void file
-                        .text()
-                        .then((text) => {
-                          const added = importRunsLocally(text);
-                          setActionError(null);
-                          setStatusNotice(`Imported ${added} saved run${added === 1 ? "" : "s"}.`);
-                          invalidateAll();
-                        })
-                        .catch((err: unknown) => {
-                          setStatusNotice(null);
-                          setActionError(
-                            `Import failed: ${err instanceof Error ? err.message : String(err)}`,
-                          );
-                        });
-                      e.target.value = "";
-                    }}
-                  />
-                </label>
                 {hasLocalRuns && (
                   <button
                     type="button"
                     className="btn btn-sm"
-                    title="Clear locally imported/saved runs and show only the daily GitHub snapshot"
+                    title="Clear locally saved runs and show only the daily GitHub snapshot"
                     onClick={() => {
                       clearLocalRuns();
                       invalidateAll();
@@ -349,85 +274,12 @@ export function App() {
                   </button>
                 )}
               </div>
-              <details className="header-more-mobile">
-                <summary className="btn btn-sm" aria-label="More actions">
-                  More ▾
-                </summary>
-                <div className="header-more-menu">
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    disabled={runs.length === 0}
-                    onClick={(e) => {
-                      handleExport("json");
-                      e.currentTarget.closest("details")?.removeAttribute("open");
-                    }}
-                  >
-                    Export JSON
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    disabled={runs.length === 0}
-                    onClick={(e) => {
-                      handleExport("csv");
-                      e.currentTarget.closest("details")?.removeAttribute("open");
-                    }}
-                  >
-                    Export CSV
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    disabled={runs.length === 0}
-                    onClick={(e) => {
-                      downloadFile(
-                        "data.json",
-                        JSON.stringify(
-                          {
-                            getCatalog: catalogQ.data ?? { providers },
-                            getSampleInfo: samplesQ.data ?? { samples: [], sample_set_id: "", note: null },
-                            listRuns: { runs },
-                          },
-                          null,
-                          2,
-                        ),
-                        "application/json",
-                      );
-                      e.currentTarget.closest("details")?.removeAttribute("open");
-                    }}
-                  >
-                    Save snapshot
-                  </button>
-                  <label className="btn btn-sm" style={{ cursor: "pointer" }}>
-                    Import JSON
-                    <input
-                      type="file"
-                      accept="application/json,.json"
-                      className="sr-only"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (!file) return;
-                        void file
-                          .text()
-                          .then((text) => {
-                            const added = importRunsLocally(text);
-                            setActionError(null);
-                            setStatusNotice(`Imported ${added} saved run${added === 1 ? "" : "s"}.`);
-                            invalidateAll();
-                          })
-                          .catch((err: unknown) => {
-                            setStatusNotice(null);
-                            setActionError(
-                              `Import failed: ${err instanceof Error ? err.message : String(err)}`,
-                            );
-                          });
-                        e.target.value = "";
-                        e.currentTarget.closest("details")?.removeAttribute("open");
-                      }}
-                    />
-                  </label>
-                  {tokenSaved && !staticMode && (
+              {tokenSaved && !staticMode && (
+                <details className="header-more-mobile">
+                  <summary className="btn btn-sm" aria-label="More actions">
+                    More ▾
+                  </summary>
+                  <div className="header-more-menu">
                     <button
                       type="button"
                       className="btn btn-sm"
@@ -440,9 +292,9 @@ export function App() {
                     >
                       Clear token
                     </button>
-                  )}
-                </div>
-              </details>
+                  </div>
+                </details>
+              )}
               <button
                 type="button"
                 className="btn btn-sm"
