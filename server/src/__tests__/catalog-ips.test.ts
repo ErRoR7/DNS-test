@@ -24,13 +24,30 @@ describe("catalog primary/secondary IPs", () => {
     }
   });
 
+  it("every provider lists a primary and distinct secondary IPv6", () => {
+    for (const p of CATALOG) {
+      expect(p.primaryIpv6, p.key).toContain(":");
+      expect(p.secondaryIpv6, p.key).not.toBeNull();
+      expect(p.secondaryIpv6, p.key).toContain(":");
+      expect(p.secondaryIpv6, p.key).not.toBe(p.primaryIpv6);
+    }
+  });
+
+  it("Control D IPv6 follows docs.controld.com 2606:1a40::N / 2606:1a40:1::N", () => {
+    for (const p of CATALOG.filter((x) => x.hostGroup === "controld")) {
+      const n = p.primaryIp.split(".")[3];
+      expect(p.primaryIpv6, p.key).toBe(`2606:1a40::${n}`);
+      expect(p.secondaryIpv6, p.key).toBe(`2606:1a40:1::${n}`);
+    }
+  });
+
   it("providerIps prefers structured fields and parses legacy snapshots", () => {
-    expect(providerIps({ ips: "1.1.1.1 · 1.0.0.1", primaryIp: "9.9.9.9", secondaryIp: "149.112.112.112" }))
-      .toEqual({ primary: "9.9.9.9", secondary: "149.112.112.112" });
+    expect(providerIps({ ips: "1.1.1.1 · 1.0.0.1", primaryIp: "9.9.9.9", secondaryIp: "149.112.112.112", primaryIpv6: "2620:fe::fe", secondaryIpv6: "2620:fe::9" }))
+      .toEqual({ primary: "9.9.9.9", secondary: "149.112.112.112", primaryIpv6: "2620:fe::fe", secondaryIpv6: "2620:fe::9" });
     // Old data.json: no structured fields.
-    expect(providerIps({ ips: "76.76.2.41" })).toEqual({ primary: "76.76.2.41", secondary: null });
-    expect(providerIps({ ips: "1.1.1.1 · 1.0.0.1" })).toEqual({ primary: "1.1.1.1", secondary: "1.0.0.1" });
-    expect(providerIps({ ips: "—" })).toEqual({ primary: null, secondary: null });
-    expect(providerIps(undefined)).toEqual({ primary: null, secondary: null });
+    expect(providerIps({ ips: "76.76.2.41" })).toEqual({ primary: "76.76.2.41", secondary: null, primaryIpv6: null, secondaryIpv6: null });
+    expect(providerIps({ ips: "1.1.1.1 · 1.0.0.1" })).toEqual({ primary: "1.1.1.1", secondary: "1.0.0.1", primaryIpv6: null, secondaryIpv6: null });
+    expect(providerIps({ ips: "—" })).toEqual({ primary: null, secondary: null, primaryIpv6: null, secondaryIpv6: null });
+    expect(providerIps(undefined)).toEqual({ primary: null, secondary: null, primaryIpv6: null, secondaryIpv6: null });
   });
 });

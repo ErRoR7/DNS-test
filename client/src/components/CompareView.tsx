@@ -387,14 +387,16 @@ export function CompareView({
               ))}
             </tr>
             <tr>
-              <td>IPv4 Addresses</td>
+              <td>IP Addresses</td>
               {cols.map(({ provider }) => (
                 <td key={provider.key}>
                   {(() => {
-                    const { primary, secondary } = providerIps(provider);
+                    const { primary, secondary, primaryIpv6, secondaryIpv6 } = providerIps(provider);
                     const rows = [
-                      { label: "Primary", value: primary },
-                      { label: "Secondary", value: secondary },
+                      { label: "IPv4 Primary", value: primary },
+                      { label: "IPv4 Secondary", value: secondary },
+                      { label: "IPv6 Primary", value: primaryIpv6 },
+                      { label: "IPv6 Secondary", value: secondaryIpv6 },
                     ].filter((r) => r.value);
                     if (rows.length === 0) return <span className="mono small">—</span>;
                     return rows.map((r) => (

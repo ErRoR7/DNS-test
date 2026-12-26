@@ -9,6 +9,8 @@ export const providerSchema = z.object({
   // Optional for backward compat with pre-secondary-IP data.json snapshots.
   primaryIp: z.string().nullable().optional(),
   secondaryIp: z.string().nullable().optional(),
+  primaryIpv6: z.string().nullable().optional(),
+  secondaryIpv6: z.string().nullable().optional(),
   dot: z.string(),
   note: z.string(),
   tier: z.string().nullable(),

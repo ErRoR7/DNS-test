@@ -158,6 +158,8 @@ export const Actions = {
           ips: p.secondaryIp ? `${p.primaryIp} · ${p.secondaryIp}` : p.primaryIp,
           primaryIp: p.primaryIp,
           secondaryIp: p.secondaryIp,
+          primaryIpv6: p.primaryIpv6,
+          secondaryIpv6: p.secondaryIpv6,
           dot: p.dot,
           note: p.note,
           tier: p.tier ?? null,
