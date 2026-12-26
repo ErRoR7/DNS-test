@@ -1,4 +1,4 @@
-import { Fragment, useMemo } from "react";
+import { Fragment, useMemo, useState } from "react";
 import type { DiffCategory, Job, Provider, Run, RunDetail } from "../../../shared/types";
 import {
   CATEGORIES,
@@ -19,6 +19,82 @@ import {
 } from "../format";
 import { JobChip, LatencyBandChip, ScoreBadge, StatusBadges } from "./RunPrimitives";
 import { TrendsChart } from "./TrendsChart";
+
+const BATCH_GAP_MS = 60 * 60 * 1000;
+
+interface RunBatch {
+  id: string;
+  oldestAt: string;
+  newestAt: string;
+  isBaseline: boolean;
+  runs: Run[];
+  eras: string[];
+  sampleSetIds: string[];
+  hasBrowser: boolean;
+  hasServer: boolean;
+}
+
+function fmtBatchRange(oldestIso: string, newestIso: string): string {
+  const oldest = new Date(oldestIso);
+  const newest = new Date(newestIso);
+  if (Number.isNaN(oldest.getTime()) || Number.isNaN(newest.getTime())) {
+    return oldestIso === newestIso ? newestIso : `${oldestIso} – ${newestIso}`;
+  }
+  const dateFmt: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", year: "numeric" };
+  const timeFmt: Intl.DateTimeFormatOptions = { hour: "numeric", minute: "2-digit" };
+  const oldDate = oldest.toLocaleDateString(undefined, dateFmt);
+  const newDate = newest.toLocaleDateString(undefined, dateFmt);
+  const oldTime = oldest.toLocaleTimeString(undefined, timeFmt);
+  const newTime = newest.toLocaleTimeString(undefined, timeFmt);
+  if (Math.abs(newest.getTime() - oldest.getTime()) < 60_000) {
+    return `${newDate} · ${newTime}`;
+  }
+  if (oldDate === newDate) {
+    return `${newDate} · ${oldTime} – ${newTime}`;
+  }
+  return `${oldDate} ${oldTime} – ${newDate} ${newTime}`;
+}
+
+function buildRunBatches(runs: Run[]): RunBatch[] {
+  const sorted = [...runs].sort((a, b) => {
+    const dt = Date.parse(b.created_at) - Date.parse(a.created_at);
+    return Number.isNaN(dt) || dt === 0 ? b.id - a.id : dt;
+  });
+
+  const raw: Array<{ runs: Run[]; prevT: number; isBaseline: boolean }> = [];
+  for (const r of sorted) {
+    const parsed = Date.parse(r.created_at);
+    const t = Number.isNaN(parsed) ? 0 : parsed;
+    const last = raw[raw.length - 1];
+    if (
+      last &&
+      last.isBaseline === r.is_baseline &&
+      !Number.isNaN(parsed) &&
+      last.prevT - t <= BATCH_GAP_MS
+    ) {
+      last.runs.push(r);
+      last.prevT = t;
+    } else {
+      raw.push({ runs: [r], prevT: t, isBaseline: r.is_baseline });
+    }
+  }
+
+  return raw.map((cluster) => {
+    const newest = cluster.runs[0]!;
+    const oldest = cluster.runs[cluster.runs.length - 1]!;
+    return {
+      id: `${oldest.id}-${cluster.isBaseline ? "baseline" : "run"}`,
+      oldestAt: oldest.created_at,
+      newestAt: newest.created_at,
+      isBaseline: cluster.isBaseline,
+      runs: cluster.runs,
+      eras: [...new Set(cluster.runs.map(scoringEra))],
+      sampleSetIds: [...new Set(cluster.runs.map((r) => r.sample_set_id).filter(Boolean))],
+      hasBrowser: cluster.runs.some((r) => r.runner_config_version === "browser"),
+      hasServer: cluster.runs.some((r) => !r.is_baseline && r.runner_config_version !== "browser"),
+    };
+  });
+}
 
 interface HistoryViewProps {
   runs: Run[];
@@ -65,6 +141,7 @@ export function HistoryView({
   onDeleteRun,
   onRerun,
 }: HistoryViewProps) {
+  const [expandedBatches, setExpandedBatches] = useState<Record<string, boolean>>({});
   const groupOfRun = (r: Run): string => providers.find((p) => p.key === r.provider_key)?.group ?? "custom";
 
   const compareRuns = useMemo(
@@ -78,9 +155,13 @@ export function HistoryView({
   const compareSampleMismatch =
     compareRuns.length > 1 && new Set(compareRuns.map((r) => r.sample_set_id)).size > 1;
 
-  const historyGroups = useMemo(() => {
+  const batches = useMemo(() => buildRunBatches(runs), [runs]);
+  const isBatchOpen = (batchId: string, idx: number) => expandedBatches[batchId] ?? idx === 0;
+  const allExpanded = batches.length > 0 && batches.every((b, idx) => isBatchOpen(b.id, idx));
+
+  const groupRows = (rows: Run[]) => {
     const byGroup = new Map<string, Run[]>();
-    for (const r of runs) {
+    for (const r of rows) {
       const g = groupOfRun(r);
       const arr = byGroup.get(g);
       if (arr) arr.push(r);
@@ -88,8 +169,8 @@ export function HistoryView({
     }
     return [...byGroup.entries()]
       .sort((a, b) => (GROUP_ORDER[a[0]] ?? 3) - (GROUP_ORDER[b[0]] ?? 3))
-      .map(([key, rows]) => ({ key, header: groupHeader(key), rows }));
-  }, [runs, providers]);
+      .map(([key, items]) => ({ key, header: groupHeader(key), rows: items }));
+  };
 
   return (
     <div className="stack-lg">
@@ -419,142 +500,220 @@ export function HistoryView({
         </p>
       )}
 
-      {/* History table */}
+      {/* History batches */}
       <section aria-label="Run history">
         <div className="panel-header">
           <h2>
             Run history
-            <span className="section-sub">tick 2–4 runs to compare · tick 2 to diff per-domain</span>
+            <span className="section-sub">
+              {batches.length} batch{batches.length === 1 ? "" : "es"} · {runs.length} total runs · tick 2–4 to compare
+            </span>
           </h2>
+          {batches.length > 1 && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => {
+                if (allExpanded) {
+                  setExpandedBatches({});
+                } else {
+                  const next: Record<string, boolean> = {};
+                  for (const b of batches) next[b.id] = true;
+                  setExpandedBatches(next);
+                }
+              }}
+            >
+              {allExpanded ? "Collapse older" : "Expand all"}
+            </button>
+          )}
         </div>
 
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>
-                  <span className="sr-only">Compare</span>
-                </th>
-                <th>Provider</th>
-                <th>Score</th>
-                <th>When</th>
-                <th>Latency</th>
-                {CATEGORIES.map((c) => (
-                  <th key={c.key}>{c.label}</th>
-                ))}
-                <th>
-                  <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {historyGroups.map((g) => (
-                <Fragment key={g.key}>
-                  <tr className="group-row">
-                    <td colSpan={10}>{g.header}</td>
-                  </tr>
-                  {g.rows.map((r) => {
-                    const checked = compareIds.includes(r.id);
-                    const job = jobByKey.get(r.provider_key);
-                    return (
-                      <tr key={r.id}>
-                        <td>
-                          <input
-                            type="checkbox"
-                            aria-label={`Compare run of ${r.label} from ${fmtTime(r.created_at)}`}
-                            checked={checked}
-                            onChange={(e) => onToggleCompare(r.id, e.target.checked)}
-                            style={{ width: 16, height: 16, accentColor: "var(--accent)" }}
-                          />
-                        </td>
-                        <td>
-                          <div>
-                            <strong>{r.label}</strong>
-                            {job && (
-                              <span style={{ marginLeft: 8 }}>
-                                <JobChip job={job} position={queuePosition.get(job.id)} />
-                              </span>
-                            )}
-                          </div>
-                          <div style={{ marginTop: 4 }}>
-                            <StatusBadges run={r} />
-                          </div>
-                        </td>
-                        <td>
-                          <ScoreBadge run={r} />
-                        </td>
-                        <td className="mono dim" style={{ fontSize: 11, whiteSpace: "nowrap" }}>
-                          {fmtTime(r.created_at)}
-                        </td>
-                        <td className="mono" style={{ fontSize: 12 }}>
-                          {r.latency_median_ms !== null ? (
-                            <>
-                              {r.latency_median_ms} ms <LatencyBandChip ms={r.latency_median_ms} />
-                              {r.latency_pop && (
-                                <div className="dim" style={{ fontSize: 11 }}>
-                                  from {r.latency_pop}
-                                </div>
-                              )}
-                            </>
-                          ) : (
-                            "—"
-                          )}
-                        </td>
-                        {CATEGORIES.map((c) => {
-                          const s = catScore(r, c.key);
-                          const p = pct(s.blocked, s.tested);
-                          return (
-                            <td key={c.key} className="mono" style={{ fontSize: 12 }}>
-                              {p === null ? "—" : `${p}%`}{" "}
-                              <span className="dim">
-                                {s.blocked}/{s.tested}
-                              </span>
-                            </td>
-                          );
-                        })}
-                        <td>
-                          <div style={{ display: "flex", gap: 6 }}>
-                            <button
-                              type="button"
-                              className="btn btn-sm"
-                              disabled={!!job}
-                              onClick={() => onRerun(r)}
-                            >
-                              {job ? (job.status === "running" ? "Running…" : "Queued…") : "Re-run"}
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-sm"
-                              onClick={() => onSetDetailRunId(detailRunId === r.id ? null : r.id)}
-                            >
-                              Domains
-                            </button>
-                            {(!staticMode || r.runner_config_version === "browser") && (
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-danger"
-                                onClick={() => onDeleteRun(r.id)}
-                              >
-                                Delete
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </Fragment>
-              ))}
-              {runs.length === 0 && (
-                <tr>
-                  <td colSpan={10} style={{ textAlign: "center", padding: 28 }} className="dim">
-                    {isLoading ? "Loading runs…" : "No runs yet."}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+        {runs.length === 0 ? (
+          <div className="empty-box">{isLoading ? "Loading runs…" : "No runs yet."}</div>
+        ) : (
+          <div className="history-batches">
+            {batches.map((batch, idx) => {
+              const isOpen = isBatchOpen(batch.id, idx);
+              const bodyId = `history-batch-${batch.id}`;
+              const selectedCount = batch.runs.filter((r) => compareIds.includes(r.id)).length;
+              const batchGroups = isOpen ? groupRows(batch.runs) : [];
+
+              return (
+                <div key={batch.id} className="history-batch">
+                  <button
+                    type="button"
+                    className="history-batch-toggle"
+                    aria-expanded={isOpen}
+                    aria-controls={bodyId}
+                    onClick={() =>
+                      setExpandedBatches((prev) => ({
+                        ...prev,
+                        [batch.id]: !(prev[batch.id] ?? idx === 0),
+                      }))
+                    }
+                  >
+                    <span className="history-batch-main">
+                      <span className={`history-batch-chevron${isOpen ? " open" : ""}`} aria-hidden="true">
+                        ▸
+                      </span>
+                      <span className="history-batch-title">
+                        {fmtBatchRange(batch.oldestAt, batch.newestAt)}
+                      </span>
+                      {idx === 0 && <span className="chip chip-accent">LATEST</span>}
+                      {batch.isBaseline && <span className="chip chip-amber">BASELINE</span>}
+                    </span>
+
+                    <span className="history-batch-meta">
+                      <span className="chip chip-bg">
+                        {batch.runs.length} run{batch.runs.length === 1 ? "" : "s"}
+                      </span>
+                      {batch.hasBrowser && <span className="chip chip-accent">LIVE BROWSER</span>}
+                      {batch.eras.map((era) => (
+                        <span key={era} className="chip">
+                          {era}
+                        </span>
+                      ))}
+                      {batch.sampleSetIds.length === 1 && (
+                        <span className="chip chip-bg">{batch.sampleSetIds[0]}</span>
+                      )}
+                      {batch.sampleSetIds.length > 1 && (
+                        <span className="chip chip-bg">{batch.sampleSetIds.length} snapshots</span>
+                      )}
+                      {selectedCount > 0 && (
+                        <span className="chip chip-accent">{selectedCount} selected</span>
+                      )}
+                    </span>
+                  </button>
+
+                  {isOpen && (
+                    <div id={bodyId} className="history-batch-body">
+                      <div className="table-wrap">
+                        <table className="data-table">
+                          <thead>
+                            <tr>
+                              <th>
+                                <span className="sr-only">Compare</span>
+                              </th>
+                              <th>Provider</th>
+                              <th>Score</th>
+                              <th>When</th>
+                              <th>Latency</th>
+                              {CATEGORIES.map((c) => (
+                                <th key={c.key}>{c.label}</th>
+                              ))}
+                              <th>
+                                <span className="sr-only">Actions</span>
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {batchGroups.map((g) => (
+                              <Fragment key={g.key}>
+                                <tr className="group-row">
+                                  <td colSpan={10}>{g.header}</td>
+                                </tr>
+                                {g.rows.map((r) => {
+                                  const checked = compareIds.includes(r.id);
+                                  const job = jobByKey.get(r.provider_key);
+                                  return (
+                                    <tr key={r.id}>
+                                      <td>
+                                        <input
+                                          type="checkbox"
+                                          aria-label={`Compare run of ${r.label} from ${fmtTime(r.created_at)}`}
+                                          checked={checked}
+                                          onChange={(e) => onToggleCompare(r.id, e.target.checked)}
+                                          style={{ width: 16, height: 16, accentColor: "var(--accent)" }}
+                                        />
+                                      </td>
+                                      <td>
+                                        <div>
+                                          <strong>{r.label}</strong>
+                                          {job && (
+                                            <span style={{ marginLeft: 8 }}>
+                                              <JobChip job={job} position={queuePosition.get(job.id)} />
+                                            </span>
+                                          )}
+                                        </div>
+                                        <div style={{ marginTop: 4 }}>
+                                          <StatusBadges run={r} />
+                                        </div>
+                                      </td>
+                                      <td>
+                                        <ScoreBadge run={r} />
+                                      </td>
+                                      <td className="mono dim" style={{ fontSize: 11, whiteSpace: "nowrap" }}>
+                                        {fmtTime(r.created_at)}
+                                      </td>
+                                      <td className="mono" style={{ fontSize: 12 }}>
+                                        {r.latency_median_ms !== null ? (
+                                          <>
+                                            {r.latency_median_ms} ms <LatencyBandChip ms={r.latency_median_ms} />
+                                            {r.latency_pop && (
+                                              <div className="dim" style={{ fontSize: 11 }}>
+                                                from {r.latency_pop}
+                                              </div>
+                                            )}
+                                          </>
+                                        ) : (
+                                          "—"
+                                        )}
+                                      </td>
+                                      {CATEGORIES.map((c) => {
+                                        const s = catScore(r, c.key);
+                                        const p = pct(s.blocked, s.tested);
+                                        return (
+                                          <td key={c.key} className="mono" style={{ fontSize: 12 }}>
+                                            {p === null ? "—" : `${p}%`}{" "}
+                                            <span className="dim">
+                                              {s.blocked}/{s.tested}
+                                            </span>
+                                          </td>
+                                        );
+                                      })}
+                                      <td>
+                                        <div style={{ display: "flex", gap: 6 }}>
+                                          <button
+                                            type="button"
+                                            className="btn btn-sm"
+                                            disabled={!!job}
+                                            onClick={() => onRerun(r)}
+                                          >
+                                            {job ? (job.status === "running" ? "Running…" : "Queued…") : "Re-run"}
+                                          </button>
+                                          <button
+                                            type="button"
+                                            className="btn btn-sm"
+                                            onClick={() => onSetDetailRunId(detailRunId === r.id ? null : r.id)}
+                                          >
+                                            Domains
+                                          </button>
+                                          {(!staticMode || r.runner_config_version === "browser") && (
+                                            <button
+                                              type="button"
+                                              className="btn btn-sm btn-danger"
+                                              onClick={() => onDeleteRun(r.id)}
+                                            >
+                                              Delete
+                                            </button>
+                                          )}
+                                        </div>
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </Fragment>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
     </div>
   );
