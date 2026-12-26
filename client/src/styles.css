@@ -514,8 +514,18 @@ select:focus-visible {
 
 .score-inline {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
+  flex-wrap: nowrap;
   gap: 6px;
+  white-space: nowrap;
+}
+
+.score-band-label {
+  font-size: 11px;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
 .score-num {

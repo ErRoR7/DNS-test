@@ -347,16 +347,16 @@ export function LeaderboardView({
             </h2>
           </div>
           <div className="table-wrap">
-            <table className="data-table" style={{ minWidth: 640 }}>
+            <table className="data-table" style={{ minWidth: 740 }}>
               <thead>
                 <tr>
-                  <th>Tier</th>
-                  <th>Score</th>
+                  <th style={{ whiteSpace: "nowrap" }}>Tier</th>
+                  <th style={{ minWidth: 165, whiteSpace: "nowrap" }}>Score</th>
                   <th>Ads</th>
                   <th>Trackers</th>
                   <th>Malware</th>
                   <th>Overblocked (T1 / T2)</th>
-                  <th>Latency</th>
+                  <th style={{ whiteSpace: "nowrap" }}>Latency</th>
                 </tr>
               </thead>
               <tbody className="mono" style={{ fontSize: 12 }}>

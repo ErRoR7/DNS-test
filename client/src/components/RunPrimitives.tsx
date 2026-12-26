@@ -70,7 +70,7 @@ export function ScoreBadge({ run, large }: { run: Run; large?: boolean }) {
         {run.score}
       </span>
       {label && (
-        <span className="mono" style={{ fontSize: 11, color: bandColor(run.band), overflowWrap: "anywhere" }}>
+        <span className="mono score-band-label" style={{ color: bandColor(run.band) }}>
           {label}
         </span>
       )}
