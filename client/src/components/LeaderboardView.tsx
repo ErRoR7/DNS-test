@@ -514,7 +514,7 @@ export function LeaderboardView({
         )}
         <p className="mono" style={{ fontSize: 12, color: "var(--amber)", margin: 0 }}>
           Differences under ~7 points are within measurement noise (daily resampling swings scores by about ±7) at current sample sizes. Click any row for
-          details, history &amp; trends, Tests run only via the daily GitHub snapshot.
+          details and history &amp; trends. Catalog tests run only via the daily GitHub snapshot.
         </p>
       </section>
 

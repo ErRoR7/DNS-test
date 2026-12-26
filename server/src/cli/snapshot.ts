@@ -9,6 +9,25 @@ import { countCompletedProviders, evaluateSnapshotGate, writeFileAtomic } from "
 
 export const MAX_WAIT_MS = 35 * 60 * 1000;
 
+/** Categories exported into data.json for the browser current-DNS probe. */
+export const PROBE_EXPORT_CATEGORIES = ["ads", "trackers", "malware", "nrd", "overblock1", "overblock2"] as const;
+/** Cap per category so data.json stays sane (probe itself uses ≤40/30/15). */
+export const PROBE_EXPORT_CAP = 60;
+
+/**
+ * Cap the getSampleDomains payload for data.json: the static site needs
+ * real validated sample domains for "Test my current DNS" probe-through
+ * scoring, but not the full sets. Deterministic head slice — the sets are
+ * already randomized at sample-build time.
+ */
+export function capSampleDomainsForExport<T extends { category: string; domains: unknown[] }>(
+  categories: T[],
+): T[] {
+  return categories
+    .filter((c) => (PROBE_EXPORT_CATEGORIES as readonly string[]).includes(c.category))
+    .map((c) => ({ ...c, domains: c.domains.slice(0, PROBE_EXPORT_CAP) }));
+}
+
 /**
  * Optional hard deadline for this attempt (epoch ms), set by the refresh
  * workflow so a retry can never overrun the job budget: attempt 1 gets a
@@ -118,6 +137,11 @@ async function main(): Promise<number> {
 
     const catalog = await Actions.getCatalog.handler(db, {});
     const sampleInfo = await Actions.getSampleInfo.handler(db, {});
+    const sampleDomainsRaw = await Actions.getSampleDomains.handler(db, {});
+    const getSampleDomains = {
+      sample_set_id: sampleDomainsRaw.sample_set_id,
+      categories: capSampleDomainsForExport(sampleDomainsRaw.categories),
+    };
     const rawRuns = await Actions.listRuns.handler(db, { limit: 2000 });
 
     // Retain up to 30 most recent snapshots per provider (plus custom runs) so
@@ -148,7 +172,7 @@ async function main(): Promise<number> {
     const outPath = resolve(process.cwd(), "data.json");
     writeFileAtomic(
       outPath,
-      JSON.stringify({ getCatalog: catalog, getSampleInfo: sampleInfo, listRuns }, null, 2),
+      JSON.stringify({ getCatalog: catalog, getSampleInfo: sampleInfo, getSampleDomains, listRuns }, null, 2),
     );
     console.log(`[snapshot] Wrote ${listRuns.runs.length} retained runs to ${outPath}`);
     return 0;

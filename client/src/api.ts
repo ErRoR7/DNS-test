@@ -91,8 +91,18 @@ async function browserFallback<K extends SharedActionName>(
       return (data.getCatalog ?? { providers: [] }) as ActionMap[K]["res"];
     case "getSampleInfo":
       return (data.getSampleInfo ?? { samples: [], sample_set_id: "", note: null }) as ActionMap[K]["res"];
-    case "getSampleDomains":
+    case "getSampleDomains": {
+      // Prefer the daily snapshot's real validated domains (exported capped
+      // by the snapshot workflow); older data.json files lack them, so fall
+      // back to the curated browser set until the next daily snapshot.
+      const exported = data.getSampleDomains as
+        | { sample_set_id?: string; categories?: Array<{ category: string; domains: unknown[] }> }
+        | undefined;
+      if (exported?.categories?.some((c) => Array.isArray(c.domains) && c.domains.length > 0)) {
+        return exported as ActionMap[K]["res"];
+      }
       return getBrowserSampleDomains() as ActionMap[K]["res"];
+    }
     case "listRuns": {
       const local = getLocalRuns();
       const merged = [...local, ...snapshotRuns].sort(

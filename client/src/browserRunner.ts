@@ -263,6 +263,19 @@ export function deleteLocalRun(runId: number): void {
   writeJson(LS_DETAILS_KEY, details);
 }
 
+/** Persist a locally produced run (e.g. current-DNS browser probe). */
+export function saveLocalRun(run: Run, detail?: RunDetail): void {
+  const runs = [run, ...getLocalRuns().filter((r) => r.id !== run.id)]
+    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+    .slice(0, 250);
+  writeJson(LS_RUNS_KEY, runs);
+  if (detail) {
+    const details = readJson<Record<string, RunDetail>>(LS_DETAILS_KEY, {});
+    details[String(run.id)] = detail;
+    writeJson(LS_DETAILS_KEY, details);
+  }
+}
+
 export function clearLocalRuns(): void {
   try {
     localStorage.removeItem(LS_RUNS_KEY);

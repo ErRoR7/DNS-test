@@ -19,6 +19,7 @@ const HistoryView = lazy(() =>
   import("./components/HistoryView").then((m) => ({ default: m.HistoryView })),
 );
 import { LeaderboardView } from "./components/LeaderboardView";
+import { CurrentDnsProbeModal } from "./components/CurrentDnsProbeModal";
 const MethodologyView = lazy(() =>
   import("./components/MethodologyView").then((m) => ({ default: m.MethodologyView })),
 );
@@ -99,6 +100,7 @@ export function App() {
   const [diffPair, setDiffPair] = useState<[number, number] | null>(null);
   const [domainsRequested, setDomainsRequested] = useState(false);
   const [tokenSaved, setTokenSaved] = useState(() => hasAccessToken());
+  const [probeOpen, setProbeOpen] = useState(false);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -254,6 +256,14 @@ export function App() {
               <span className="brand-sub">RFC 8484 DoH · Scoring v{SCORING_VERSION}</span>
             </div>
             <div className="header-actions">
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                title="Probe sample domains through the DNS you are currently using and score it"
+                onClick={() => setProbeOpen(true)}
+              >
+                Test my current DNS
+              </button>
               <div className="header-secondary-desktop">
                 <button
                   type="button"
@@ -508,7 +518,7 @@ export function App() {
                   loaded.{" "}
                 </>
               ) : null}
-              Tests run only via the daily GitHub snapshot workflow; this page is a viewer for the published results.
+              Catalog tests run only via the daily GitHub snapshot workflow; this page views the published results — “Test my current DNS” probes through your own resolver in-browser.
               {hasLocalBrowserRuns && (
                 <>
                   {" "}
@@ -624,6 +634,9 @@ export function App() {
         {tab === "methodology" && <MethodologyView />}
         </Suspense>
         </div>
+        {probeOpen && (
+          <CurrentDnsProbeModal leaderboard={leaderboard} onClose={() => setProbeOpen(false)} />
+        )}
       </main>
     </div>
   );
