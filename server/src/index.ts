@@ -12,6 +12,7 @@ import {
   GUARDED_ACTIONS,
   MAX_BODY_BYTES,
   RateLimiter,
+  checkPostCsrf,
   providedToken,
   readBodyCapped,
   tokenMatches,
@@ -249,6 +250,8 @@ export function startServer() {
       }
 
       if (url.pathname.startsWith("/api/actions/") && req.method === "POST") {
+        const csrfErr = checkPostCsrf(req);
+        if (csrfErr) return jsonResponse({ error: csrfErr }, 403);
         const name = url.pathname.slice("/api/actions/".length);
         const blocked = guardAction(req, ip, name);
         if (blocked) return blocked;
@@ -267,6 +270,8 @@ export function startServer() {
 
       // Backwards-compatible RPC endpoint: POST /actions with { action, args }
       if (url.pathname === "/actions" && req.method === "POST") {
+        const csrfErr = checkPostCsrf(req);
+        if (csrfErr) return jsonResponse({ error: csrfErr }, 403);
         const preLimit = actionLimiter.check(ip);
         if (!preLimit.allowed) return rateLimited(preLimit.retryAfterMs);
         let parsed: unknown;
@@ -287,11 +292,11 @@ export function startServer() {
           return jsonResponse({ error: "Missing action name" }, 400);
         }
         if (GUARDED_ACTIONS.has(body.action)) {
-          const guarded = guardedLimiter.check(ip);
-          if (!guarded.allowed) return rateLimited(guarded.retryAfterMs);
           if (API_TOKEN && !tokenMatches(providedToken(req), API_TOKEN)) {
             return jsonResponse({ error: "Unauthorized — this action requires the DNS_TEST_TOKEN." }, 401);
           }
+          const guarded = guardedLimiter.check(ip);
+          if (!guarded.allowed) return rateLimited(guarded.retryAfterMs);
         }
         return handleAction(db, body.action, body.args);
       }

@@ -149,60 +149,35 @@ export async function framedDnsQuery(
 export async function probeProviderProtocols(
   provider: ProviderDef,
   domain = "example.com",
+  opts?: { protocols?: Array<"doh" | "dot" | "tcp53"> },
 ): Promise<ProtocolProbeResult[]> {
   const firstIp = provider.primaryIp;
+  const want = (p: "doh" | "dot" | "tcp53") => !opts?.protocols || opts.protocols.includes(p);
+  const answerOk = (rcode: number, ips: string[]) => rcode === 0 && ips.length > 0;
 
   const probes: Array<Promise<ProtocolProbeResult>> = [];
 
   // 1. DoH
-  probes.push(
-    (async (): Promise<ProtocolProbeResult> => {
-      const t0 = performance.now();
-      try {
-        const ans = await dohQuery(provider.dohUrl, domain, "A", 4500);
-        return {
-          protocol: "doh",
-          target: provider.dohUrl,
-          ok: true,
-          latency_ms: Math.round((performance.now() - t0) * 10) / 10,
-          rcode: ans.rcode,
-          ips: ans.ips,
-          error: null,
-        };
-      } catch (e) {
-        return {
-          protocol: "doh",
-          target: provider.dohUrl,
-          ok: false,
-          latency_ms: null,
-          rcode: null,
-          ips: [],
-          error: sanitizeDnsError(e),
-        };
-      }
-    })(),
-  );
-
-  // 2. DoT (port 853)
-  if (provider.dot && provider.dot !== "—") {
+  if (want("doh")) {
     probes.push(
       (async (): Promise<ProtocolProbeResult> => {
-        const host = firstIp ?? provider.dot;
+        const t0 = performance.now();
         try {
-          const { ans, latencyMs } = await framedDnsQuery("tls", host, 853, provider.dot, domain);
+          const ans = await dohQuery(provider.dohUrl, domain, "A", 4500);
+          const ok = answerOk(ans.rcode, ans.ips);
           return {
-            protocol: "dot",
-            target: `${provider.dot}:853`,
-            ok: true,
-            latency_ms: latencyMs,
+            protocol: "doh",
+            target: provider.dohUrl,
+            ok,
+            latency_ms: Math.round((performance.now() - t0) * 10) / 10,
             rcode: ans.rcode,
             ips: ans.ips,
-            error: null,
+            error: ok ? null : `Unexpected DNS answer (rcode ${ans.rcode})`,
           };
         } catch (e) {
           return {
-            protocol: "dot",
-            target: `${provider.dot}:853`,
+            protocol: "doh",
+            target: provider.dohUrl,
             ok: false,
             latency_ms: null,
             rcode: null,
@@ -214,20 +189,65 @@ export async function probeProviderProtocols(
     );
   }
 
+  // 2. DoT (port 853) — try the DoT hostname first because some operators
+  //    (e.g. Control D) serve port 853 on TLS edge IPs rather than their
+  //    legacy port-53 anycast addresses; fall back to primary/secondary IP.
+  if (want("dot") && provider.dot && provider.dot !== "—") {
+    probes.push(
+      (async (): Promise<ProtocolProbeResult> => {
+        const candidates = [provider.dot, firstIp, provider.secondaryIp].filter(
+          (h): h is string => Boolean(h && h.trim().length > 0),
+        );
+        let lastErr: unknown = null;
+        for (const host of [...new Set(candidates)]) {
+          try {
+            const { ans, latencyMs } = await framedDnsQuery("tls", host, 853, provider.dot, domain);
+            const ok = answerOk(ans.rcode, ans.ips);
+            if (!ok) {
+              lastErr = new Error(`Unexpected DNS answer (rcode ${ans.rcode})`);
+              continue;
+            }
+            return {
+              protocol: "dot",
+              target: `${provider.dot}:853`,
+              ok: true,
+              latency_ms: latencyMs,
+              rcode: ans.rcode,
+              ips: ans.ips,
+              error: null,
+            };
+          } catch (e) {
+            lastErr = e;
+          }
+        }
+        return {
+          protocol: "dot",
+          target: `${provider.dot}:853`,
+          ok: false,
+          latency_ms: null,
+          rcode: null,
+          ips: [],
+          error: sanitizeDnsError(lastErr),
+        };
+      })(),
+    );
+  }
+
   // 3. Plain TCP DNS (port 53)
-  if (firstIp) {
+  if (want("tcp53") && firstIp) {
     probes.push(
       (async (): Promise<ProtocolProbeResult> => {
         try {
           const { ans, latencyMs } = await framedDnsQuery("tcp", firstIp, 53, undefined, domain);
+          const ok = answerOk(ans.rcode, ans.ips);
           return {
             protocol: "tcp53",
             target: `${firstIp}:53`,
-            ok: true,
+            ok,
             latency_ms: latencyMs,
             rcode: ans.rcode,
             ips: ans.ips,
-            error: null,
+            error: ok ? null : `Unexpected DNS answer (rcode ${ans.rcode})`,
           };
         } catch (e) {
           return {

@@ -42,7 +42,7 @@ export function TrendsChart({ runs, fixedProviderKey, embedded }: TrendsChartPro
       <div className="empty-box" style={{ padding: "18px 14px", fontSize: 12 }}>
         {series.length === 0
           ? "No historical runs recorded for this resolver yet."
-          : "Only 1 run recorded so far — re-run this resolver to plot trends over time."}
+          : "Only 1 run recorded so far — future daily snapshots will plot trends over time."}
       </div>
     );
   }
@@ -55,10 +55,10 @@ export function TrendsChart({ runs, fixedProviderKey, embedded }: TrendsChartPro
   };
 
   const width = 960;
-  const height = 248;
+  const height = 264;
   const padL = 42;
   const padR = 18;
-  const padT = 30;
+  const padT = 44;
   const padB = 30;
   const innerW = width - padL - padR;
   const innerH = height - padT - padB;
@@ -101,10 +101,12 @@ export function TrendsChart({ runs, fixedProviderKey, embedded }: TrendsChartPro
     .map((r, i) => ({ r, i, era: scoringEra(r) }))
     .filter((x, idx, arr) => idx > 0 && x.era !== arr[idx - 1]!.era);
 
-  // Place short era labels above the top gridline without overlapping adjacent breaks.
+  // Place short era labels above the top gridline across up to 3 rows so
+  // clustered breaks never overlap or clip at the SVG top edge.
   const placedEraLabels: Array<{ r: Run; i: number; era: string; short: string; x: number; y: number; anchor: "start" | "end" }> = [];
   {
-    let lastEndTop = -Infinity;
+    const rowEnds = [-Infinity, -Infinity, -Infinity];
+    const rowYs = [13, 26, 39];
     for (const b of eraBreaks) {
       const x = xAt(b.i);
       const short = `${shortEraLabel(b.era)} →`;
@@ -112,13 +114,12 @@ export function TrendsChart({ runs, fixedProviderKey, embedded }: TrendsChartPro
       const anchor: "start" | "end" = x + 4 + estW > width - padR ? "end" : "start";
       const startX = anchor === "start" ? x + 4 : x - 4 - estW;
       const endX = startX + estW;
-      let y = 12;
-      if (startX < lastEndTop + 6) {
-        y = 25;
-      } else {
-        lastEndTop = Math.max(lastEndTop, endX);
+      let row = 0;
+      while (row < rowEnds.length - 1 && startX < rowEnds[row]! + 6) {
+        row++;
       }
-      placedEraLabels.push({ ...b, short, x, y, anchor });
+      rowEnds[row] = Math.max(rowEnds[row]!, endX);
+      placedEraLabels.push({ ...b, short, x, y: rowYs[row]!, anchor });
     }
   }
 

@@ -108,7 +108,7 @@ function runToApi(r: RunRow): Run {
       r.isBaseline === 1 && ["incomplete", "complete", "legacy"].includes(r.scoreStatus)
         ? "partial"
         : r.scoreStatus,
-    degraded: r.errorRate !== null && r.errorRate > 0.02 && r.errorRate <= 0.15,
+    degraded: r.errorRate !== null && r.errorRate > 0.02,
     custom_blocked: r.customBlocked,
     custom_tested: r.customTested,
     sample_date: r.sampleDate,

@@ -140,13 +140,26 @@ async function main(): Promise<number> {
       categories: capSampleDomainsForExport(sampleDomainsRaw.categories),
     };
     const rawRuns = await Actions.listRuns.handler(db, { limit: 2000 });
+    const allDbRuns = await db
+      .select({
+        id: schema.testRuns.id,
+        provider_key: schema.testRuns.providerKey,
+        created_at: schema.testRuns.createdAt,
+      })
+      .from(schema.testRuns);
+    const dbRetainable = allDbRuns.map((r) => ({
+      id: r.id,
+      provider_key: r.provider_key,
+      created_at: r.created_at.toISOString(),
+    }));
+    const retainedDbRows = pruneRunsToRetention(dbRetainable, Date.now());
 
     // 30-day retention: historical runs drop off after 30 days; only the
     // last 30 days are published. Safeguard: newest run per provider is
     // always kept so a stalled pipeline never empties the leaderboard.
     const prunedRuns = pruneRunsToRetention(rawRuns.runs, Date.now());
     console.log(
-      `[snapshot] Retention (${RETENTION_DAYS}d): kept ${prunedRuns.length}/${rawRuns.runs.length} runs`,
+      `[snapshot] Retention (${RETENTION_DAYS}d): kept ${prunedRuns.length}/${allDbRuns.length} runs`,
     );
     const listRuns = { ...rawRuns, runs: prunedRuns };
 
@@ -164,8 +177,8 @@ async function main(): Promise<number> {
     }
 
     // Prune the DB to match the published window (same safeguard).
-    const retainedIds = new Set(prunedRuns.map((r) => r.id));
-    const staleIds = rawRuns.runs.filter((r) => !retainedIds.has(r.id)).map((r) => r.id);
+    const retainedIds = new Set(retainedDbRows.map((r) => r.id));
+    const staleIds = dbRetainable.filter((r) => !retainedIds.has(r.id)).map((r) => r.id);
     if (staleIds.length > 0) {
       await db.delete(schema.testRuns).where(inArray(schema.testRuns.id, staleIds));
       console.log(`[snapshot] Pruned ${staleIds.length} runs older than ${RETENTION_DAYS} days from DB`);

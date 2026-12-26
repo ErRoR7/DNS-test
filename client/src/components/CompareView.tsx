@@ -120,7 +120,11 @@ export function CompareView({
   const groupOf = (c: (typeof cols)[number]): string | null =>
     c.run ? `${scoringEra(c.run)}|${trackOf(c)}` : null;
   const eraLabel = (c: (typeof cols)[number]): string =>
-    c.run ? `Scoring ${scoringEra(c.run)} · ${trackLabel(trackOf(c))} track` : "Not tested";
+    c.run
+      ? c.run.scoring_version >= 5
+        ? `Scoring ${scoringEra(c.run)} · ${trackLabel(trackOf(c))} track`
+        : `Scoring ${scoringEra(c.run)}`
+      : "Not tested";
 
   /**
    * Provider keys holding the best value within their own era+track group.
@@ -275,7 +279,7 @@ export function CompareView({
             </tr>
           </thead>
           <tbody>
-            <tr className="compare-section-row"><th scope="rowgroup" colSpan={cols.length + 1}>Score &amp; latency</th></tr>
+            <tr className="compare-section-row"><th scope="rowgroup" colSpan={cols.length + 1}><span className="compare-section-label">Score &amp; latency</span></th></tr>
             <tr>
               <td><strong>Overall Score</strong></td>
               {cols.map(({ provider, run }) => {
@@ -321,7 +325,7 @@ export function CompareView({
                 </td>
               ))}
             </tr>
-            <tr className="compare-section-row"><th scope="rowgroup" colSpan={cols.length + 1}>Blocking</th></tr>
+            <tr className="compare-section-row"><th scope="rowgroup" colSpan={cols.length + 1}><span className="compare-section-label">Blocking</span></th></tr>
             <tr>
               <td>Ads Blocked</td>
               {cols.map(({ provider, run }) => {
@@ -414,7 +418,7 @@ export function CompareView({
                 );
               })}
             </tr>
-            <tr className="compare-section-row"><th scope="rowgroup" colSpan={cols.length + 1}>Quality</th></tr>
+            <tr className="compare-section-row"><th scope="rowgroup" colSpan={cols.length + 1}><span className="compare-section-label">Quality</span></th></tr>
             <tr>
               <td>Correctness Passed</td>
               {cols.map(({ provider, run }) => {
@@ -518,7 +522,7 @@ export function CompareView({
                 </td>
               ))}
             </tr>
-            <tr className="compare-section-row"><th scope="rowgroup" colSpan={cols.length + 1}>Setup endpoints</th></tr>
+            <tr className="compare-section-row"><th scope="rowgroup" colSpan={cols.length + 1}><span className="compare-section-label">Setup endpoints</span></th></tr>
             <tr>
               <td>DoH Endpoint</td>
               {cols.map(({ provider }) => (
@@ -542,7 +546,7 @@ export function CompareView({
               <td>DoT Hostname</td>
               {cols.map(({ provider }) => (
                 <td key={provider.key}>
-                  <code className="mono small">{provider.dot}</code>
+                  <code className="mono small" style={{ overflowWrap: "anywhere" }}>{provider.dot}</code>
                   <div>
                     <button
                       className="btn btn-xs"

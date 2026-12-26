@@ -133,7 +133,9 @@ export function App() {
 
   // In live server mode, subscribe to Server-Sent Events for real-time queue/run updates
   useEffect(() => {
-    if (staticMode || typeof EventSource === "undefined") return;
+    const isPagesHost =
+      typeof window !== "undefined" && window.location.hostname.endsWith(".github.io");
+    if (staticMode || isPagesHost || typeof EventSource === "undefined") return;
     let es: EventSource | null = null;
     try {
       es = new EventSource("./api/events");
@@ -248,24 +250,39 @@ export function App() {
                   </button>
                 )}
               </div>
-              {tokenSaved && !staticMode && (
+              {(hasLocalRuns || (tokenSaved && !staticMode)) && (
                 <details className="header-more-mobile">
                   <summary className="btn btn-sm" aria-label="More actions">
                     More ▾
                   </summary>
                   <div className="header-more-menu">
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={(e) => {
-                        clearAccessToken();
-                        setTokenSaved(false);
-                        setStatusNotice("Saved access token cleared.");
-                        e.currentTarget.closest("details")?.removeAttribute("open");
-                      }}
-                    >
-                      Clear token
-                    </button>
+                    {hasLocalRuns && (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={(e) => {
+                          clearLocalRuns();
+                          invalidateAll();
+                          e.currentTarget.closest("details")?.removeAttribute("open");
+                        }}
+                      >
+                        Clear local runs
+                      </button>
+                    )}
+                    {tokenSaved && !staticMode && (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={(e) => {
+                          clearAccessToken();
+                          setTokenSaved(false);
+                          setStatusNotice("Saved access token cleared.");
+                          e.currentTarget.closest("details")?.removeAttribute("open");
+                        }}
+                      >
+                        Clear token
+                      </button>
+                    )}
                   </div>
                 </details>
               )}

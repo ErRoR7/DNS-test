@@ -152,8 +152,9 @@ export function MethodologyView() {
           </li>
           <li>
             <strong>Unfiltered track (new in v5):</strong> Resolvers that block nothing are scored on how well
-            they do the plain job: <strong>latency 30</strong> (banded from the measured medians — Fast
-            ≤75&nbsp;ms earns the most, Fair ≤200&nbsp;ms partial credit, Slow &gt;200&nbsp;ms the least),{" "}
+            they do the plain job: <strong>latency 30</strong> (median 20 pts: ≤15&nbsp;ms=20, ≤30=17, ≤50=14,
+            ≤80=10, ≤120=6, ≤200=3, &gt;200=0; p95 10 pts: ≤40&nbsp;ms=10, ≤80=8, ≤150=6, ≤250=4, ≤400=2,
+            &gt;400=0),{" "}
             <strong>reliability 25</strong> (answers without errors), <strong>DNSSEC 20</strong> (double weight:
             validation is core value when there is no filtering), <strong>correctness 15</strong> and{" "}
             <strong>protocol support 10</strong>. <strong>Vantage caveat:</strong> latency is measured from the

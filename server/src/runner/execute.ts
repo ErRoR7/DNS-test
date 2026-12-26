@@ -296,7 +296,10 @@ async function executeRunInner(
       onProgress?.({ phase, done, total });
       bulkCats.push({ cat: "custom", domains: valid });
     }
-    const canaryBulk = await checkRefusedCanary(dohUrl, engineQuery);
+    let canaryBulk = await checkRefusedCanary(dohUrl, engineQuery);
+    if (!canaryBulk) {
+      canaryBulk = await checkRefusedCanary(dohUrl, engineQuery);
+    }
     const bulk = await testBulkFast(eng, bulkCats, config.bulk.concurrency, canaryBulk, tick, checkWallClock);
     ads = bulk.get("ads") ?? emptyCategoryResult();
     trackers = bulk.get("trackers") ?? emptyCategoryResult();
@@ -374,13 +377,23 @@ async function executeRunInner(
   const latencyUnreliable = loadReasons.length > 0;
   const latencyReason = latencyUnreliable ? loadReasons.join("; ") : null;
 
-  const scoredCats = [ads, trackers, malware, phishing, adult, nrd, tier1, tier2];
+  const allBlockingCats = [ads, trackers, malware, phishing, adult, nrd, tier1, tier2];
+  // Only score-relevant categories feed each track's errorRate so unscored
+  // suites (e.g. adult/phishing on privacy) do not penalize the track.
+  const scoredCats =
+    track === "family"
+      ? [ads, trackers, malware, adult, tier1, tier2]
+      : track === "threats"
+        ? [malware, phishing, nrd, ads, trackers, tier1, tier2]
+        : track === "unfiltered"
+          ? [tier1, tier2]
+          : [ads, trackers, malware, nrd, tier1, tier2];
   const totalQueries = total;
   // Scored error rate excludes latency/DNSSEC/correctness probes (they
   // diluted blocking errors; each is scored on its own component).
   const errorRate = scoredErrorRate(scoredCats);
   const totalErrors =
-    scoredCats.reduce((s, c) => s + c.errors, 0) +
+    allBlockingCats.reduce((s, c) => s + c.errors, 0) +
     latency.errors +
     dnssec.errors +
     correctness.errors +
@@ -405,7 +418,7 @@ async function executeRunInner(
   if (track === "unfiltered" && target.def) {
     setPhase("Protocol support (DoT)");
     try {
-      const probes = await probeProviderProtocols(target.def);
+      const probes = await probeProviderProtocols(target.def, "example.com", { protocols: ["dot"] });
       protocolPoints = 5 + (probes.some((pr) => pr.protocol === "dot" && pr.ok) ? 5 : 0);
     } catch {
       // DoH is proven by the run; an unconfirmed DoT earns 0 of its 5.
@@ -445,9 +458,11 @@ async function executeRunInner(
     phishingTested: phishing.tested,
     latencyMedianMs: latency.median,
     latencyP95Ms: latency.p95,
+    latencyUnreliable,
     reliabilityRate,
     correctnessPassed: correctnessPassedInput,
     correctnessTested: correctnessTestedInput,
+    correctnessNxdomainTested: correctness.tested,
     protocolPoints,
     tier1Blocked: tier1.blocked,
     tier2Blocked: tier2.blocked,
@@ -520,8 +535,8 @@ async function executeRunInner(
       tier2Tested: tier2.tested,
       tier1Errors: tier1.errors,
       tier2Errors: tier2.errors,
-      dnssecPass: dnssec.pass ? 1 : 0,
-      dnssecLevel: dnssec.level,
+      dnssecPass: dnssec.points === null ? null : dnssec.pass ? 1 : 0,
+      dnssecLevel: dnssec.points === null ? null : dnssec.level,
       scoringVersion: SCORING_VERSION,
       runnerConfigVersion: config.version,
       throttleRetries: engine?.pacer.throttleRetries ?? 0,

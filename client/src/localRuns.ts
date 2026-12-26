@@ -91,7 +91,7 @@ export function diffLocalRuns(
     // purposes (both_blocked = both passed, both_allowed = both failed).
     const hit = (status: string | undefined) =>
       cat === "correctness"
-        ? status === "nxdomain" || status === "passed" || status === "correct" || status === "allowed"
+        ? status === "nxdomain" || status === "passed" || status === "correct"
         : status === "blocked";
     for (const [domain, status] of aMap) {
       const bs = bMap.get(domain);

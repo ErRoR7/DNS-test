@@ -1,0 +1,179 @@
+import { describe, expect, test } from "bun:test";
+import { isIPv4, isIPv6 } from "node:net";
+import { computeScore, latencyPoints, type ScoreInput } from "../../../shared/scoring";
+import { providerIps } from "../../../shared/providerIps";
+import { pruneRunsToRetention } from "../../../shared/retention";
+import { checkPostCsrf } from "../security/httpGuard";
+import { CORRECTNESS_ZONES } from "../runner/suites";
+import { CATALOG } from "../data/catalog";
+
+function baseUnfiltered(overrides: Partial<ScoreInput> = {}): ScoreInput {
+  return {
+    isControl: false,
+    track: "unfiltered",
+    scope: "Control",
+    malwareBlocked: 0,
+    malwareTested: 150,
+    adsBlocked: 0,
+    adsTested: 150,
+    trackersBlocked: 0,
+    trackersTested: 150,
+    nrdBlocked: 0,
+    nrdTested: 150,
+    adultBlocked: 0,
+    adultTested: 150,
+    phishingBlocked: 0,
+    phishingTested: 150,
+    latencyMedianMs: 20,
+    latencyP95Ms: 45,
+    reliabilityRate: 1,
+    correctnessPassed: 35,
+    correctnessTested: 35,
+    correctnessNxdomainTested: 10,
+    protocolPoints: 10,
+    tier1Blocked: 0,
+    tier2Blocked: 0,
+    overblockTested: 49,
+    dnssecPoints: 10,
+    errorRate: 0,
+    ...overrides,
+  };
+}
+
+describe("review fixes: CSRF guard", () => {
+  test("allows same-origin JSON POST and missing Origin/Sec-Fetch-Site", () => {
+    const ok = new Request("http://127.0.0.1:3000/api/actions/listRuns", {
+      method: "POST",
+      headers: {
+        origin: "http://127.0.0.1:3000",
+        "sec-fetch-site": "same-origin",
+        "content-type": "application/json",
+      },
+      body: "{}",
+    });
+    expect(checkPostCsrf(ok)).toBeNull();
+  });
+
+  test("rejects cross-site Sec-Fetch-Site", () => {
+    const req = new Request("http://127.0.0.1:3000/api/actions/deleteRun", {
+      method: "POST",
+      headers: { "sec-fetch-site": "cross-site", "content-type": "application/json" },
+      body: "{}",
+    });
+    expect(checkPostCsrf(req)).toContain("Cross-site");
+  });
+
+  test("rejects mismatched Origin", () => {
+    const req = new Request("http://127.0.0.1:3000/api/actions/deleteRun", {
+      method: "POST",
+      headers: { origin: "https://evil.example", "content-type": "application/json" },
+      body: "{}",
+    });
+    expect(checkPostCsrf(req)).toContain("Origin mismatch");
+  });
+
+  test("rejects non-JSON Content-Type", () => {
+    const req = new Request("http://127.0.0.1:3000/actions", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: "action=baselineAll",
+    });
+    expect(checkPostCsrf(req)).toContain("application/json");
+  });
+});
+
+describe("review fixes: computeScore hardening", () => {
+  test("rejects NaN, Infinity, and negative latency", () => {
+    expect(latencyPoints(-5, 10)).toBe(0);
+    expect(latencyPoints(10, -1)).toBe(20);
+    expect(latencyPoints(Number.NaN, 10)).toBe(0);
+    expect(latencyPoints(Number.POSITIVE_INFINITY, 10)).toBe(0);
+
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, -10]) {
+      const res = computeScore(baseUnfiltered({ latencyMedianMs: bad }));
+      expect(res.status).toBe("incomplete");
+      expect(res.score).toBeNull();
+      expect(res.flags).toContain("latency-unmeasured");
+    }
+  });
+
+  test("never poisons score to NaN on non-finite dnssec/reliability/protocol/errorRate", () => {
+    const r1 = computeScore(baseUnfiltered({ dnssecPoints: Number.NaN }));
+    expect(Number.isFinite(r1.score)).toBe(true);
+    expect(r1.flags).toContain("dnssec-unmeasured");
+
+    const r2 = computeScore(baseUnfiltered({ reliabilityRate: Number.NaN }));
+    expect(Number.isFinite(r2.score)).toBe(true);
+    expect(r2.flags).toContain("reliability-unmeasured");
+
+    const r3 = computeScore(baseUnfiltered({ protocolPoints: Number.NaN }));
+    expect(Number.isFinite(r3.score)).toBe(true);
+    expect(r3.flags).toContain("protocol-unmeasured");
+
+    const r4 = computeScore(baseUnfiltered({ errorRate: Number.NaN }));
+    expect(r4.status).toBe("unreliable");
+    expect(r4.degraded).toBe(true);
+  });
+
+  test("clamps negative overblock counts to 0", () => {
+    const clean = computeScore(
+      baseUnfiltered({ track: "privacy", scope: "Ads & Trackers", adsBlocked: 100, trackersBlocked: 100, malwareBlocked: 100, tier1Blocked: 0, tier2Blocked: 0 }),
+    );
+    const neg = computeScore(
+      baseUnfiltered({ track: "privacy", scope: "Ads & Trackers", adsBlocked: 100, trackersBlocked: 100, malwareBlocked: 100, tier1Blocked: -5, tier2Blocked: -5 }),
+    );
+    expect(neg.score).toBe(clean.score);
+  });
+
+  test("requires raw NXDOMAIN probes >= 8 even when Tier-1 probes are folded in", () => {
+    const res = computeScore(
+      baseUnfiltered({ correctnessPassed: 25, correctnessTested: 25, correctnessNxdomainTested: 0 }),
+    );
+    expect(res.status).toBe("incomplete");
+    expect(res.score).toBeNull();
+    expect(res.flags).toContain("correctness-undertested");
+  });
+
+  test("marks unfiltered run partial with latency-unreliable flag when flagged", () => {
+    const res = computeScore(baseUnfiltered({ latencyUnreliable: true }));
+    expect(res.status).toBe("partial");
+    expect(res.flags).toContain("latency-unreliable");
+  });
+});
+
+describe("review fixes: providerIps, retention, correctness zones, catalog", () => {
+  test("providerIps rejects invalid IPv4 octets and trims blank structured fields", () => {
+    expect(providerIps({ ips: "999.999.999.999 · 1.1.1.1" }).primary).toBe("1.1.1.1");
+    expect(providerIps({ primaryIp: "   ", secondaryIp: "  ", ips: "8.8.8.8 · 8.8.4.4" })).toEqual({
+      primary: "8.8.8.8",
+      secondary: "8.8.4.4",
+      primaryIpv6: null,
+      secondaryIpv6: null,
+    });
+  });
+
+  test("pruneRunsToRetention fails safe on NaN nowMs and handles unsorted inputs", () => {
+    const runs = [
+      { provider_key: "a", created_at: "2026-01-01T00:00:00Z" },
+      { provider_key: "a", created_at: "2026-02-01T00:00:00Z" },
+    ];
+    expect(pruneRunsToRetention(runs, Number.NaN)).toHaveLength(2);
+    const pruned = pruneRunsToRetention(runs, Date.parse("2026-12-26T00:00:00Z"));
+    expect(pruned).toEqual([{ provider_key: "a", created_at: "2026-02-01T00:00:00Z" }]);
+  });
+
+  test("CORRECTNESS_ZONES excludes zones with RFC 9824 NODATA denial", () => {
+    for (const bad of ["example.com", "example.org", "ietf.org"]) {
+      expect(CORRECTNESS_ZONES).not.toContain(bad);
+    }
+  });
+
+  test("all catalog IPv4/IPv6 pairs pass node:net validation", () => {
+    for (const p of CATALOG) {
+      expect(isIPv4(p.primaryIp)).toBe(true);
+      if (p.secondaryIp) expect(isIPv4(p.secondaryIp)).toBe(true);
+      if (p.primaryIpv6) expect(isIPv6(p.primaryIpv6)).toBe(true);
+      if (p.secondaryIpv6) expect(isIPv6(p.secondaryIpv6)).toBe(true);
+    }
+  });
+});

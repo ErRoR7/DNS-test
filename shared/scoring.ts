@@ -118,10 +118,10 @@ export function latencyPoints(
   medianMs: number | null | undefined,
   p95Ms: number | null | undefined,
 ): number {
-  if (medianMs === null || medianMs === undefined || !Number.isFinite(medianMs)) return 0;
+  if (medianMs === null || medianMs === undefined || !Number.isFinite(medianMs) || medianMs < 0) return 0;
   const medianPts =
     medianMs <= 15 ? 20 : medianMs <= 30 ? 17 : medianMs <= 50 ? 14 : medianMs <= 80 ? 10 : medianMs <= 120 ? 6 : medianMs <= 200 ? 3 : 0;
-  if (p95Ms === null || p95Ms === undefined || !Number.isFinite(p95Ms)) return medianPts;
+  if (p95Ms === null || p95Ms === undefined || !Number.isFinite(p95Ms) || p95Ms < 0) return medianPts;
   const p95Pts = p95Ms <= 40 ? 10 : p95Ms <= 80 ? 8 : p95Ms <= 150 ? 6 : p95Ms <= 250 ? 4 : p95Ms <= 400 ? 2 : 0;
   return medianPts + p95Pts;
 }
@@ -229,6 +229,8 @@ export interface ScoreInput {
   /** Cached-lookup latency (unfiltered track). Null/absent = unmeasured. */
   latencyMedianMs?: number | null;
   latencyP95Ms?: number | null;
+  /** True when the runner flagged latency measurement as unreliable. */
+  latencyUnreliable?: boolean;
   /** Answered fraction 0–1 (unfiltered track). Null/absent = unmeasured. */
   reliabilityRate?: number | null;
   /**
@@ -238,6 +240,8 @@ export interface ScoreInput {
    */
   correctnessPassed?: number;
   correctnessTested?: number;
+  /** Raw answered NXDOMAIN probe count when Tier-1 resolutions are folded in. */
+  correctnessNxdomainTested?: number;
   /** Protocol-support points 0–10 (unfiltered: DoH 5 + DoT 5). Null = unmeasured. */
   protocolPoints?: number | null;
   tier1Blocked: number;
@@ -361,20 +365,40 @@ export function computeScore(inp: ScoreInput): ScoreResult {
     inp.dnssecProbes !== undefined && inp.dnssecProbes !== null
       ? dnssecPointsFromProbes(inp.dnssecProbes)
       : inp.dnssecPoints;
-  const dnssecOk = dnssecPtsRaw !== null && dnssecPtsRaw !== undefined;
+  const dnssecOk =
+    dnssecPtsRaw !== null && dnssecPtsRaw !== undefined && Number.isFinite(dnssecPtsRaw);
   // dnssecPointsFromProbes / legacy points are on a 0–10 scale; scale to the
   // track's DNSSEC weight (10 everywhere except unfiltered's 20).
   const dnssecPts10 = dnssecOk ? Math.min(10, Math.max(0, dnssecPtsRaw)) : 0;
   const dnssecFor = (weight: number) => (dnssecOk ? (dnssecPts10 / 10) * weight : 0);
 
+  const errorRate = Number.isFinite(inp.errorRate) ? Math.max(0, inp.errorRate) : 1;
+  const tier1Blocked = Number.isFinite(inp.tier1Blocked) ? Math.max(0, inp.tier1Blocked) : 0;
+  const tier2Blocked = Number.isFinite(inp.tier2Blocked) ? Math.max(0, inp.tier2Blocked) : 0;
+
   const nrdScored = track === "privacy" || track === "threats";
   const nrdOk = inp.nrdTested >= gates.nrd;
   const adultOk = adultTested >= gates.adult;
   const phishingOk = phishingTested >= gates.phishing;
-  const correctnessOk = correctnessTested >= CORRECTNESS_MIN_TESTED;
-  const latencyOk = inp.latencyMedianMs !== null && inp.latencyMedianMs !== undefined;
-  const reliabilityOk = inp.reliabilityRate !== null && inp.reliabilityRate !== undefined;
-  const protocolOk = inp.protocolPoints !== null && inp.protocolPoints !== undefined;
+  const nxdomainCount =
+    inp.correctnessNxdomainTested !== undefined ? inp.correctnessNxdomainTested : correctnessTested;
+  const correctnessOk =
+    correctnessTested >= CORRECTNESS_MIN_TESTED && nxdomainCount >= CORRECTNESS_MIN_TESTED;
+  const latencyOk =
+    inp.latencyMedianMs !== null &&
+    inp.latencyMedianMs !== undefined &&
+    Number.isFinite(inp.latencyMedianMs) &&
+    inp.latencyMedianMs >= 0;
+  const reliabilityOk =
+    inp.reliabilityRate !== null &&
+    inp.reliabilityRate !== undefined &&
+    Number.isFinite(inp.reliabilityRate) &&
+    inp.reliabilityRate >= 0;
+  const protocolOk =
+    inp.protocolPoints !== null &&
+    inp.protocolPoints !== undefined &&
+    Number.isFinite(inp.protocolPoints) &&
+    inp.protocolPoints >= 0;
   // Overblock penalty applies on the filtering tracks only; an unfiltered
   // resolver blocking a Tier-1 name is a correctness input there, not a
   // penalty, and there is no high-overblock null on that track.
@@ -394,6 +418,7 @@ export function computeScore(inp: ScoreInput): ScoreResult {
   if (track === "threats" && !threatsTrackersOk) flags.push("trackers-undertested");
   if (track === "unfiltered" && !correctnessOk) flags.push("correctness-undertested");
   if (track === "unfiltered" && !latencyOk) flags.push("latency-unmeasured");
+  if (track === "unfiltered" && inp.latencyUnreliable) flags.push("latency-unreliable");
   if (track === "unfiltered" && !reliabilityOk) flags.push("reliability-unmeasured");
   if (track === "unfiltered" && !protocolOk) flags.push("protocol-unmeasured");
   if (!dnssecOk) flags.push("dnssec-unmeasured");
@@ -460,17 +485,17 @@ export function computeScore(inp: ScoreInput): ScoreResult {
   if (inp.isControl) {
     return { ...base, score: null, band: null, bandLabel: null, status: "control", degraded: false };
   }
-  if (inp.errorRate > 0.15) {
+  if (errorRate > 0.15) {
     return { ...base, score: null, band: null, bandLabel: null, status: "unreliable", degraded: true };
   }
-  if (overblockScored && inp.tier1Blocked >= 4) {
+  if (overblockScored && tier1Blocked >= 4) {
     return {
       ...base,
       score: null,
       band: null,
       bandLabel: null,
       status: "high-overblock",
-      degraded: inp.errorRate > 0.02,
+      degraded: errorRate > 0.02,
     };
   }
 
@@ -494,7 +519,7 @@ export function computeScore(inp: ScoreInput): ScoreResult {
       band: null,
       bandLabel: null,
       status: "incomplete",
-      degraded: inp.errorRate > 0.02,
+      degraded: errorRate > 0.02,
     };
   }
 
@@ -504,7 +529,7 @@ export function computeScore(inp: ScoreInput): ScoreResult {
     (nrdScored && !nrdOk) ||
     (overblockScored && !overblockOk) ||
     (track === "threats" && (!threatsAdsOk || !threatsTrackersOk)) ||
-    (track === "unfiltered" && (!reliabilityOk || !protocolOk));
+    (track === "unfiltered" && (!reliabilityOk || !protocolOk || Boolean(inp.latencyUnreliable)));
   const composite = securityRaw + (privacyRaw ?? 0) + (performanceRaw ?? 0);
 
   // Overblock penalty always applies on filtering tracks: a blocked Tier-1
@@ -512,14 +537,14 @@ export function computeScore(inp: ScoreInput): ScoreResult {
   // penalty used to vanish when overblockTested < 30; now that condition
   // flags the run partial instead of hiding the penalty.)
   const overblockPenalty = overblockScored
-    ? Math.min(30, 5.0 * inp.tier1Blocked + 1.5 * inp.tier2Blocked)
+    ? Math.min(30, 5.0 * tier1Blocked + 1.5 * tier2Blocked)
     : 0;
   // The unfiltered reliability component already prices the error rate, so
   // the separate error penalty would double-count it there.
   const errorPenalty =
-    track === "unfiltered" || inp.errorRate <= 0.02
+    track === "unfiltered" || errorRate <= 0.02
       ? 0
-      : (10 * (inp.errorRate - 0.02)) / 0.13;
+      : (10 * (errorRate - 0.02)) / 0.13;
   const score = Math.round(Math.max(0, Math.min(100, composite - overblockPenalty - errorPenalty)));
 
   return {
@@ -528,7 +553,7 @@ export function computeScore(inp: ScoreInput): ScoreResult {
     band: bandFor(score),
     bandLabel: bandLabelFor(score, inp.scope, track),
     status: partial ? "partial" : "complete",
-    degraded: inp.errorRate > 0.02,
+    degraded: errorRate > 0.02,
   };
 }
 

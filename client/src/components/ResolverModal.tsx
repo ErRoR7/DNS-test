@@ -79,6 +79,7 @@ export function ResolverModal({
   onInspectRun,
 }: ResolverModalProps) {
   const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -91,6 +92,24 @@ export function ResolverModal({
       if (e.key === "Escape") {
         e.preventDefault();
         onClose();
+        return;
+      }
+      if (e.key === "Tab" && dialogRef.current) {
+        const focusable = Array.from(
+          dialogRef.current.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          ),
+        );
+        if (focusable.length === 0) return;
+        const first = focusable[0]!;
+        const last = focusable[focusable.length - 1]!;
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -145,7 +164,7 @@ export function ResolverModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      <div ref={dialogRef} className="modal-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <div className="modal-header">
           <div className="modal-grab" aria-hidden="true" />
           <div className="modal-header-row">
@@ -157,9 +176,15 @@ export function ResolverModal({
                 <span className="chip">{groupHeader(groupKey)}</span>
                 <span
                   className="chip"
-                  title="Scoring track for this group (v5). Scores are comparable only within the same track and scoring era."
+                  title={
+                    latestRun.scoring_version >= 5
+                      ? "Scoring track for this group (v5). Scores are comparable only within the same track and scoring era."
+                      : "Pre-v5 run scored before per-group tracks were introduced."
+                  }
                 >
-                  {trackLabel(runTrack(latestRun))} track
+                  {latestRun.scoring_version >= 5
+                    ? `${trackLabel(runTrack(latestRun))} track`
+                    : `Scoring v${latestRun.scoring_version}`}
                 </span>
                 {provider?.tier && <span className="chip">Tier: {provider.tier}</span>}
                 {latestRun.runner_config_version === "browser" && (
@@ -168,8 +193,6 @@ export function ResolverModal({
                 {isOlderSnapshot && <span className="chip chip-amber">Older snapshot</span>}
               </div>
             </div>
-
-            <div className="modal-actions" />
 
             <button
               ref={closeBtnRef}

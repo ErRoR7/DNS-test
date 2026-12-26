@@ -516,12 +516,12 @@ export interface CorrectnessResult {
 
 /** Zones for the 10 NXDOMAIN correctness probes (random label under each). */
 export const CORRECTNESS_ZONES = [
-  "example.com",
-  "ietf.org",
+  "iana.org",
+  "wikipedia.org",
   "w3.org",
   "mozilla.org",
-  "example.com",
-  "ietf.org",
+  "iana.org",
+  "wikipedia.org",
   "w3.org",
   "mozilla.org",
   "invalid",

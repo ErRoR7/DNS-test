@@ -367,28 +367,37 @@ export async function fetchReservoirSample(
   k: number,
   maxBytes = FEED_BYTE_CAP,
 ): Promise<{ domains: string[]; rawSeen: number }> {
+  const fetchWithTimer = async (init: RequestInit): Promise<Response> => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), FEED_FETCH_TIMEOUT_MS);
+    try {
+      return await fetchFeedWithSafeRedirects(url, { ...init, signal: ctrl.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  let headers: Record<string, string> = { "Accept-Encoding": "identity" };
+  let usedRange = false;
+  try {
+    const head = await fetchWithTimer({ method: "HEAD", headers: { "Accept-Encoding": "identity" } });
+    const totalBytes = Number(head.headers.get("content-length"));
+    const acceptsRanges = (head.headers.get("accept-ranges") ?? "").toLowerCase().includes("bytes");
+    // Range windows are only valid on identity-encoded bodies: when the
+    // response is gzip/br encoded, content-length counts compressed bytes
+    // and a mid-stream slice cannot be decompressed (ZlibError). Sending
+    // Accept-Encoding: identity avoids forced compression on GitHub/GitLab.
+    const encoded = (head.headers.get("content-encoding") ?? "identity").toLowerCase() !== "identity";
+    if (!encoded && acceptsRanges && Number.isFinite(totalBytes) && totalBytes > maxBytes) {
+      const start = Math.floor(Math.random() * (totalBytes - maxBytes));
+      const end = Math.min(totalBytes - 1, start + maxBytes - 1);
+      headers = { "Accept-Encoding": "identity", Range: `bytes=${start}-${end}` };
+      usedRange = true;
+    }
+  } catch { /* fall back to standard GET */ }
+
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), FEED_FETCH_TIMEOUT_MS);
   try {
-    let headers: Record<string, string> | undefined;
-    let usedRange = false;
-    try {
-      const head = await fetchFeedWithSafeRedirects(url, { method: "HEAD", signal: ctrl.signal });
-      const totalBytes = Number(head.headers.get("content-length"));
-      const acceptsRanges = (head.headers.get("accept-ranges") ?? "").toLowerCase().includes("bytes");
-      // Range windows are only valid on identity-encoded bodies: when the
-      // response is gzip/br encoded, content-length counts compressed bytes
-      // and a mid-stream slice cannot be decompressed (ZlibError). Encoded
-      // feeds fall back to streaming from the start with the byte cap.
-      const encoded = (head.headers.get("content-encoding") ?? "identity").toLowerCase() !== "identity";
-      if (!encoded && acceptsRanges && Number.isFinite(totalBytes) && totalBytes > maxBytes) {
-        const start = Math.floor(Math.random() * (totalBytes - maxBytes));
-        const end = Math.min(totalBytes - 1, start + maxBytes - 1);
-        headers = { Range: `bytes=${start}-${end}` };
-        usedRange = true;
-      }
-    } catch { /* fall back to standard GET */ }
-
     const res = await fetchFeedWithSafeRedirects(url, { signal: ctrl.signal, headers });
     if (!res.ok) throw new Error(`feed HTTP ${res.status}`);
     if (!res.body) return { domains: [], rawSeen: 0 };
@@ -713,12 +722,22 @@ async function buildSamples(): Promise<SampleSet[]> {
     malware: [],
   };
   const threatRawCount: Record<"phishing" | "malware", number> = { phishing: 0, malware: 0 };
-  for (const feed of threatFeeds) {
-    try {
-      const r = await fetchReservoirSample(feed.url, feed.format, feed.count);
-      threatRawCount[feed.category] += r.rawSeen;
-      for (const d of r.domains) threatCandidates[feed.category].push({ domain: d, source: feed.source });
-    } catch { /* feed down */ }
+  const threatResults = await Promise.all(
+    threatFeeds.map(async (feed) => {
+      try {
+        const r = await fetchReservoirSample(feed.url, feed.format, feed.count);
+        return { feed, r };
+      } catch {
+        return null;
+      }
+    }),
+  );
+  for (const item of threatResults) {
+    if (!item) continue;
+    threatRawCount[item.feed.category] += item.r.rawSeen;
+    for (const d of item.r.domains) {
+      threatCandidates[item.feed.category].push({ domain: d, source: item.feed.source });
+    }
   }
 
   const dedupeTagged = (list: Array<{ domain: string; source: string }>) => {

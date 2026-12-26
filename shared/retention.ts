@@ -25,19 +25,21 @@ export function retentionCutoffMs(nowMs: number): number {
  * (unless it is its provider's newest).
  */
 export function pruneRunsToRetention<T extends RetainableRun>(runs: T[], nowMs: number): T[] {
+  if (!Number.isFinite(nowMs)) return [...runs];
   const cutoff = retentionCutoffMs(nowMs);
+  const parsed = runs.map((r) => Date.parse(r.created_at));
   const newestIdxByProvider = new Map<string, number>();
   runs.forEach((r, i) => {
-    const t = Date.parse(r.created_at);
+    const t = parsed[i]!;
     if (!Number.isFinite(t)) return;
     const cur = newestIdxByProvider.get(r.provider_key);
-    if (cur === undefined || t > Date.parse(runs[cur]!.created_at)) {
+    if (cur === undefined || t > parsed[cur]!) {
       newestIdxByProvider.set(r.provider_key, i);
     }
   });
   const safeguard = new Set(newestIdxByProvider.values());
-  return runs.filter((r, i) => {
-    const t = Date.parse(r.created_at);
+  return runs.filter((_, i) => {
+    const t = parsed[i]!;
     if (!Number.isFinite(t)) return false;
     return t >= cutoff || safeguard.has(i);
   });

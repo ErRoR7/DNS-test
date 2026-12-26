@@ -69,6 +69,32 @@ export function providedToken(req: Request): string | null {
   return null;
 }
 
+/**
+ * CSRF guard for POST action endpoints (especially when DNS_TEST_TOKEN is
+ * unset on loopback): rejects cross-site Sec-Fetch-Site headers, mismatched
+ * Origin headers, and non-JSON Content-Type headers so browser simple-requests
+ * cannot invoke mutating actions like deleteRun or baselineAll.
+ */
+export function checkPostCsrf(req: Request): string | null {
+  const fetchSite = req.headers.get("sec-fetch-site")?.toLowerCase();
+  if (fetchSite === "cross-site") return "Cross-site requests are not allowed.";
+  const origin = req.headers.get("origin");
+  if (origin) {
+    try {
+      const originUrl = new URL(origin);
+      const reqUrl = new URL(req.url);
+      if (originUrl.host !== reqUrl.host) return "Origin mismatch — cross-origin POST rejected.";
+    } catch {
+      return "Invalid Origin header.";
+    }
+  }
+  const contentType = req.headers.get("content-type")?.toLowerCase() ?? "";
+  if (contentType && !contentType.includes("application/json")) {
+    return "Content-Type must be application/json.";
+  }
+  return null;
+}
+
 export interface RateLimitDecision {
   allowed: boolean;
   retryAfterMs: number;

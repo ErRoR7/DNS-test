@@ -51,7 +51,7 @@ function detailLabelFor(cat: string, run: Run | undefined): string {
 
 /** Correctness probes pass/fail rather than block/allow. */
 function isCorrectnessPass(status: string): boolean {
-  return status === "nxdomain" || status === "nxdomain" || status === "passed" || status === "correct" || status === "allowed";
+  return status === "nxdomain" || status === "passed" || status === "correct";
 }
 
 interface RunBatch {
@@ -457,8 +457,7 @@ export function HistoryView({
           )}
           {detailData && detailData.detail === null && (
             <p className="dim">
-              No per-domain detail stored for this run (seeded/baseline runs store summary metrics only; run a live test
-              for full per-domain evidence).
+              No per-domain detail stored for this run (daily snapshots and baseline runs store summary metrics only).
             </p>
           )}
           {detailData?.detail && (

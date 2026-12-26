@@ -37,6 +37,7 @@ function SampleCategoryModal({
   onClose: () => void;
 }) {
   const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const [filter, setFilter] = useState("");
   const [copied, setCopied] = useState(false);
@@ -51,6 +52,24 @@ function SampleCategoryModal({
       if (e.key === "Escape") {
         e.preventDefault();
         onClose();
+        return;
+      }
+      if (e.key === "Tab" && dialogRef.current) {
+        const focusable = Array.from(
+          dialogRef.current.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          ),
+        );
+        if (focusable.length === 0) return;
+        const first = focusable[0]!;
+        const last = focusable[focusable.length - 1]!;
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -95,6 +114,8 @@ function SampleCategoryModal({
     ["Sample set", sampleSetId || "not built yet"],
   ];
 
+  const isCappedPreview = domains.length > 0 && domains.length < sample.valid_domains;
+
   return createPortal(
     <div
       className="modal-backdrop"
@@ -103,7 +124,7 @@ function SampleCategoryModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      <div ref={dialogRef} className="modal-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <div className="modal-header">
           <div className="modal-grab" aria-hidden="true" />
           <div className="modal-header-row">
@@ -116,7 +137,6 @@ function SampleCategoryModal({
                 <span className="chip chip-bg">Category: {sample.category}</span>
               </div>
             </div>
-            <div className="modal-actions" />
             <button
               ref={closeBtnRef}
               type="button"
@@ -153,7 +173,7 @@ function SampleCategoryModal({
                   {sourceBreakdown.length > 0 && (
                     <tr>
                       <td className="dim" style={{ fontWeight: 500 }}>
-                        Sources
+                        Sources{isCappedPreview ? " (preview)" : ""}
                       </td>
                       <td style={{ fontSize: 12 }}>
                         {sourceBreakdown
@@ -178,6 +198,7 @@ function SampleCategoryModal({
               </h3>
               <span className="mono dim" style={{ fontSize: 11 }}>
                 {matching.length.toLocaleString()} of {domains.length.toLocaleString()}
+                {isCappedPreview ? ` previewed (${sample.valid_domains.toLocaleString()} total)` : ""}
               </span>
             </div>
             <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
