@@ -4,6 +4,7 @@ import {
   adultCounts,
   correctnessCounts,
   fmtTime,
+  groupedProvidersForTrends,
   pct,
   phishingCounts,
   protocolPoints,
@@ -19,17 +20,10 @@ interface TrendsChartProps {
 }
 
 export function TrendsChart({ runs, fixedProviderKey, embedded }: TrendsChartProps) {
-  const providersWithHistory = useMemo(() => {
-    const counts = new Map<string, { key: string; label: string; count: number }>();
-    for (const r of runs) {
-      const cur = counts.get(r.provider_key);
-      if (cur) cur.count++;
-      else counts.set(r.provider_key, { key: r.provider_key, label: r.label, count: 1 });
-    }
-    return [...counts.values()]
-      .filter((p) => p.count >= 2)
-      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
-  }, [runs]);
+  // Dropdown organized by leaderboard group (Privacy, Family, Threat,
+  // Unfiltered), ranked by latest score within each group.
+  const trendGroups = useMemo(() => groupedProvidersForTrends(runs), [runs]);
+  const providersWithHistory = useMemo(() => trendGroups.flatMap((g) => g.providers), [trendGroups]);
 
   const [selectedKey, setSelectedKey] = useState<string>("");
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
@@ -173,10 +167,15 @@ export function TrendsChart({ runs, fixedProviderKey, embedded }: TrendsChartPro
                 setHoveredIdx(null);
               }}
             >
-              {providersWithHistory.map((p) => (
-                <option key={p.key} value={p.key}>
-                  {p.label} ({p.count} runs)
-                </option>
+              {trendGroups.map((g) => (
+                <optgroup key={g.key} label={g.header}>
+                  {g.providers.map((p) => (
+                    <option key={p.key} value={p.key}>
+                      {p.label}
+                      {p.score !== null ? ` · ${p.score}` : ""} ({p.count} runs)
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           )}
