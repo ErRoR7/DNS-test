@@ -54,8 +54,9 @@ export function TrendsChart({ runs }: TrendsChartProps) {
   };
 
   // Break the composite-score line at scoring-era changes (v3 pre/post the
-  // Dec 8, 2026 formula change, and v4): joining across a break would draw a
-  // fake jump. Raw ads/malware rates stay continuous — they are measurements,
+  // 2026-12-08T04:04:18Z formula change, baseline imports, and v4): joining
+  // across a break would draw a fake jump. Raw ads/malware rates stay
+  // continuous — they are measurements,
   // not formula outputs.
   const scoreSegments: string[] = [];
   {
@@ -178,8 +179,8 @@ export function TrendsChart({ runs }: TrendsChartProps) {
       {erasPresent.length > 1 && (
         <p className="dim" style={{ fontSize: 12, margin: "8px 0 0" }}>
           Score line breaks where the scoring formula changed ({erasPresent.join(" → ")}; the v3 formula
-          changed Dec 8, 2026 without a version bump). Do not read a jump across a break as a resolver
-          getting better or worse.
+          changed 2026-12-08 04:04:18 UTC without a version bump, so earlier Dec 8 runs are still the old
+          formula). Do not read a jump across a break as a resolver getting better or worse.
         </p>
       )}
       <div className="chip-row" style={{ marginTop: 8, gap: 12 }}>

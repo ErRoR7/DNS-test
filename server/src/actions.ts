@@ -98,9 +98,12 @@ function runToApi(r: RunRow): Run {
     performance_score: r.performanceScore,
     band: r.band,
     scope: r.scope || scopeForKey(r.providerKey.startsWith("custom:") ? undefined : r.providerKey, r.isCustom === 1),
+    // Baseline imports are partial historical counts, labeled distinctly as
+    // partial (also relabels rows stored as legacy/incomplete/complete by
+    // older imports, without rewriting stored rows).
     score_status:
-      r.isBaseline === 1 && (r.scoreStatus === "incomplete" || r.scoreStatus === "complete")
-        ? "legacy"
+      r.isBaseline === 1 && ["incomplete", "complete", "legacy"].includes(r.scoreStatus)
+        ? "partial"
         : r.scoreStatus,
     degraded: r.errorRate !== null && r.errorRate > 0.02 && r.errorRate <= 0.15,
     custom_blocked: r.customBlocked,
@@ -765,9 +768,17 @@ export const Actions = {
           performanceScore: scored.performance,
           band: scored.band,
           scope: def.scope,
-          scoreStatus: "legacy",
-          // Baseline counts are historical, but the score is computed with the
-          // current formula at import time — label it with that version.
+          // Partial by construction: Dec 3 counts are far below the core
+          // sample gates and have no DNSSEC/overblock suite, so there is no
+          // composite score — label it partial (distinctly, with the flag
+          // below), never complete/legacy-as-if-scored.
+          scoreStatus: "partial",
+          scoreFlags: JSON.stringify([...scored.flags, "baseline-partial"]),
+          churnNote:
+            "Baseline import (Dec 3, 2026): partial historical counts only — below core sample gates, no DNSSEC/overblock suite, no composite score. Not comparable to a full run.",
+          // Baseline counts are historical, but subscores are computed with
+          // the current formula at import time — label it with that version;
+          // the UI still shows baseline imports as their own era.
           scoringVersion: SCORING_VERSION,
           sampleDate: BASELINE_DATE,
           sampleSetId: "baseline-2026-12-03",

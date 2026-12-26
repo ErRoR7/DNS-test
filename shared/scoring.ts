@@ -19,11 +19,11 @@ export const DNSSEC_INVALID: string[] = [
  * change).
  *
  *  - v1/v2: legacy/baseline formulas.
- *  - v3: TWO different formulas share this number. The formula changed on
- *    2026-12-08 (commit bfb0736) without a version bump, so v3 runs before
- *    that date and v3 runs from that date onward are NOT comparable either;
- *    any trend crossing 2026-12-08 shows a fake jump. Treat pre/post
- *    2026-12-08 v3 as separate series.
+ *  - v3: TWO different formulas share this number. The formula changed at
+ *    2026-12-08T04:04:18Z (commit bfb0736) without a version bump, so v3
+ *    runs before that instant and v3 runs from that instant onward are NOT
+ *    comparable either; any trend crossing it shows a fake jump. Treat
+ *    pre/post-change v3 as separate series (see scoringEraFor).
  *  - v4 (current): NRD weight cut to its evidence (best observed NRD block
  *    rate 4.5%, mean 0.57% — at v3 weights it was dead weight capping the
  *    threats track near 85 and no Security-Only resolver could pass 60);
@@ -31,8 +31,37 @@ export const DNSSEC_INVALID: string[] = [
  *    fraction instead of the 10/5/0 coin flip. Overblock penalty always
  *    applies and an under-tested overblock suite flags the run partial.
  *    Threats-track security subscore now decomposes the composite.
+ *    Missing-component handling was tightened before any v4 run was stored
+ *    (data.json held zero v4 runs, verified 2026-12-26, so this tweak
+ *    rewrites no stored score and needs no v5): an unmeasured NRD/DNSSEC
+ *    component earns 0 of its weight instead of being renormalized away,
+ *    which used to inflate partial runs above their complete-run score.
  */
 export const SCORING_VERSION = 4;
+
+/** Instant the v3 formula changed without a scoring_version bump. */
+export const V3_FORMULA_CHANGE_AT = "2026-12-08T04:04:18Z";
+
+/**
+ * Scoring-era label for a stored run. The v3 formula changed at
+ * V3_FORMULA_CHANGE_AT without a version bump, so v3 splits into two
+ * non-comparable eras at that exact instant (not at UTC midnight — runs
+ * earlier on 2026-12-08 are still the old formula). Baseline imports are
+ * their own era: historical partial counts, never comparable to a full run
+ * even when the import-time formula version matches. Scores must not be
+ * trended/compared across an era break as if they were one series.
+ */
+export function scoringEraFor(scoringVersion: number, createdAt: string, isBaseline = false): string {
+  if (isBaseline) return `v${scoringVersion} baseline (partial)`;
+  if (scoringVersion === 3) {
+    const t = Date.parse(createdAt);
+    if (Number.isNaN(t)) return "v3 (era unknown)";
+    return t < Date.parse(V3_FORMULA_CHANGE_AT)
+      ? "v3 (pre-Dec 8 04:04 UTC formula)"
+      : "v3 (post-Dec 8 04:04 UTC formula)";
+  }
+  return `v${scoringVersion}`;
+}
 
 /** v4 component weights (points of 100). Each track sums to 100. */
 export const SCORE_WEIGHTS = {
@@ -84,7 +113,8 @@ export interface DnssecProbeCounts {
  * swing a composite by 5–11 points overnight). The multiplicative form also
  * means a resolver that breaks signed domains earns no credit for rejecting
  * broken ones. Returns null when either side got no answers at all (component
- * unmeasured → excluded and the rest renormalized, status partial).
+ * unmeasured → earns 0 of its 10 points, status partial; never renormalized
+ * away, which would reward not measuring it).
  */
 export function dnssecPointsFromProbes(c: DnssecProbeCounts): number | null {
   if (c.validTotal <= 0 || c.invalidTotal <= 0) return null;
@@ -151,8 +181,9 @@ export interface ScoreResult {
    * Security subscore. Privacy track: malware+NRD+DNSSEC points (max 30).
    * Threats track: the full composite decomposition (max 100), so
    * security + (privacy ?? 0) = pre-penalty composite on both tracks.
-   * When a component is unmeasured, subscores are renormalized by the same
-   * factor as the composite so the decomposition still sums.
+   * Denominators are the full track weights and never shrink: an unmeasured
+   * component earns 0 of its weight, so a partial run's attainable maximum
+   * drops by that weight instead of the rest being scaled up to hide it.
    */
   security: number;
   /** Ads+trackers points (max 70); null on the threats track. */
@@ -218,25 +249,27 @@ export function computeScore(inp: ScoreInput): ScoreResult {
   if (!overblockOk) flags.push("overblock-undertested");
   if (inp.scope === "Family") flags.push("family-scope-privacy-track");
 
-  // Component points actually measured; unmeasured NRD/DNSSEC are excluded
-  // and the remainder renormalized to 100 (status partial).
+  // No renormalization (no-inflate rule): an unmeasured NRD/DNSSEC component
+  // earns 0 of its weight and the run is flagged partial. Scaling the rest
+  // up to 100 rewarded missing data — e.g. a threats run scoring 62 complete
+  // (60% malware, 20% NRD, DNSSEC 10) scored 64 with NRD unmeasured. Under
+  // this rule the same run scores 61, and a partial score can never exceed
+  // the score the measured components alone earned. Subscore denominators
+  // stay at the full track maxima (30/70 privacy, 100 threats) for the same
+  // reason: the shortfall is visible, not divided away.
   let securityRaw: number;
   let privacyRaw: number | null;
-  let available: number;
   if (inp.track === "threats") {
     const tw = SCORE_WEIGHTS.threats;
     securityRaw = tw.malware * malwareRate + (nrdOk ? tw.nrd * nrdRate : 0) + (dnssecOk ? dnssecPts : 0);
     privacyRaw = null;
-    available = tw.malware + (nrdOk ? tw.nrd : 0) + (dnssecOk ? tw.dnssec : 0);
   } else {
     const pw = SCORE_WEIGHTS.privacy;
     privacyRaw = pw.ads * adsRate + pw.trackers * trackersRate;
     securityRaw = pw.malware * malwareRate + (nrdOk ? pw.nrd * nrdRate : 0) + (dnssecOk ? dnssecPts : 0);
-    available = pw.ads + pw.trackers + pw.malware + (nrdOk ? pw.nrd : 0) + (dnssecOk ? pw.dnssec : 0);
   }
-  const factor = available > 0 ? 100 / available : 1;
-  const security = round1(securityRaw * factor);
-  const privacy = privacyRaw === null ? null : round1(privacyRaw * factor);
+  const security = round1(securityRaw);
+  const privacy = privacyRaw === null ? null : round1(privacyRaw);
   const performance: number | null = null;
   const base = { security, privacy, performance, track: inp.track, scoringVersion: SCORING_VERSION, flags };
 
@@ -273,7 +306,7 @@ export function computeScore(inp: ScoreInput): ScoreResult {
   }
 
   const partial = !(nrdOk && dnssecOk && overblockOk) || smallSample;
-  const composite = (securityRaw + (privacyRaw ?? 0)) * factor;
+  const composite = securityRaw + (privacyRaw ?? 0);
 
   // Overblock penalty always applies: a blocked Tier-1 service is an observed
   // fact regardless of how many were tested. (Previously the penalty silently

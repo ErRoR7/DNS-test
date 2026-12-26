@@ -343,6 +343,64 @@ export async function dohPost(
   }
 }
 
+/**
+ * Verifies and parses a DNS-JSON (application/dns-json) response, mirroring
+ * the browser runner's checks and the wire parser's strictness. A response
+ * that cannot be tied to the query is a parse ERROR, never an answer:
+ * previously a missing `Status` defaulted to rcode 0 and a missing/mismatched
+ * `Question` was ignored, so an empty or wrong-question JSON body classified
+ * as NOERROR/NODATA = "blocked" — crediting the resolver with a block it
+ * never made. TC=true surfaces as `truncated` so classify() maps it to
+ * error, exactly like a wire TC bit.
+ */
+export function parseDohJsonAnswer(data: unknown, name: string, qtype: number, status?: number): DnsAnswer {
+  const fail = (msg: string): never => {
+    throw new DohError(`DNS JSON ${msg}`, { kind: "parse", status });
+  };
+  if (!data || typeof data !== "object" || Array.isArray(data)) fail("response is not an object");
+  const d = data as {
+    Status?: unknown;
+    TC?: unknown;
+    AD?: unknown;
+    Question?: unknown;
+    Answer?: unknown;
+  };
+  if (typeof d.Status !== "number" || !Number.isInteger(d.Status) || d.Status < 0) {
+    fail("response has no valid Status (rcode)");
+  }
+  if (d.TC !== undefined && typeof d.TC !== "boolean") fail("response TC is not a boolean");
+  if (!Array.isArray(d.Question) || d.Question.length === 0) fail("response has no Question echo");
+  const q = (d.Question as unknown[])[0] as { name?: unknown; type?: unknown } | null;
+  const norm = (n: string) => n.replace(/\.$/, "").toLowerCase();
+  if (!q || typeof q.name !== "string" || typeof q.type !== "number" || norm(q.name) !== norm(name) || q.type !== qtype) {
+    fail(
+      `question mismatch: expected ${name}/${qtype}, got ${
+        q && typeof q.name === "string" ? q.name : "?"
+      }/${q && typeof q.type === "number" ? q.type : "?"}`,
+    );
+  }
+  if (d.Answer !== undefined && !Array.isArray(d.Answer)) fail("response Answer is not an array");
+  const answers = (Array.isArray(d.Answer) ? d.Answer : []).filter(
+    (a): a is { type: number; data: string } =>
+      !!a && typeof a === "object" && typeof (a as { type?: unknown }).type === "number" &&
+      typeof (a as { data?: unknown }).data === "string",
+  );
+  const ips = answers.filter((a) => a.type === qtype && (qtype === 1 || qtype === 28)).map((a) => a.data);
+  const cnames = answers.filter((a) => a.type === 5).map((a) => a.data.replace(/\.$/, "").toLowerCase());
+  const txts = answers.filter((a) => a.type === 16).map((a) => a.data.replace(/^"|"$/g, ""));
+  return {
+    rcode: d.Status as number,
+    ad: typeof d.AD === "boolean" ? d.AD : undefined,
+    truncated: d.TC === true,
+    question: { name: norm(name), qtype, qclass: 1 },
+    ips,
+    cnames,
+    txts,
+    ede: [],
+    nsid: null,
+  };
+}
+
 export async function dohJsonGet(
   url: string,
   name: string,
@@ -358,22 +416,13 @@ export async function dohJsonGet(
     MAX_DOH_RESPONSE_BYTES,
     opts?.pinnedIps,
   );
-  let data: { Status?: number; AD?: boolean; Answer?: Array<{ type: number; data: string }> };
+  let data: unknown;
   try {
-    data = JSON.parse(new TextDecoder().decode(bytes)) as typeof data;
+    data = JSON.parse(new TextDecoder().decode(bytes)) as unknown;
   } catch (e) {
     throw new DohError(e instanceof Error ? e.message : String(e), { kind: "parse", status });
   }
-  const ips = (data.Answer ?? [])
-    .filter((a) => a.type === qtype && (qtype === 1 || qtype === 28))
-    .map((a) => a.data);
-  const cnames = (data.Answer ?? [])
-    .filter((a) => a.type === 5)
-    .map((a) => a.data.replace(/\.$/, "").toLowerCase());
-  const txts = (data.Answer ?? [])
-    .filter((a) => a.type === 16)
-    .map((a) => a.data.replace(/^"|"$/g, ""));
-  return { rcode: data.Status ?? 0, ad: data.AD, ips, cnames, txts, ede: [], nsid: null };
+  return parseDohJsonAnswer(data, name, qtype, status);
 }
 
 export async function dohQuery(

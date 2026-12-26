@@ -435,6 +435,9 @@ async function executeRunInner(
       band: scored.band,
       scope: runScope,
       scoreStatus: scored.status,
+      // Persist the scoring caveats with the run (partial reasons, Family
+      // scope) instead of dropping them after computing the status.
+      scoreFlags: JSON.stringify(scored.flags),
       customBlocked: custom ? custom.blocked : null,
       customTested: custom ? custom.tested : null,
       sampleDate,

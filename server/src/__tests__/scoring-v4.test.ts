@@ -83,12 +83,14 @@ describe("scoring v4", () => {
     expect(perfect.score).toBe(95);
   });
 
-  it("partial renormalization keeps subscores summing to the composite", () => {
+  it("missing components earn 0 and never inflate a partial score", () => {
+    // DNSSEC unmeasured: 85 malware + 5 NRD + 0 DNSSEC = 90, not a
+    // renormalized 100. Denominator stays 100; the gap stays visible.
     const r = computeScore({ ...base, track: "threats", scope: "Security-Only", dnssecPoints: null });
     expect(r.status).toBe("partial");
     expect(r.flags).toContain("dnssec-unmeasured");
-    expect(r.score).toBe(100);
-    expect(r.security).toBe(100);
+    expect(r.score).toBe(90);
+    expect(r.security).toBe(90);
   });
 
   it("DNSSEC credit is smoothed by probe fraction, not 10/5/0", () => {

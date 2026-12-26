@@ -24,9 +24,10 @@ export function MethodologyView() {
           <li>
             <strong>Versioning:</strong> Every run carries a <code>scoring_version</code>; stored scores are never
             rewritten when the formula changes, so trends must not mix versions. Note that <strong>v3 spans two
-            formulas</strong>: the formula changed on 2026-12-08 without a version bump, so v3 runs before and after
-            that date are not comparable either — a trend crossing 2026-12-08 (or crossing into v4) shows a formula
-            change, not a resolver change.
+            formulas</strong>: the formula changed at 2026-12-08 04:04:18 UTC without a version bump, so v3 runs
+            before and after that instant are not comparable either (runs earlier on Dec 8 are still the old
+            formula) — a trend crossing that instant (or crossing into v4, or a partial baseline import) shows a
+            formula change, not a resolver change.
           </li>
           <li>
             <strong>Why NRD shrank in v4:</strong> Across all measured runs the best NRD block rate ever observed was
@@ -59,7 +60,8 @@ export function MethodologyView() {
             10 × (valid signed domains resolved ÷ valid probes answered) × (broken-signature domains rejected with
             SERVFAIL ÷ invalid probes answered), so each probe moves the score by a fraction instead of the old
             10/5/0 cliff that swung composites by 5–11 points overnight on one flaky domain. If either side gets no
-            answers at all, DNSSEC is excluded and the remaining components are renormalized (status: partial).
+            answers at all, DNSSEC is unmeasured and earns 0 of its 10 points (status: partial) — the remaining
+            components are never scaled up to hide the gap.
           </li>
           <li>
             <strong>Overblocking:</strong> −5.0 pts per blocked Tier-1 core service, −1.5 pts per Tier-2 service,
@@ -68,10 +70,13 @@ export function MethodologyView() {
             composite score (&ldquo;High overblock&rdquo;).
           </li>
           <li>
-            <strong>Partial / incomplete:</strong> A component below its minimum sample (NRD, DNSSEC, overblock) is
-            excluded/renormalized or flagged and the run is marked partial; a core category below its minimum
-            withholds the score (incomplete). Browser and My-DNS quick runs use the same v4 formula with smaller
-            explicit sample gates and are always flagged partial (small sample).
+            <strong>Partial / incomplete:</strong> A component below its minimum sample (NRD, DNSSEC) earns 0 of
+            its weight — missing data never inflates a score — and the run is marked partial with a machine-readable
+            flag; subscore denominators stay at the full track maxima (30/70, or 100 on the threats track) so the
+            shortfall stays visible. A core category below its minimum withholds the score (incomplete). Browser
+            and My-DNS quick runs use the same v4 formula with smaller explicit sample gates and are always flagged
+            partial (small sample). Imported Dec 3 baseline runs are partial historical counts with no composite
+            score and are labeled as their own era.
           </li>
           <li>
             <strong>Error penalty:</strong> Scored blocking-category error rate ≤ 2% → 0; 2–15% →
@@ -86,7 +91,9 @@ export function MethodologyView() {
           </li>
           <li>
             <strong>Bands &amp; grades:</strong> 85–100 Excellent · 70–84 Strong · 55–69 Moderate · 40–54 Limited · 0–39
-            Minimal. Letter grades (A+ ≥90, A ≥82, B+ ≥74, B ≥66, C ≥55, D ≥40, F &lt;40) are display-only.
+            Minimal. Letter grades (A+ ≥90, A ≥82, B+ ≥74, B ≥66, C ≥55, D ≥40, F &lt;40) are display-only. Wherever
+            a band is shown it carries its scope caveat (Family: privacy track, adult-content filtering not scored;
+            Security-Only: threats track).
           </li>
         </ul>
       </section>

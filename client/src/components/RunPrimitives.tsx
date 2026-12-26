@@ -11,6 +11,7 @@ import {
   letterGrade,
   pct,
   reliabilityPct,
+  runBandLabel,
   safeAccuracyPct,
   scoreLabel,
   scoringEra,
@@ -60,14 +61,17 @@ export function ScoreBadge({ run, large }: { run: Run; large?: boolean }) {
   if (run.score === null) {
     return <span className="chip">{scoreLabel(run)}</span>;
   }
+  // Band always carries its scope caveat (Family: privacy track, adult
+  // content not scored; Security-Only: threats track) — never the bare band.
+  const label = runBandLabel(run);
   return (
     <span className="score-inline">
       <span className={`score-num${large ? " large" : ""}`} style={{ color: bandColor(run.band) }}>
         {run.score}
       </span>
-      {run.band && (
-        <span className="mono" style={{ fontSize: 11, color: bandColor(run.band) }}>
-          {run.band}
+      {label && (
+        <span className="mono" style={{ fontSize: 11, color: bandColor(run.band), overflowWrap: "anywhere" }}>
+          {label}
         </span>
       )}
       <GradeChip score={run.score} />
@@ -88,12 +92,14 @@ export function StatusBadges({ run }: { run: Run }) {
       ) : (
         <span className="chip">{run.scope || "—"}</span>
       )}
-      {run.score !== null && (
+      {(run.score !== null || run.is_baseline) && (
         <span className="chip" title="Scoring formula era — scores are not directly comparable across era breaks">
           {scoringEra(run)}
         </span>
       )}
-      {run.score_status === "partial" && <span className="chip chip-amber">PARTIAL</span>}
+      {(run.score_status === "partial" || (run.is_baseline && run.score_status === "legacy")) && (
+        <span className="chip chip-amber">PARTIAL</span>
+      )}
       {(run.score_status === "incomplete" || (run.score === null && run.is_baseline)) &&
         run.score_status !== "control" && <span className="chip chip-amber">INCOMPLETE</span>}
       {run.degraded && <span className="chip chip-red">DEGRADED</span>}
@@ -108,7 +114,14 @@ export function StatusBadges({ run }: { run: Run }) {
           {run.throttle_retries} THROTTLE RETR{run.throttle_retries === 1 ? "Y" : "IES"}
         </span>
       )}
-      {run.is_baseline && <span className="chip chip-amber">LEGACY v1 · Dec 3</span>}
+      {run.is_baseline && (
+        <span
+          className="chip chip-amber"
+          title="Imported Dec 3, 2026 baseline: partial historical counts only (no DNSSEC/overblock suite, below core sample gates), so no composite score. Not comparable to a full run."
+        >
+          BASELINE · PARTIAL · Dec 3
+        </span>
+      )}
       {run.is_custom && <span className="chip">CUSTOM</span>}
     </span>
   );

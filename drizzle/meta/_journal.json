@@ -71,6 +71,13 @@
       "when": 1796367923280,
       "tag": "0010_add_latency_warm_median",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1798294051706,
+      "tag": "0011_add_score_flags",
+      "breakpoints": true
     }
   ]
 }

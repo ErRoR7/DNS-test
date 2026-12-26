@@ -53,28 +53,34 @@ implementation is `shared/scoring.ts`; this section mirrors it.
   rejected / tested)` — partial credit instead of the old 10/5/0 cliff.
   NRD's weight was cut in v4 (2 privacy / 5 threats, from 5 / 15) because
   observed NRD block rates are tiny (best ever 4.5%); the freed points moved
-  to malware. When NRD or DNSSEC was not measured, the remaining weights are
-  renormalized to 100 and the run is marked partial (an under-tested
-  overblock suite also flags partial, but its penalty still applies). Runs with too few core samples, an error rate
-  over 15%, or heavy tier-1 overblocking get no composite score.
+  to malware. When NRD or DNSSEC was not measured, that component earns 0 of
+  its weight and the run is marked partial — the remaining weights are never
+  renormalized/scaled up, so missing data cannot inflate a score above what
+  the measured components earned (an under-tested overblock suite also flags
+  partial, but its penalty still applies). Runs with too few core samples, an
+  error rate over 15%, or heavy tier-1 overblocking get no composite score.
 - **Overblock** penalty: `min(30, 5×tier1_blocked + 1.5×tier2_blocked)`.
   **Error** penalty scales from 0 at a 2% error rate to 10 at 15%.
 - Sub-scores: on the privacy track, Security = `18×malware + 2×NRD + DNSSEC`
   (max 30) and Privacy = `35×ads + 35×trackers` (max 70); on the threats
   track, Security is the full pre-penalty composite decomposition (max 100).
+  Denominators never shrink for partial runs — an unmeasured component just
+  leaves its points unearned.
 - Family-scope resolvers also block adult content / enforce safe search, but
   are scored on the privacy-track formula — the band does not measure
-  family-filtering quality.
+  family-filtering quality, and is labeled with that caveat wherever shown.
 - Latency is measured in a dedicated probe phase (connect, cached, warm
   repeat, uncached, NSID PoP) and reported as informational (0 points).
 - **Noise:** daily resampling swings scores by about **±7 points**, so
   differences under ~7 points are within measurement noise.
-- **Version note:** the v3 formula changed on Dec 8, 2026 without a
-  `scoring_version` bump, so stored v3 runs span two formulas (pre- and
-  post–Dec 8). The UI labels each run's scoring era and breaks trend lines at
-  era changes; scores are not directly comparable across a break. v4
-  (above) supersedes v3 — runs scored under it carry `scoring_version: 4`,
-  and stored v3 runs are never rewritten.
+- **Version note:** the v3 formula changed at 2026-12-08 04:04:18 UTC
+  without a `scoring_version` bump, so stored v3 runs span two formulas
+  (before vs. from that instant; runs earlier on Dec 8 are still the old
+  formula). The UI labels each run's scoring era and breaks trend lines at
+  era changes; scores are not directly comparable across a break. Imported
+  Dec 3 baseline runs are partial historical counts with no composite score,
+  labeled as their own era. v4 (above) supersedes v3 — runs scored under it
+  carry `scoring_version: 4`, and stored v3 runs are never rewritten.
 
 The My DNS leak test uses [ipleak.net](https://ipleak.net) detection
 endpoints: running it sends your public IP and DNS resolver addresses to

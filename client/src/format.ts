@@ -1,3 +1,4 @@
+import { bandLabelFor, scoringEraFor } from "../../shared/scoring";
 import type { Run } from "../../shared/types";
 
 export const GROUPS = [
@@ -85,10 +86,26 @@ export function latencyBand(ms: number | null): { label: string; color: string }
 export function scoreLabel(run: Run): string {
   if (run.score !== null) return String(run.score);
   if (run.score_status === "control" || run.scope === "Control") return "Control";
+  // Baseline imports are partial historical counts with no composite score;
+  // label them distinctly instead of a generic Legacy/Incomplete. Covers
+  // both current imports (score_status "partial") and older stored/snapshot
+  // rows still carrying "legacy".
+  if (run.is_baseline) return "Baseline (partial)";
   if (run.score_status === "unreliable") return "Unreliable";
   if (run.score_status === "high-overblock") return "High overblock";
   if (run.score_status === "legacy") return "Legacy";
   return "Incomplete";
+}
+
+/**
+ * Band text for display, with its scope caveat attached. Family resolvers
+ * are scored on the privacy track (adult-content filtering not measured) and
+ * Security-Only on the threats track, so the bare band must never be shown
+ * without that qualifier — every band display goes through here.
+ */
+export function runBandLabel(run: Pick<Run, "score" | "band" | "scope">): string | null {
+  if (run.score !== null) return bandLabelFor(run.score, run.scope);
+  return run.band;
 }
 
 export function letterGrade(score: number | null): string | null {
@@ -262,15 +279,14 @@ export function buildRunsCsv(runs: Run[]): string {
 }
 
 /**
- * Scoring-era label for a run. The v3 formula changed on 2026-12-08 without a
- * scoring_version bump, so v3 runs split into two non-comparable eras; v4 is
- * the next formula. Scores must not be trended/compared across an era break
- * as if they were one series.
+ * Scoring-era label for a run. The v3 formula changed at
+ * 2026-12-08T04:04:18Z without a scoring_version bump, so v3 runs split into
+ * two non-comparable eras at that instant (runs earlier on Dec 8 are still
+ * the old formula); v4 is the next formula, and baseline imports are their
+ * own partial era. Scores must not be trended/compared across an era break
+ * as if they were one series. Logic lives in shared/scoring (scoringEraFor)
+ * so client and server agree on the split.
  */
-export function scoringEra(run: Pick<Run, "scoring_version" | "created_at">): string {
-  if (run.scoring_version >= 4) return `v${run.scoring_version}`;
-  if (run.scoring_version === 3) {
-    return run.created_at < "2026-12-08" ? "v3 (pre-Dec 8 formula)" : "v3 (post-Dec 8 formula)";
-  }
-  return `v${run.scoring_version}`;
+export function scoringEra(run: Pick<Run, "scoring_version" | "created_at" | "is_baseline">): string {
+  return scoringEraFor(run.scoring_version, run.created_at, run.is_baseline);
 }

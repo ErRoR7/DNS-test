@@ -28,6 +28,11 @@ export const testRuns = sqliteTable("test_runs", {
   band: text("band"),
   scope: text("scope").notNull().default(""),
   scoreStatus: text("score_status").notNull().default("complete"),
+  // JSON array of machine-readable scoring flags from computeScore
+  // (small-sample, nrd-undertested, dnssec-unmeasured, overblock-undertested,
+  // family-scope-privacy-track, baseline-partial). Null on rows stored
+  // before this column existed — unknown, not "no flags".
+  scoreFlags: text("score_flags"),
   tier1Blocked: integer("tier1_blocked").notNull().default(0),
   tier1Tested: integer("tier1_tested").notNull().default(0),
   tier2Blocked: integer("tier2_blocked").notNull().default(0),
