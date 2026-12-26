@@ -7,6 +7,7 @@ import {
   defaultCompareKeys,
   groupTrackFor,
   groupedProvidersForCompare,
+  letterGrade,
   pct as calcPct,
   phishingCounts,
   protocolPoints,
@@ -27,6 +28,15 @@ function fmtMs(ms: number | null | undefined): string {
 function fmtPct(blocked: number, tested: number): string {
   const p = calcPct(blocked, tested);
   return p == null ? "—" : `${p}%`;
+}
+
+/** Non-color cue for best-in-group cells (tint alone fails color-vision). */
+function BestMark() {
+  return (
+    <span className="cell-best-mark" aria-label="best in its era and track group" title="Best in its era + track group">
+      ★<span className="sr-only"> best in group</span>
+    </span>
+  );
 }
 
 interface CompareViewProps {
@@ -200,7 +210,7 @@ export function CompareView({
                     onClick={() => toggleKey(p.key)}
                     title={active ? "Remove from comparison" : "Add to comparison (max 4)"}
                   >
-                    {p.label}{score != null ? ` \u00b7 ${score}` : ""}
+                    <span className="chip-label">{p.label}</span>{score != null && <span className="chip-score">{score}</span>}
                   </button>
                 );
               })}
@@ -209,13 +219,19 @@ export function CompareView({
         ))}
       </div>
 
-      <div className="card table-wrap">
+      <p className="compare-scroll-hint" aria-hidden="true">Swipe sideways to see all resolvers →</p>
+      <div
+        className="card table-wrap compare-table-wrap"
+        tabIndex={0}
+        role="region"
+        aria-label="Resolver comparison table, scrollable"
+      >
         <table className="data-table compare-table">
           <thead>
             <tr>
-              <th style={{ minWidth: 165 }}>Metric</th>
+              <th scope="col" className="compare-metric-head">Metric</th>
               {cols.map((col) => (
-                <th key={col.provider.key} style={{ minWidth: 190 }}>
+                <th scope="col" key={col.provider.key} className="compare-provider-head">
                   <div className="compare-col-head">
                     <strong>{col.provider.label}</strong>
                     <span className="muted small">{eraLabel(col)}</span>
@@ -243,6 +259,7 @@ export function CompareView({
             </tr>
           </thead>
           <tbody>
+            <tr className="compare-section-row"><th scope="rowgroup" colSpan={cols.length + 1}>Score &amp; latency</th></tr>
             <tr>
               <td><strong>Overall Score</strong></td>
               {cols.map(({ provider, run }) => {
@@ -250,9 +267,13 @@ export function CompareView({
                 return (
                   <td key={provider.key} className={isBest ? "cell-best" : ""}>
                     {run?.score != null ? (
-                      <span className="score-pill" style={{ color: scoreColor(run.score), borderColor: scoreColor(run.score) }}>
-                        {run.score} · {runBandLabel(run) ?? "—"}
+                      <>
+                      <span className="score-pill compare-score-pill" style={{ color: scoreColor(run.score), borderColor: scoreColor(run.score) }}>
+                        <span className="compare-score-num">{run.score}</span>
+                        <span>{letterGrade(run.score)} · {runBandLabel(run) ?? "—"}</span>
                       </span>
+                      {isBest && <BestMark />}
+                      </>
                     ) : (
                       <span className="muted">{run ? scoreLabel(run) : "Not tested"}</span>
                     )}
@@ -270,6 +291,7 @@ export function CompareView({
                     {run?.latency_p95_ms != null && (
                       <div className="muted small">p95: {fmtMs(run.latency_p95_ms)}</div>
                     )}
+                    {isBest && <BestMark />}
                   </td>
                 );
               })}
@@ -283,6 +305,7 @@ export function CompareView({
                 </td>
               ))}
             </tr>
+            <tr className="compare-section-row"><th scope="rowgroup" colSpan={cols.length + 1}>Blocking</th></tr>
             <tr>
               <td>Ads Blocked</td>
               {cols.map(({ provider, run }) => {
@@ -291,7 +314,7 @@ export function CompareView({
                   <td key={provider.key} className={isBest ? "cell-best" : ""}>
                     {run ? (
                       <>
-                        <strong>{fmtPct(run.ads_blocked, run.ads_tested)}</strong>
+                        <strong>{fmtPct(run.ads_blocked, run.ads_tested)}</strong>{isBest && <BestMark />}
                         <span className="muted small"> ({run.ads_blocked}/{run.ads_tested})</span>
                       </>
                     ) : (
@@ -309,7 +332,7 @@ export function CompareView({
                   <td key={provider.key} className={isBest ? "cell-best" : ""}>
                     {run ? (
                       <>
-                        <strong>{fmtPct(run.trackers_blocked, run.trackers_tested)}</strong>
+                        <strong>{fmtPct(run.trackers_blocked, run.trackers_tested)}</strong>{isBest && <BestMark />}
                         <span className="muted small"> ({run.trackers_blocked}/{run.trackers_tested})</span>
                       </>
                     ) : (
@@ -327,7 +350,7 @@ export function CompareView({
                   <td key={provider.key} className={isBest ? "cell-best" : ""}>
                     {run ? (
                       <>
-                        <strong>{fmtPct(run.malware_blocked, run.malware_tested)}</strong>
+                        <strong>{fmtPct(run.malware_blocked, run.malware_tested)}</strong>{isBest && <BestMark />}
                         <span className="muted small"> ({run.malware_blocked}/{run.malware_tested})</span>
                       </>
                     ) : (
@@ -346,7 +369,7 @@ export function CompareView({
                   <td key={provider.key} className={isBest ? "cell-best" : ""}>
                     {counts && counts.tested > 0 ? (
                       <>
-                        <strong>{fmtPct(counts.blocked, counts.tested)}</strong>
+                        <strong>{fmtPct(counts.blocked, counts.tested)}</strong>{isBest && <BestMark />}
                         <span className="muted small"> ({counts.blocked}/{counts.tested})</span>
                       </>
                     ) : (
@@ -365,7 +388,7 @@ export function CompareView({
                   <td key={provider.key} className={isBest ? "cell-best" : ""}>
                     {counts && counts.tested > 0 ? (
                       <>
-                        <strong>{fmtPct(counts.blocked, counts.tested)}</strong>
+                        <strong>{fmtPct(counts.blocked, counts.tested)}</strong>{isBest && <BestMark />}
                         <span className="muted small"> ({counts.blocked}/{counts.tested})</span>
                       </>
                     ) : (
@@ -375,6 +398,7 @@ export function CompareView({
                 );
               })}
             </tr>
+            <tr className="compare-section-row"><th scope="rowgroup" colSpan={cols.length + 1}>Quality</th></tr>
             <tr>
               <td>Correctness Passed</td>
               {cols.map(({ provider, run }) => {
@@ -384,7 +408,7 @@ export function CompareView({
                   <td key={provider.key} className={isBest ? "cell-best" : ""}>
                     {counts && counts.tested > 0 ? (
                       <>
-                        <strong>{fmtPct(counts.blocked, counts.tested)}</strong>
+                        <strong>{fmtPct(counts.blocked, counts.tested)}</strong>{isBest && <BestMark />}
                         <span className="muted small"> ({counts.blocked}/{counts.tested})</span>
                       </>
                     ) : (
@@ -478,6 +502,7 @@ export function CompareView({
                 </td>
               ))}
             </tr>
+            <tr className="compare-section-row"><th scope="rowgroup" colSpan={cols.length + 1}>Setup endpoints</th></tr>
             <tr>
               <td>DoH Endpoint</td>
               {cols.map(({ provider }) => (
@@ -528,7 +553,7 @@ export function CompareView({
                     ].filter((r) => r.value);
                     if (rows.length === 0) return <span className="mono small">—</span>;
                     return rows.map((r) => (
-                      <div key={r.label} style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <div key={r.label} className="compare-ip-row">
                         <span className="mono small">
                           {r.label}: {r.value}
                         </span>
