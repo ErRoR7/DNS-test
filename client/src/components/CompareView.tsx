@@ -183,18 +183,33 @@ export function CompareView({
           </div>
         </div>
 
-        {pickerSections.map((section) => (
+        {pickerSections.map((section) => {
+          const isActiveGroup = activeGroup === section.key;
+          const topScore = section.providers.reduce<number | null>((best, p) => {
+            const score = latestByKey.get(p.key)?.score;
+            return score != null && (best === null || score > best) ? score : best;
+          }, null);
+          return (
           <div key={section.key} className="compare-picker-group">
             <h3 className="compare-picker-group-title">
               <button
                 type="button"
-                aria-pressed={activeGroup === section.key}
-                className={`compare-group-heading ${activeGroup === section.key ? "compare-group-heading-active" : ""}`}
+                aria-pressed={isActiveGroup}
+                aria-label={`Compare the top 2 ${section.header} resolvers`}
+                className={`compare-group-heading ${isActiveGroup ? "compare-group-heading-active" : ""}`}
                 onClick={() => onSelectKeys(topGroupCompareKeys(providers, latestByKey, section.key))}
                 title={`Compare the top 2 ${section.header} resolvers`}
               >
-                {section.header}
-                <span className="compare-group-heading-hint">top 2</span>
+                <span className="compare-group-heading-main">
+                  <span className="compare-group-heading-name">{section.header}</span>
+                  <span className="compare-group-heading-meta">
+                    {section.providers.length} resolver{section.providers.length === 1 ? "" : "s"}
+                    {topScore != null && <> · top score {topScore}</>}
+                  </span>
+                </span>
+                <span className="compare-group-heading-action" aria-hidden="true">
+                  {isActiveGroup ? "✓ Comparing top 2" : <>Compare top 2 <span className="compare-group-heading-chevron">›</span></>}
+                </span>
               </button>
             </h3>
             <div className="compare-picker" role="group" aria-label={`${section.header} resolvers to compare (pick 2 to 4)`}>
@@ -216,7 +231,8 @@ export function CompareView({
               })}
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
 
       <p className="compare-scroll-hint" aria-hidden="true">Swipe sideways to see all resolvers →</p>
