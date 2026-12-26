@@ -146,6 +146,22 @@
         "secondaryIpv6": "2606:1a40:1::38"
       },
       {
+        "key": "x-1hosts-pro",
+        "label": "1Hosts — Pro (via Control D)",
+        "group": "privacy",
+        "dohUrl": "https://freedns.controld.com/x-1hosts-pro",
+        "ips": "76.76.2.39 · 76.76.10.39",
+        "dot": "x-1hosts-pro.freedns.controld.com",
+        "note": "1Hosts Pro community blocklist hosted by Control D: ads, trackers, and malware, balanced between Lite and Xtra.",
+        "tier": null,
+        "scope": "All-in-One",
+        "host_group": "controld",
+        "primaryIp": "76.76.2.39",
+        "secondaryIp": "76.76.10.39",
+        "primaryIpv6": "2606:1a40::39",
+        "secondaryIpv6": "2606:1a40:1::39"
+      },
+      {
         "key": "x-1hosts-xtra",
         "label": "1Hosts — Xtra (via Control D)",
         "group": "privacy",
