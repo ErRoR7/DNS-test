@@ -5,6 +5,7 @@ import { CATALOG } from "../data/catalog";
 import {
   defaultCompareKeys,
   groupedProvidersForCompare,
+  groupedProvidersForTrends,
   leaderboardGroupOf,
   LEADERBOARD_GROUPS,
   selectLatestRuns,
@@ -172,5 +173,54 @@ describe("Shared DNS wire & scoring parity (client/server)", () => {
     expect(sections[1]!.providers.map((p) => p.key)).toEqual(["fam-a", "fam-b"]);
     // Default load: top 2 Privacy (not the higher-scoring Family/Unfiltered).
     expect(defaultCompareKeys(providers, latest)).toEqual(["priv-top", "priv-mid"]);
+  });
+
+  it("trends dropdown groups by group (incl. Family), ranked by latest score, 2+ runs only", () => {
+    const mkR = (
+      provider_key: string,
+      group_name: string,
+      scope: string,
+      score: number | null,
+      created_at: string,
+    ): Run =>
+      ({
+        provider_key,
+        label: provider_key,
+        group_name,
+        scope,
+        score,
+        score_status: "complete",
+        scoring_version: 5,
+        created_at,
+      }) as Run;
+    const runs = [
+      mkR("priv-low", "privacy", "All-in-One", 50, "2026-12-26T00:00:00Z"),
+      mkR("priv-low", "privacy", "All-in-One", 48, "2026-12-25T00:00:00Z"),
+      mkR("fam-a", "privacy", "Family", 87, "2026-12-26T00:00:00Z"),
+      mkR("fam-a", "providers", "Family", 40, "2026-12-20T00:00:00Z"),
+      mkR("priv-top", "privacy", "All-in-One", 81, "2026-12-26T00:00:00Z"),
+      mkR("priv-top", "privacy", "All-in-One", 79, "2026-12-25T00:00:00Z"),
+      mkR("threat-a", "threats", "Security-Only", 40, "2026-12-26T00:00:00Z"),
+      mkR("threat-a", "threats", "Security-Only", 38, "2026-12-25T00:00:00Z"),
+      mkR("unf-a", "unfiltered", "Control", 98, "2026-12-26T00:00:00Z"),
+      mkR("unf-a", "controls", "Control", null, "2026-12-20T00:00:00Z"),
+      // Single-run provider: no trend to plot, excluded.
+      mkR("one-run", "privacy", "All-in-One", 99, "2026-12-26T00:00:00Z"),
+    ];
+    const sections = groupedProvidersForTrends(runs);
+    expect(sections.map((s) => s.key)).toEqual(["privacy", "family", "threats", "unfiltered"]);
+    expect(sections.map((s) => s.header)).toEqual([
+      "Privacy & Ad Blocking",
+      "Family",
+      "Threat Blocking Only",
+      "Unfiltered (No Blocking)",
+    ]);
+    expect(sections[0]!.providers.map((p) => [p.key, p.score, p.count])).toEqual([
+      ["priv-top", 81, 2],
+      ["priv-low", 50, 2],
+    ]);
+    // Family scope wins over the privacy catalog group; latest run's score shown.
+    expect(sections[1]!.providers.map((p) => [p.key, p.score])).toEqual([["fam-a", 87]]);
+    expect(sections.flatMap((s) => s.providers.map((p) => p.key))).not.toContain("one-run");
   });
 });

@@ -248,6 +248,49 @@ export function groupedProvidersForCompare(
   return sections;
 }
 
+export interface TrendsProviderOption {
+  key: string;
+  label: string;
+  count: number;
+  score: number | null;
+}
+
+/**
+ * Providers for the Historical Trends dropdown: only providers with at
+ * least 2 runs (a trend needs two points), grouped in leaderboard order
+ * (Privacy, Family, Threat, Unfiltered) and ranked within each group by
+ * latest score descending (unscored last, label as tiebreak). Group and
+ * score come from the provider's latest selected run (selectLatestRuns),
+ * so legacy group_name values on old runs don't misfile anyone.
+ */
+export function groupedProvidersForTrends(
+  runs: Run[],
+): Array<{ key: string; header: string; providers: TrendsProviderOption[] }> {
+  const counts = new Map<string, number>();
+  for (const r of runs) counts.set(r.provider_key, (counts.get(r.provider_key) ?? 0) + 1);
+  const latest = selectLatestRuns(runs);
+  const options: Array<TrendsProviderOption & { group: string }> = [];
+  for (const [key, count] of counts) {
+    if (count < 2) continue;
+    const run = latest.get(key);
+    if (!run) continue;
+    options.push({ key, label: run.label, count, score: run.score, group: runTrack(run) });
+  }
+  const rank = (a: TrendsProviderOption, b: TrendsProviderOption) => {
+    if (a.score !== b.score) {
+      if (a.score === null) return 1;
+      if (b.score === null) return -1;
+      return b.score - a.score;
+    }
+    return a.label.localeCompare(b.label);
+  };
+  return LEADERBOARD_GROUPS.map((g) => ({
+    key: g.key,
+    header: g.header,
+    providers: options.filter((o) => o.group === g.key).sort(rank),
+  })).filter((s) => s.providers.length > 0);
+}
+
 /**
  * Default Compare selection when no URL selection is present: the top
  * Privacy & Ad Blocking resolvers by latest score (Compare needs at
