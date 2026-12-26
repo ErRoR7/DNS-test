@@ -1,8 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { Job, Provider, Run } from "../../../shared/types";
-import { dnssecLabel, fmtElapsed, fmtTime, groupHeader, pct, scoreLabel, scoringEra } from "../format";
-import { JobChip, RunStatsBlock, ScoreBadge } from "./RunPrimitives";
+import type { Provider, Run } from "../../../shared/types";
+import { dnssecLabel, fmtTime, groupHeader, pct, scoreLabel, scoringEra } from "../format";
+import { RunStatsBlock, ScoreBadge } from "./RunPrimitives";
 import { TrendsChart } from "./TrendsChart";
 
 interface ResolverModalProps {
@@ -11,11 +11,7 @@ interface ResolverModalProps {
   latestRun: Run;
   runs: Run[];
   activeSetId: string;
-  job?: Job;
-  queuePosition?: number;
-  nowMs: number;
   onClose: () => void;
-  onRerun: (run: Run) => void;
   onInspectRun: (runId: number) => void;
 }
 
@@ -64,11 +60,7 @@ export function ResolverModal({
   latestRun,
   runs,
   activeSetId,
-  job,
-  queuePosition,
-  nowMs,
   onClose,
-  onRerun,
   onInspectRun,
 }: ResolverModalProps) {
   const titleId = useId();
@@ -144,20 +136,11 @@ export function ResolverModal({
                 {latestRun.runner_config_version === "browser" && (
                   <span className="chip chip-accent">LIVE BROWSER</span>
                 )}
-                {job && <JobChip job={job} position={queuePosition} />}
                 {isOlderSnapshot && <span className="chip chip-amber">Older snapshot</span>}
               </div>
             </div>
 
             <div className="modal-actions">
-              <button
-                type="button"
-                className="btn btn-sm btn-primary"
-                disabled={!!job}
-                onClick={() => onRerun(latestRun)}
-              >
-                {job ? (job.status === "running" ? "Running…" : "Queued…") : "Re-run"}
-              </button>
               <button
                 type="button"
                 className="btn btn-sm"
@@ -181,41 +164,6 @@ export function ResolverModal({
         </div>
 
         <div className="modal-body">
-          {job && (job.status === "running" || job.status === "queued" || job.status === "failed") && (
-            <div
-              className={`modal-job-banner${job.status === "failed" ? " is-failed" : ""}`}
-              role="status"
-            >
-              {job.status === "running" ? (
-                <>
-                  <div className="mono" style={{ fontSize: 12 }}>
-                    Running — {job.phase || "starting"} · {job.queries_done}/{job.queries_total} ·{" "}
-                    {fmtElapsed(job.started_at, nowMs)}
-                  </div>
-                  {job.queries_total > 0 && (
-                    <div className="bar-track" style={{ marginTop: 6 }}>
-                      <div
-                        className="bar-fill"
-                        style={{
-                          width: `${Math.min(100, Math.round((job.queries_done / job.queries_total) * 100))}%`,
-                          background: "var(--accent)",
-                        }}
-                      />
-                    </div>
-                  )}
-                </>
-              ) : job.status === "queued" ? (
-                <div className="mono" style={{ fontSize: 12 }}>
-                  Queued #{queuePosition ?? "—"} in line
-                </div>
-              ) : (
-                <div className="mono" style={{ fontSize: 12 }}>
-                  Last test failed{job.error ? `: ${job.error}` : ""}
-                </div>
-              )}
-            </div>
-          )}
-
           {/* Resolver description & setup endpoints */}
           {(provider?.note || endpoints.length > 0 || latestRun.sample_set_id) && (
             <section className="modal-section" aria-label="Resolver details">

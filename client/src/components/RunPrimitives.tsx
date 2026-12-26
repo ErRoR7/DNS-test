@@ -1,4 +1,4 @@
-import type { Job, Run } from "../../../shared/types";
+import type { Run } from "../../../shared/types";
 import {
   bandColor,
   barColor,
@@ -17,21 +17,6 @@ import {
   scoringEra,
   wilson,
 } from "../format";
-
-export function JobChip({ job, position }: { job: Job; position?: number }) {
-  switch (job.status) {
-    case "running":
-      return <span className="chip chip-accent">RUNNING</span>;
-    case "queued":
-      return <span className="chip chip-amber">QUEUED{position ? ` · #${position}` : ""}</span>;
-    case "complete":
-      return <span className="chip">COMPLETE</span>;
-    case "failed":
-      return <span className="chip chip-red">FAILED</span>;
-    default:
-      return <span className="chip">CANCELLED</span>;
-  }
-}
 
 export function LatencyBandChip({ ms }: { ms: number | null }) {
   const band = latencyBand(ms);

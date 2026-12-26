@@ -4,9 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <!-- CSP: script-src 'self' (theme-init.js is external for this reason).
-         connect-src allows any https: because the static build talks DoH
-         directly to the 30 resolver endpoints, user-entered custom DoH /
-         CORS-proxy URLs, and ipleak.net for the leak test; localhost http
+         connect-src allows any https: for resolver/custom DoH and
+         CORS-proxy URLs used by browser-side validation; localhost http
          is allowed for a locally-run proxy. style-src needs
          'unsafe-inline' for React inline styles. No font-src hosts: system
          font stacks only. -->
@@ -17,7 +16,7 @@
     <meta name="color-scheme" content="dark light" />
     <meta
       name="description"
-      content="Benchmark and filter comparison for 30 public DNS-over-HTTPS (RFC 8484) resolvers and custom endpoints, scored on privacy and threat blocking. Runs server-side or live in your browser."
+      content="Benchmark and filter comparison for 30 public DNS-over-HTTPS (RFC 8484) resolvers, scored on privacy and threat blocking. Tests run via a daily GitHub snapshot workflow."
     />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="DNS Testing Tool — Public DoH Resolver Benchmark" />
@@ -37,13 +36,13 @@
     <title>DNS Testing Tool — Public DoH Resolver Benchmark</title>
     <script src="./assets/theme-init.js"></script>
     <link rel="stylesheet" href="./assets/main-a3jfjnkt.css" />
-    <script type="module" src="./assets/main-gwbbzst2.js"></script>
+    <script type="module" src="./assets/main-ams8nvpr.js"></script>
   </head>
   <body>
     <div id="root"></div>
     <noscript>
       <p style="font-family: system-ui, sans-serif; padding: 24px">
-        The DNS Testing Tool needs JavaScript: the leaderboard, in-browser DoH runner, and leak test all run
+        The DNS Testing Tool needs JavaScript: the leaderboard, history, and comparison views all run
         client-side. Enable JavaScript, or read the raw daily snapshot in
         <a href="./data.json">data.json</a>.
       </p>

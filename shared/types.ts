@@ -179,25 +179,10 @@ export interface ActionMap {
     res: { samples: SampleInfo[]; sample_set_id: string; note: string | null };
   };
   validateProvider: { req: { dohUrl: string }; res: { ok: boolean; message: string } };
-  runTest: {
-    req: { providerKey?: string; dohUrl?: string; label?: string; customDomains?: string[] };
-    res: { run: Run };
-  };
   baselineAll: {
     req: Record<string, never>;
     res: { enqueued: number; skipped_duplicates: number; sample_set_id: string };
   };
-  enqueueTests: {
-    req: {
-      items: Array<{ providerKey?: string; dohUrl?: string; label?: string }>;
-      kind?: "single" | "baseline";
-      customDomains?: string[];
-    };
-    res: { job_ids: number[]; enqueued: string[]; skipped_duplicates: string[] };
-  };
-  processQueue: { req: Record<string, never>; res: { processed: number; busy: boolean } };
-  getQueueStatus: { req: Record<string, never>; res: { jobs: Job[]; queued: number; running: number } };
-  cancelJob: { req: { jobId: number }; res: { ok: boolean; message: string } };
   listRuns: { req: { limit?: number }; res: { runs: Run[] } };
   getRunDetail: { req: { runId: number }; res: { detail: RunDetail | null } };
   diffRuns: {
@@ -210,41 +195,13 @@ export interface ActionMap {
   saveCustomProvider: { req: { label: string; dohUrl: string }; res: { id: number } };
   deleteCustomProvider: { req: { id: number }; res: { ok: true } };
   importBaseline: { req: Record<string, never>; res: { imported: number } };
-  lookupDomain: {
-    req: { domain: string; qtype?: "A" | "AAAA" | "CNAME" };
-    res: { domain: string; qtype: string; results: DomainLookupResult[] };
-  };
   probeProtocols: {
     req: { providerKey: string; domain?: string };
     res: { provider_key: string; label: string; domain: string; probes: ProtocolProbeResult[] };
   };
-  checkPrivacyProtocols: {
-    req: { providerKey: string };
-    res: PrivacyCheckResult;
-  };
-  testCustomDns: {
-    req: { address: string; label?: string };
-    res: CustomDnsTestResult;
-  };
 }
 
 export type SharedActionName = keyof ActionMap;
-
-export const domainLookupResultSchema = z.object({
-  provider_key: z.string(),
-  label: z.string(),
-  group: z.string(),
-  doh_url: z.string(),
-  status: z.enum(["blocked", "allowed", "error"]),
-  rcode: z.number().nullable(),
-  ede: z.array(z.number()),
-  ips: z.array(z.string()),
-  cnames: z.array(z.string()),
-  latency_ms: z.number().nullable(),
-  error: z.string().nullable(),
-});
-
-export type DomainLookupResult = z.infer<typeof domainLookupResultSchema>;
 
 export const protocolProbeResultSchema = z.object({
   protocol: z.enum(["doh", "dot", "tcp53"]),
@@ -258,40 +215,3 @@ export const protocolProbeResultSchema = z.object({
 
 export type ProtocolProbeResult = z.infer<typeof protocolProbeResultSchema>;
 
-export const privacyCheckResultSchema = z.object({
-  provider_key: z.string(),
-  label: z.string(),
-  qname_minimization: z.enum(["pass", "fail", "unknown"]),
-  qname_detail: z.string(),
-  ecs_privacy: z.enum(["no_ecs", "ecs_sent", "unknown"]),
-  ecs_detail: z.string(),
-  dnssec_ad_flag: z.enum(["pass", "fail", "unknown"]),
-  dnssec_ad_detail: z.string(),
-});
-
-export type PrivacyCheckResult = z.infer<typeof privacyCheckResultSchema>;
-
-export const customDnsTestResultSchema = z.object({
-  target: z.string(),
-  protocol: z.enum(["doh", "dot", "tcp53"]),
-  reachable: z.boolean(),
-  latency_median_ms: z.number().nullable(),
-  ads_blocked: z.number(),
-  ads_tested: z.number(),
-  trackers_blocked: z.number(),
-  trackers_tested: z.number(),
-  overblock_blocked: z.number(),
-  overblock_tested: z.number(),
-  dnssec_level: z.enum(["pass", "partial", "fail", "unknown"]),
-  details: z.array(
-    z.object({
-      category: z.string(),
-      domain: z.string(),
-      status: z.enum(["blocked", "allowed", "error"]),
-      rcode: z.number().nullable(),
-    }),
-  ),
-  error: z.string().nullable(),
-});
-
-export type CustomDnsTestResult = z.infer<typeof customDnsTestResultSchema>;

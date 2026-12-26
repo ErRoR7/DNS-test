@@ -11,19 +11,12 @@ import { timingSafeEqual } from "node:crypto";
 export const GUARDED_ACTIONS = new Set([
   "refreshSamples",
   "validateProvider",
-  "runTest",
   "baselineAll",
-  "enqueueTests",
-  "processQueue",
-  "cancelJob",
   "deleteRun",
   "saveCustomProvider",
   "deleteCustomProvider",
   "importBaseline",
-  "lookupDomain",
   "probeProtocols",
-  "checkPrivacyProtocols",
-  "testCustomDns",
 ]);
 
 export const MAX_BODY_BYTES = 64 * 1024;

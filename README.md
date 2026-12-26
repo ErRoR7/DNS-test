@@ -1,8 +1,8 @@
 # DNS-test
 
-A standalone DNS-over-HTTPS (RFC 8484) benchmark and filter comparison tool that tests 30 public resolver endpoints (including all HaGeZi tiers via Control D, AdGuard, Cloudflare, CleanBrowsing, OpenDNS, Quad9, DNS4EU, and Google) plus custom DoH endpoints, scoring them on privacy and threat blocking.
+A standalone DNS-over-HTTPS (RFC 8484) benchmark and filter comparison tool that tests 30 public resolver endpoints (including all HaGeZi tiers via Control D, AdGuard, Cloudflare, CleanBrowsing, OpenDNS, Quad9, DNS4EU, and Google) scoring them on privacy and threat blocking.
 
-**Live site:** https://error7.github.io/DNS-test/ — a static GitHub Pages build (root `index.html` + `assets/`) refreshed by a daily GitHub Actions snapshot; most resolvers can also be re-tested live in your browser there.
+**Live site:** https://error7.github.io/DNS-test/ — a static GitHub Pages build (root `index.html` + `assets/`) refreshed by a daily GitHub Actions snapshot. Catalog tests run only via that daily GitHub workflow — the site and local server view the published results (leaderboard, compare, history/trends, samples, methodology) with no Run Now / Run All controls; the one in-browser exception is “Test my current DNS” (below).
 
 ## Quick Start
 
@@ -33,11 +33,11 @@ Open `http://localhost:3000`. On first run, the server automatically creates `ap
 
 ## Key Features
 
-- **Server-side & In-browser DoH Runner**: Full RFC 8484 DoH POST (with HTTP/2 fallback via `node:http2` for Quad9) on the server, plus a live in-browser DoH runner on static hosts (GitHub Pages) with optional Cloudflare Worker CORS proxy ([workers/doh-proxy.js](workers/doh-proxy.js)).
+- **Daily GitHub Snapshot Runner**: Tests run only in the daily GitHub Actions workflow (`.github/workflows/refresh-benchmark.yml`, 06:00 UTC + manual dispatch), which executes the server-side RFC 8484 DoH runner (HTTP/2 fallback via `node:http2` for Quad9) and publishes `data.json`. The web UI has no run controls.
 - **Sortable Leaderboard & HaGeZi Tier Escalation**: Click any column to sort by Score, Ads %, Trackers %, Malware %, Latency, or timestamp, plus a dedicated Light → Normal → Pro → Pro++ → Ultimate → TIF escalation matrix.
-- **Quick Domain Lookup & Protocol Inspector**: Test any single domain (`A` / `AAAA` / `CNAME`) across all 30 resolvers, compare DoH vs. DoT (port 853) vs. Plain TCP (port 53), and run QNAME minimization, EDNS Client Subnet (ECS), and DNSSEC `AD`-flag privacy checks.
 - **Historical Trends, Comparison & Per-Domain Diff**: Interactive SVG trend charts per provider, side-by-side multi-run comparison, per-domain diffs, and shareable URL query state (`?tab=`, `?q=`, `?group=`, `?compare=`, `?run=`).
-- **Real-time SSE Updates & Daily GitHub Actions Snapshot**: Live queue/run updates over `GET /api/events` (SSE), plus a daily scheduled (06:00 UTC) + manual GitHub Actions workflow (`.github/workflows/refresh-benchmark.yml`) to refresh `data.json` and the static Pages build.
+- **Static Viewer**: Leaderboard, compare, history & trends, sample sets, and methodology over the published snapshot; import/export of saved runs still works locally.
+- **Test my current DNS**: A click-only browser probe that attempts no-cors HTTPS connections (no credentials/referrer, body never read) to capped sample domains from the daily snapshot, resolved by whatever DNS the visitor is actually using. Fetch outcomes are inferred as allowed/likely-blocked/inconclusive (timeouts excluded), known-good controls run first and abort the run if they cannot resolve, and the result is scored with the same shared v4 formula (privacy track; DNSSEC unmeasured, so partial) and saved as a local run. It is indicative, not directly comparable to the DoH-measured leaderboard: dead hosts/TLS failures mimic DNS blocks. Until a snapshot exports sample domains, a curated fallback set is used and labeled as such.
 
 ## Scoring (v4)
 
@@ -82,9 +82,6 @@ implementation is `shared/scoring.ts`; this section mirrors it.
   labeled as their own era. v4 (above) supersedes v3 — runs scored under it
   carry `scoring_version: 4`, and stored v3 runs are never rewritten.
 
-The My DNS leak test uses [ipleak.net](https://ipleak.net) detection
-endpoints: running it sends your public IP and DNS resolver addresses to
-ipleak.net. Nothing is sent until you start the test.
 
 ## Server security
 
