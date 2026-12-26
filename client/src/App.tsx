@@ -621,7 +621,7 @@ export function App() {
                 { key: "leaderboard", label: "Leaderboard", count: leaderboard.length },
                 { key: "compare", label: "Compare" },
                 { key: "my-dns", label: "My DNS & Leak Test" },
-                { key: "lookup", label: "Lookup & Privacy" },
+                { key: "lookup", label: "Privacy Inspector" },
                 { key: "history", label: "History & Trends", count: runs.length },
                 { key: "samples", label: "Sample Sets", count: samplesQ.data?.samples.length ?? 0 },
                 { key: "methodology", label: "Methodology" },

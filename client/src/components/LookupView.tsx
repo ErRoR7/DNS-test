@@ -1,9 +1,8 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import type { DomainLookupResult, PrivacyCheckResult, Provider } from "../../../shared/types";
+import type { PrivacyCheckResult, Provider } from "../../../shared/types";
 import { api } from "../api";
 import { getCorsProxyUrl, setCorsProxyUrl } from "../browserRunner";
-import { groupHeader, rcodeName } from "../format";
 
 interface LookupViewProps {
   providers: Provider[];
@@ -11,154 +10,18 @@ interface LookupViewProps {
 }
 
 export function LookupView({ providers, staticMode }: LookupViewProps) {
-  const [domain, setDomain] = useState("ad.doubleclick.net");
-  const [qtype, setQtype] = useState<"A" | "AAAA" | "CNAME">("A");
-  const [statusFilter, setStatusFilter] = useState<"all" | "blocked" | "allowed" | "error">("all");
   const [selectedProvider, setSelectedProvider] = useState<string>("cloudflare");
   const [proxyUrl, setProxyUrl] = useState(() => getCorsProxyUrl());
   const [proxySaved, setProxySaved] = useState(false);
-
-  const lookupMut = useMutation({
-    mutationFn: () => api.lookupDomain({ domain: domain.trim(), qtype }),
-  });
 
   const privacyMut = useMutation({
     mutationFn: () => api.checkPrivacyProtocols({ providerKey: selectedProvider }),
   });
 
-  const results: DomainLookupResult[] = lookupMut.data?.results ?? [];
-  const filteredResults = statusFilter === "all" ? results : results.filter((r) => r.status === statusFilter);
-  const blockedCount = results.filter((r) => r.status === "blocked").length;
-  const allowedCount = results.filter((r) => r.status === "allowed").length;
-  const errorCount = results.filter((r) => r.status === "error").length;
-
   const privacy: PrivacyCheckResult | undefined = privacyMut.data;
 
   return (
     <div className="stack-lg">
-      {/* Single-domain quick lookup */}
-      <section aria-label="Single domain lookup" className="panel">
-        <div className="panel-header">
-          <h2>
-            Quick domain lookup
-            <span className="section-sub">test 1 domain across all {providers.length} resolvers</span>
-          </h2>
-        </div>
-
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (domain.trim()) lookupMut.mutate();
-          }}
-          className="filter-bar"
-          style={{ marginBottom: 12 }}
-        >
-          <input
-            type="text"
-            className="input input-search mono"
-            value={domain}
-            onChange={(e) => setDomain(e.target.value)}
-            placeholder="ad.doubleclick.net"
-            aria-label="Domain to test"
-          />
-          <select
-            className="input mono"
-            aria-label="DNS record type"
-            value={qtype}
-            onChange={(e) => setQtype(e.target.value as "A" | "AAAA" | "CNAME")}
-          >
-            <option value="A">A (IPv4)</option>
-            <option value="AAAA">AAAA (IPv6)</option>
-            <option value="CNAME">CNAME</option>
-          </select>
-          <button type="submit" className="btn btn-primary" disabled={!domain.trim() || lookupMut.isPending}>
-            {lookupMut.isPending ? "Querying resolvers…" : "Lookup across all"}
-          </button>
-        </form>
-
-        {lookupMut.isError && (
-          <div className="banner banner-red" role="alert">
-            {lookupMut.error instanceof Error ? lookupMut.error.message : String(lookupMut.error)}
-          </div>
-        )}
-
-        {results.length > 0 && (
-          <>
-            <div className="filter-bar" style={{ marginBottom: 10 }}>
-              <div className="pill-group">
-                {(
-                  [
-                    { key: "all", label: `All (${results.length})` },
-                    { key: "blocked", label: `Blocked (${blockedCount})` },
-                    { key: "allowed", label: `Allowed (${allowedCount})` },
-                    { key: "error", label: `Error (${errorCount})` },
-                  ] as const
-                ).map((p) => (
-                  <button
-                    key={p.key}
-                    type="button"
-                    className={`pill-btn${statusFilter === p.key ? " active" : ""}`}
-                    onClick={() => setStatusFilter(p.key)}
-                  >
-                    {p.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="table-wrap">
-              <table className="data-table" style={{ minWidth: 640 }}>
-                <thead>
-                  <tr>
-                    <th>Provider</th>
-                    <th>Group</th>
-                    <th>Result</th>
-                    <th>RCODE / EDE</th>
-                    <th>Answers</th>
-                    <th>Latency</th>
-                  </tr>
-                </thead>
-                <tbody className="mono" style={{ fontSize: 12 }}>
-                  {filteredResults.map((r) => (
-                    <tr key={r.provider_key}>
-                      <td style={{ fontFamily: "var(--font-sans)", fontWeight: 500 }}>{r.label}</td>
-                      <td className="dim">{groupHeader(r.group)}</td>
-                      <td>
-                        <span
-                          className={`chip ${
-                            r.status === "blocked" ? "chip-accent" : r.status === "error" ? "chip-red" : ""
-                          }`}
-                        >
-                          {r.status.toUpperCase()}
-                        </span>
-                      </td>
-                      <td className="dim">
-                        {rcodeName(r.rcode)}
-                        {r.ede.length > 0 ? ` · EDE ${r.ede.join(",")}` : ""}
-                      </td>
-                      <td style={{ wordBreak: "break-all" }}>
-                        {r.error ? (
-                          <span style={{ color: "var(--red)" }}>{r.error}</span>
-                        ) : r.ips.length > 0 ? (
-                          r.ips.slice(0, 3).join(", ")
-                        ) : r.cnames.length > 0 ? (
-                          r.cnames.slice(0, 2).join(" → ")
-                        ) : r.status === "allowed" && (lookupMut.data?.qtype === "AAAA" || lookupMut.data?.qtype === "CNAME") ? (
-                          <span className="dim">no {lookupMut.data.qtype} record</span>
-                        ) : (
-                          "—"
-                        )}
-                      </td>
-                      <td>{r.latency_ms !== null ? `${r.latency_ms} ms` : "—"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </>
-        )}
-      </section>
-
       {/* Privacy Inspector */}
       <section aria-label="Privacy inspector" className="panel">
         <div className="panel-header">
