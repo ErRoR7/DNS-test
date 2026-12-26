@@ -28,18 +28,16 @@ const MethodologyView = lazy(() =>
 const MyDnsView = lazy(() =>
   import("./components/MyDnsView").then((m) => ({ default: m.MyDnsView })),
 );
-import { ProvidersView } from "./components/ProvidersView";
 import { QueuePanel } from "./components/QueuePanel";
 const SamplesView = lazy(() =>
   import("./components/SamplesView").then((m) => ({ default: m.SamplesView })),
 );
 
-type TabKey = "leaderboard" | "compare" | "my-dns" | "providers" | "lookup" | "history" | "samples" | "methodology";
+type TabKey = "leaderboard" | "compare" | "my-dns" | "lookup" | "history" | "samples" | "methodology";
 const VALID_TABS = new Set<TabKey>([
   "leaderboard",
   "compare",
   "my-dns",
-  "providers",
   "lookup",
   "history",
   "samples",
@@ -50,7 +48,6 @@ const TAB_ORDER: TabKey[] = [
   "leaderboard",
   "compare",
   "my-dns",
-  "providers",
   "lookup",
   "history",
   "samples",
@@ -106,8 +103,7 @@ export function App() {
   const [groupFilter, setGroupFilter] = useState(initial.groupFilter);
   const [staticMode, setStaticMode] = useState(() => isStaticMode());
   const [actionError, setActionError] = useState<string | null>(null);
-  const [customText, setCustomText] = useState("");
-  const [cpMessage, setCpMessage] = useState<string | null>(null);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [compareIds, setCompareIds] = useState<number[]>(initial.compareIds);
   const [compareKeys, setCompareKeys] = useState<string[]>(initial.compareKeys);
   const [detailRunId, setDetailRunId] = useState<number | null>(initial.detailRunId);
@@ -210,11 +206,6 @@ export function App() {
     queryFn: () => api.getSampleInfo({}),
   });
 
-  const customsQ = useQuery({
-    queryKey: ["customs"],
-    queryFn: () => api.listCustomProviders({}),
-  });
-
   const detailQ = useQuery({
     queryKey: ["run-detail", detailRunId],
     queryFn: () => api.getRunDetail({ runId: detailRunId ?? 0 }),
@@ -241,7 +232,6 @@ export function App() {
 
   const runs = useMemo(() => runsQ.data?.runs ?? [], [runsQ.data]);
   const providers = useMemo(() => catalogQ.data?.providers ?? [], [catalogQ.data]);
-  const customProviders = useMemo(() => customsQ.data?.providers ?? [], [customsQ.data]);
   const hasLocalBrowserRuns = useMemo(() => runs.some((r) => r.runner_config_version === "browser"), [runs]);
 
   const latestByKey = useMemo(() => {
@@ -304,19 +294,10 @@ export function App() {
     return m;
   }, [queueJobs]);
 
-  const customDomains = useMemo(() => {
-    const parts = customText
-      .split(/[\s,;]+/)
-      .map((s) => s.trim().toLowerCase())
-      .filter((s) => s.includes("."));
-    return [...new Set(parts)].slice(0, 50);
-  }, [customText]);
-
   const invalidateAll = () => {
     void queryClient.invalidateQueries({ queryKey: ["runs"] });
     void queryClient.invalidateQueries({ queryKey: ["queue"] });
     void queryClient.invalidateQueries({ queryKey: ["samples"] });
-    void queryClient.invalidateQueries({ queryKey: ["customs"] });
   };
 
   const enqueueMut = useMutation({
@@ -327,7 +308,6 @@ export function App() {
       api.enqueueTests({
         items: vars.items,
         kind: vars.kind ?? "single",
-        customDomains: customDomains.length > 0 ? customDomains : undefined,
       }),
     onSuccess: () => {
       setActionError(null);
@@ -367,28 +347,6 @@ export function App() {
     onError: (e) => setActionError(e instanceof Error ? e.message : String(e)),
   });
 
-  const validateMut = useMutation({
-    mutationFn: (dohUrl: string) => api.validateProvider({ dohUrl }),
-    onSuccess: (r) => setCpMessage(r.message),
-    onError: (e) => setCpMessage(e instanceof Error ? e.message : String(e)),
-  });
-
-  const saveCustomMut = useMutation({
-    mutationFn: (vars: { label: string; dohUrl: string }) => api.saveCustomProvider(vars),
-    onSuccess: (_data, vars) => {
-      setCpMessage("Saved and queued for testing.");
-      invalidateAll();
-      enqueueMut.mutate({ items: [{ dohUrl: vars.dohUrl, label: vars.label }] });
-    },
-    onError: (e) => setCpMessage(e instanceof Error ? e.message : String(e)),
-  });
-
-  const deleteCustomMut = useMutation({
-    mutationFn: (id: number) => api.deleteCustomProvider({ id }),
-    onSuccess: invalidateAll,
-    onError: (e) => setActionError(e instanceof Error ? e.message : String(e)),
-  });
-
   const deleteRunMut = useMutation({
     mutationFn: (runId: number) => api.deleteRun({ runId }),
     onSuccess: invalidateAll,
@@ -407,9 +365,6 @@ export function App() {
     const items: Array<{ providerKey?: string; dohUrl?: string; label?: string }> = providers.map((p) => ({
       providerKey: p.key,
     }));
-    if (kind === "single") {
-      for (const c of customProviders) items.push({ dohUrl: c.doh_url, label: c.label });
-    }
     enqueueMut.mutate({ items, kind });
   };
 
@@ -493,11 +448,11 @@ export function App() {
                         .then((text) => {
                           const added = importRunsLocally(text);
                           setActionError(null);
-                          setCpMessage(`Imported ${added} saved run${added === 1 ? "" : "s"}.`);
+                          setStatusNotice(`Imported ${added} saved run${added === 1 ? "" : "s"}.`);
                           invalidateAll();
                         })
                         .catch((err: unknown) => {
-                          setCpMessage(null);
+                          setStatusNotice(null);
                           setActionError(
                             `Import failed: ${err instanceof Error ? err.message : String(err)}`,
                           );
@@ -514,7 +469,7 @@ export function App() {
                     onClick={() => {
                       clearAccessToken();
                       setTokenSaved(false);
-                      setCpMessage("Saved access token cleared.");
+                      setStatusNotice("Saved access token cleared.");
                     }}
                   >
                     Clear token
@@ -596,11 +551,11 @@ export function App() {
                           .then((text) => {
                             const added = importRunsLocally(text);
                             setActionError(null);
-                            setCpMessage(`Imported ${added} saved run${added === 1 ? "" : "s"}.`);
+                            setStatusNotice(`Imported ${added} saved run${added === 1 ? "" : "s"}.`);
                             invalidateAll();
                           })
                           .catch((err: unknown) => {
-                            setCpMessage(null);
+                            setStatusNotice(null);
                             setActionError(
                               `Import failed: ${err instanceof Error ? err.message : String(err)}`,
                             );
@@ -617,7 +572,7 @@ export function App() {
                       onClick={(e) => {
                         clearAccessToken();
                         setTokenSaved(false);
-                        setCpMessage("Saved access token cleared.");
+                        setStatusNotice("Saved access token cleared.");
                         e.currentTarget.closest("details")?.removeAttribute("open");
                       }}
                     >
@@ -666,8 +621,7 @@ export function App() {
                 { key: "leaderboard", label: "Leaderboard", count: leaderboard.length },
                 { key: "compare", label: "Compare" },
                 { key: "my-dns", label: "My DNS & Leak Test" },
-                { key: "providers", label: "Custom & Batch", count: customProviders.length > 0 ? customProviders.length : undefined },
-                { key: "lookup", label: "Lookup & Protocols" },
+                { key: "lookup", label: "Lookup & Privacy" },
                 { key: "history", label: "History & Trends", count: runs.length },
                 { key: "samples", label: "Sample Sets", count: samplesQ.data?.samples.length ?? 0 },
                 { key: "methodology", label: "Methodology" },
@@ -743,6 +697,15 @@ export function App() {
           </div>
         )}
 
+        {statusNotice && (
+          <div className="banner" role="status">
+            <span>{statusNotice}</span>
+            <button type="button" className="btn btn-sm" onClick={() => setStatusNotice(null)}>
+              Dismiss
+            </button>
+          </div>
+        )}
+
         <QueuePanel
           jobs={queueJobs}
           running={queueQ.data?.running ?? 0}
@@ -808,42 +771,10 @@ export function App() {
 
         {tab === "my-dns" && (
           <MyDnsView
-            onSaveAndBenchmarkDoh={(label, dohUrl) => {
-              setCpMessage(null);
-              saveCustomMut.mutate({ label, dohUrl });
-              setTab("providers");
-            }}
             onSavedRun={() => {
               invalidateAll();
               setTab("leaderboard");
             }}
-          />
-        )}
-
-        {tab === "providers" && (
-          <ProvidersView
-            providers={providers}
-            customProviders={customProviders}
-            latestByKey={latestByKey}
-            jobByKey={jobByKey}
-            queuePosition={queuePosition}
-            nowMs={nowMs}
-            customText={customText}
-            customDomainsCount={customDomains.length}
-            onCustomTextChange={setCustomText}
-            onEnqueue={(items) => enqueueMut.mutate({ items })}
-            onValidateCustom={(url) => {
-              setCpMessage(null);
-              validateMut.mutate(url);
-            }}
-            onSaveAndTestCustom={(label, dohUrl) => {
-              setCpMessage(null);
-              saveCustomMut.mutate({ label, dohUrl });
-            }}
-            onDeleteCustom={(id) => deleteCustomMut.mutate(id)}
-            validating={validateMut.isPending}
-            savingCustom={saveCustomMut.isPending}
-            cpMessage={cpMessage}
           />
         )}
 

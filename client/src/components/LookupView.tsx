@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import type { DomainLookupResult, PrivacyCheckResult, ProtocolProbeResult, Provider } from "../../../shared/types";
+import type { DomainLookupResult, PrivacyCheckResult, Provider } from "../../../shared/types";
 import { api } from "../api";
 import { getCorsProxyUrl, setCorsProxyUrl } from "../browserRunner";
 import { groupHeader, rcodeName } from "../format";
@@ -22,10 +22,6 @@ export function LookupView({ providers, staticMode }: LookupViewProps) {
     mutationFn: () => api.lookupDomain({ domain: domain.trim(), qtype }),
   });
 
-  const protoMut = useMutation({
-    mutationFn: () => api.probeProtocols({ providerKey: selectedProvider, domain: domain.trim() || "example.com" }),
-  });
-
   const privacyMut = useMutation({
     mutationFn: () => api.checkPrivacyProtocols({ providerKey: selectedProvider }),
   });
@@ -36,7 +32,6 @@ export function LookupView({ providers, staticMode }: LookupViewProps) {
   const allowedCount = results.filter((r) => r.status === "allowed").length;
   const errorCount = results.filter((r) => r.status === "error").length;
 
-  const probes: ProtocolProbeResult[] = protoMut.data?.probes ?? [];
   const privacy: PrivacyCheckResult | undefined = privacyMut.data;
 
   return (
@@ -164,12 +159,12 @@ export function LookupView({ providers, staticMode }: LookupViewProps) {
         )}
       </section>
 
-      {/* Protocol & Privacy Inspector */}
-      <section aria-label="Protocol and privacy inspector" className="panel">
+      {/* Privacy Inspector */}
+      <section aria-label="Privacy inspector" className="panel">
         <div className="panel-header">
           <h2>
-            Protocol &amp; privacy inspector
-            <span className="section-sub">DoH vs DoT (853) vs TCP (53) · QNAME minimization · ECS · DNSSEC AD</span>
+            Privacy inspector
+            <span className="section-sub">QNAME minimization · ECS · DNSSEC AD</span>
           </h2>
         </div>
 
@@ -189,57 +184,12 @@ export function LookupView({ providers, staticMode }: LookupViewProps) {
           <button
             type="button"
             className="btn btn-sm"
-            disabled={protoMut.isPending || providers.length === 0 || !selectedProvider}
-            onClick={() => protoMut.mutate()}
-          >
-            {protoMut.isPending ? "Probing…" : "Probe DoH / DoT / TCP-53"}
-          </button>
-          <button
-            type="button"
-            className="btn btn-sm"
             disabled={privacyMut.isPending || providers.length === 0 || !selectedProvider}
             onClick={() => privacyMut.mutate()}
           >
             {privacyMut.isPending ? "Checking…" : "Check QNAME / ECS / AD"}
           </button>
         </div>
-
-        {protoMut.isError && (
-          <div className="banner banner-amber" role="alert">
-            {protoMut.error instanceof Error ? protoMut.error.message : String(protoMut.error)}
-          </div>
-        )}
-
-        {probes.length > 0 && (
-          <div className="table-wrap" style={{ marginBottom: 14 }}>
-            <table className="data-table" style={{ minWidth: 520 }}>
-              <thead>
-                <tr>
-                  <th>Protocol</th>
-                  <th>Target</th>
-                  <th>Status</th>
-                  <th>Latency</th>
-                  <th>Answer / Error</th>
-                </tr>
-              </thead>
-              <tbody className="mono" style={{ fontSize: 12 }}>
-                {probes.map((p) => (
-                  <tr key={p.protocol}>
-                    <td style={{ fontWeight: 600 }}>{p.protocol.toUpperCase()}</td>
-                    <td className="dim">{p.target}</td>
-                    <td>
-                      <span className={`chip ${p.ok ? "chip-accent" : "chip-red"}`}>
-                        {p.ok ? "OK" : "FAIL"}
-                      </span>
-                    </td>
-                    <td>{p.latency_ms !== null ? `${p.latency_ms} ms` : "—"}</td>
-                    <td>{p.error ? <span style={{ color: "var(--red)" }}>{p.error}</span> : p.ips.join(", ") || rcodeName(p.rcode)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
 
         {privacyMut.isError && (
           <div className="banner banner-red" role="alert">
