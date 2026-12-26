@@ -325,50 +325,57 @@ export const Actions = {
       sample_set_id: z.string(),
     }),
     async handler(db) {
-      const pending = await db
-        .select()
-        .from(schema.testJobs)
-        .where(inArray(schema.testJobs.status, ["queued", "running"]));
-      if (pending.length >= MAX_PENDING_JOBS) {
-        throw new ClientError(`The test queue is full (${pending.length} jobs pending, cap ${MAX_PENDING_JOBS}).`);
-      }
       const sets = await getSamples(db, false);
       const setId = sampleSetId(sets);
       const ordered = interleaveByHostGroup(CATALOG);
-      let enqueued = 0;
-      let skipped = 0;
-      for (const def of ordered) {
-        if (pending.length + enqueued >= MAX_PENDING_JOBS) break;
-        const existing = await db
-          .select()
+      const { enqueued, skipped } = db.transaction((tx) => {
+        const pending = tx
+          .select({ id: schema.testJobs.id })
           .from(schema.testJobs)
-          .where(
-            and(
-              eq(schema.testJobs.providerKey, def.key),
-              eq(schema.testJobs.sampleSetId, setId),
-              eq(schema.testJobs.customHash, ""),
-              eq(schema.testJobs.runnerConfigVersion, "fast"),
-              inArray(schema.testJobs.status, ["queued", "running"]),
-            ),
-          )
-          .limit(1);
-        if (existing.length > 0) {
-          skipped++;
-          continue;
+          .where(inArray(schema.testJobs.status, ["queued", "running"]))
+          .all();
+        if (pending.length >= MAX_PENDING_JOBS) {
+          throw new ClientError(`The test queue is full (${pending.length} jobs pending, cap ${MAX_PENDING_JOBS}).`);
         }
-        await db.insert(schema.testJobs).values({
-          providerKey: def.key,
-          label: def.label,
-          dohUrl: def.dohUrl,
-          isCustom: 0,
-          kind: "baseline",
-          status: "queued",
-          sampleSetId: setId,
-          customHash: "",
-          runnerConfigVersion: "fast",
-        });
-        enqueued++;
-      }
+        let added = 0;
+        let dupes = 0;
+        for (const def of ordered) {
+          if (pending.length + added >= MAX_PENDING_JOBS) break;
+          const existing = tx
+            .select({ id: schema.testJobs.id })
+            .from(schema.testJobs)
+            .where(
+              and(
+                eq(schema.testJobs.providerKey, def.key),
+                eq(schema.testJobs.sampleSetId, setId),
+                eq(schema.testJobs.customHash, ""),
+                eq(schema.testJobs.runnerConfigVersion, "fast"),
+                inArray(schema.testJobs.status, ["queued", "running"]),
+              ),
+            )
+            .limit(1)
+            .all();
+          if (existing.length > 0) {
+            dupes++;
+            continue;
+          }
+          tx.insert(schema.testJobs)
+            .values({
+              providerKey: def.key,
+              label: def.label,
+              dohUrl: def.dohUrl,
+              isCustom: 0,
+              kind: "baseline",
+              status: "queued",
+              sampleSetId: setId,
+              customHash: "",
+              runnerConfigVersion: "fast",
+            })
+            .run();
+          added++;
+        }
+        return { enqueued: added, skipped: dupes };
+      });
       if (enqueued > 0) emitEvent("queue");
       ensureWorkersRunning(db);
       return { enqueued, skipped_duplicates: skipped, sample_set_id: setId };
@@ -400,16 +407,6 @@ export const Actions = {
       const customHash =
         customDomains && customDomains.length > 0 ? hashString([...customDomains].sort().join(",")) : "";
 
-      const pending = await db
-        .select()
-        .from(schema.testJobs)
-        .where(inArray(schema.testJobs.status, ["queued", "running"]));
-      if (pending.length + args.items.length > MAX_PENDING_JOBS) {
-        throw new ClientError(
-          `Enqueueing ${args.items.length} jobs would exceed the queue cap (${pending.length}/${MAX_PENDING_JOBS} pending).`,
-        );
-      }
-
       const cached = await getCachedSamples(db);
       const setId = sampleSetId(cached);
 
@@ -420,52 +417,68 @@ export const Actions = {
       const ordered =
         args.kind === "baseline" ? interleaveByHostGroup(resolved, (r) => r.target.hostGroup) : resolved;
 
-      const ids: number[] = [];
-      const enqueued: string[] = [];
-      const skipped: string[] = [];
-
-      for (const { target } of ordered) {
-        const providerKey = target.def?.key ?? `custom:${target.dohUrl}`;
-        const existing = await db
-          .select()
+      const { ids, enqueued, skipped } = db.transaction((tx) => {
+        const pending = tx
+          .select({ id: schema.testJobs.id })
           .from(schema.testJobs)
-          .where(
-            and(
-              eq(schema.testJobs.providerKey, providerKey),
-              eq(schema.testJobs.sampleSetId, setId),
-              eq(schema.testJobs.customHash, customHash),
-              eq(schema.testJobs.runnerConfigVersion, "fast"),
-              inArray(schema.testJobs.status, ["queued", "running"]),
-            ),
-          )
-          .limit(1);
-        const ex = existing[0];
-        if (ex) {
-          ids.push(ex.id);
-          skipped.push(providerKey);
-          continue;
+          .where(inArray(schema.testJobs.status, ["queued", "running"]))
+          .all();
+        if (pending.length + args.items.length > MAX_PENDING_JOBS) {
+          throw new ClientError(
+            `Enqueueing ${args.items.length} jobs would exceed the queue cap (${pending.length}/${MAX_PENDING_JOBS} pending).`,
+          );
         }
-        const inserted = await db
-          .insert(schema.testJobs)
-          .values({
-            providerKey,
-            label: target.label,
-            dohUrl: target.dohUrl,
-            isCustom: target.isCustom,
-            kind: args.kind,
-            status: "queued",
-            sampleSetId: setId,
-            customHash,
-            customDomainsJson: customDomains && customDomains.length > 0 ? JSON.stringify(customDomains) : null,
-            runnerConfigVersion: "fast",
-          })
-          .returning({ id: schema.testJobs.id });
-        const row = inserted[0];
-        if (row) {
-          ids.push(row.id);
-          enqueued.push(providerKey);
+
+        const outIds: number[] = [];
+        const outEnqueued: string[] = [];
+        const outSkipped: string[] = [];
+
+        for (const { target } of ordered) {
+          const providerKey = target.def?.key ?? `custom:${target.dohUrl}`;
+          const existing = tx
+            .select({ id: schema.testJobs.id })
+            .from(schema.testJobs)
+            .where(
+              and(
+                eq(schema.testJobs.providerKey, providerKey),
+                eq(schema.testJobs.sampleSetId, setId),
+                eq(schema.testJobs.customHash, customHash),
+                eq(schema.testJobs.runnerConfigVersion, "fast"),
+                inArray(schema.testJobs.status, ["queued", "running"]),
+              ),
+            )
+            .limit(1)
+            .all();
+          const ex = existing[0];
+          if (ex) {
+            outIds.push(ex.id);
+            outSkipped.push(providerKey);
+            continue;
+          }
+          const inserted = tx
+            .insert(schema.testJobs)
+            .values({
+              providerKey,
+              label: target.label,
+              dohUrl: target.dohUrl,
+              isCustom: target.isCustom,
+              kind: args.kind,
+              status: "queued",
+              sampleSetId: setId,
+              customHash,
+              customDomainsJson: customDomains && customDomains.length > 0 ? JSON.stringify(customDomains) : null,
+              runnerConfigVersion: "fast",
+            })
+            .returning({ id: schema.testJobs.id })
+            .all();
+          const row = inserted[0];
+          if (row) {
+            outIds.push(row.id);
+            outEnqueued.push(providerKey);
+          }
         }
-      }
+        return { ids: outIds, enqueued: outEnqueued, skipped: outSkipped };
+      });
 
       ensureWorkersRunning(db);
       emitEvent("queue");

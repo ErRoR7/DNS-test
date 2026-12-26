@@ -148,8 +148,8 @@ export function LeaderboardView({
   const renderTable = (rows: Run[]) => {
     const sorted = sortRows(rows);
     return (
-      <div className="table-wrap" style={{ marginTop: 8 }}>
-        <table className="data-table">
+      <div className="table-wrap leaderboard-table-wrap" style={{ marginTop: 8 }}>
+        <table className="data-table leaderboard-table">
           <thead>
             <tr>
               <th>#</th>
@@ -196,8 +196,10 @@ export function LeaderboardView({
               const malP = pct(r.malware_blocked, r.malware_tested);
               return (
                 <tr key={r.id}>
-                  <td className="mono dim">{r.score !== null ? i + 1 : "—"}</td>
-                  <td>
+                  <td className="mono dim lb-rank" data-label="Rank">
+                    {r.score !== null ? i + 1 : "—"}
+                  </td>
+                  <td className="lb-resolver" data-label="Resolver">
                     <div>
                       <button
                         type="button"
@@ -229,20 +231,20 @@ export function LeaderboardView({
                       <StatusBadges run={r} />
                     </div>
                   </td>
-                  <td>
+                  <td className="lb-score" data-label="Score">
                     <ScoreBadge run={r} />
                   </td>
-                  <td>
+                  <td className="lb-subs" data-label="Subscores">
                     <SubPills run={r} />
                   </td>
-                  <td className="mono" style={{ fontSize: 12 }}>
+                  <td className="mono lb-rates" data-label="Ads / Trk / Mal" style={{ fontSize: 12 }}>
                     <span>{adsP === null ? "—" : `${adsP}%`}</span>
                     <span className="dim"> / </span>
                     <span>{trkP === null ? "—" : `${trkP}%`}</span>
                     <span className="dim"> / </span>
                     <span>{malP === null ? "—" : `${malP}%`}</span>
                   </td>
-                  <td className="mono" style={{ fontSize: 12 }}>
+                  <td className="mono lb-latency" data-label="Latency" style={{ fontSize: 12 }}>
                     {r.latency_median_ms !== null ? (
                       <div>
                         <span>{r.latency_median_ms} ms </span>
@@ -276,10 +278,10 @@ export function LeaderboardView({
                         <div style={{ color: "var(--amber)", fontSize: 11 }}>older snapshot</div>
                       )}
                   </td>
-                  <td className="mono dim" style={{ fontSize: 11, whiteSpace: "nowrap" }}>
+                  <td className="mono dim lb-when" data-label="When" style={{ fontSize: 11, whiteSpace: "nowrap" }}>
                     {fmtTime(r.created_at)}
                   </td>
-                  <td>
+                  <td className="lb-action">
                     <button
                       type="button"
                       className="btn btn-sm"

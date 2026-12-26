@@ -921,35 +921,276 @@ label.btn:focus-within {
   outline-offset: 2px;
 }
 
+/* Header secondary actions menu (inline on desktop, dropdown on mobile) */
+.header-secondary-desktop {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.header-more-mobile {
+  display: none;
+  position: relative;
+}
+
+.header-more-mobile > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.header-more-mobile > summary::-webkit-details-marker {
+  display: none;
+}
+
+.header-more-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 40;
+  min-width: 175px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+}
+
+.header-more-menu > .btn {
+  width: 100%;
+  justify-content: flex-start;
+}
+
+/* Tab bar wrapper with subtle right-edge swipe hint */
+.tab-nav-wrap {
+  position: relative;
+}
+
+/* Sticky first column in Compare table for horizontal scroll */
+.compare-table th:first-child,
+.compare-table td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--surface);
+  box-shadow: 1px 0 0 var(--border);
+}
+
+.compare-table thead th:first-child {
+  z-index: 3;
+  background: var(--bg-elevated);
+}
+
 /* Mobile responsive layout */
 @media (max-width: 720px) {
   .header-inner {
-    padding: 10px 12px 0;
+    padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
   }
   .header-row {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .brand {
     flex-direction: column;
-    align-items: stretch;
-    gap: 10px;
+    align-items: flex-start;
+    gap: 0;
+    min-width: 0;
+  }
+  .brand h1 {
+    font-size: 16px;
+    white-space: nowrap;
+  }
+  .brand-sub {
+    font-size: 10px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 170px;
   }
   .header-actions {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .header-secondary-desktop {
+    display: none;
+  }
+  .header-more-mobile {
+    display: inline-block;
+  }
+  .tab-nav-wrap::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 28px;
+    pointer-events: none;
+    background: linear-gradient(to right, transparent, var(--header-bg));
   }
   .tab-nav {
+    margin-top: 8px;
     overflow-x: auto;
     flex-wrap: nowrap;
-    padding-bottom: 4px;
+    padding-right: 28px;
     -webkit-overflow-scrolling: touch;
   }
   .tab-btn {
+    padding: 8px 11px;
+    font-size: 12.5px;
     white-space: nowrap;
     flex-shrink: 0;
   }
   .main-content {
-    padding: 12px;
+    padding: 12px max(12px, env(safe-area-inset-right)) max(48px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  }
+  .panel,
+  .card {
+    padding: 13px;
+  }
+  .panel-header h2,
+  .section-title {
+    font-size: 16px;
+  }
+  .section-sub {
+    display: block;
+    margin-left: 0;
+    margin-top: 2px;
+    font-size: 11px;
+  }
+  /* Compact 2x2 KPI dashboard cards on phones */
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .kpi-card {
+    padding: 10px 11px;
+  }
+  .kpi-value {
+    font-size: 17px;
+  }
+  /* Prevent iOS Safari auto-zoom on form controls & enlarge touch targets */
+  .input,
+  .textarea,
+  select {
+    font-size: 16px;
+    min-height: 40px;
+  }
+  .input-search {
+    max-width: none;
+    width: 100%;
+    flex-basis: 100%;
+  }
+  .btn {
+    min-height: 36px;
+  }
+  .pill-btn {
+    min-height: 34px;
+    padding: 5px 11px;
   }
   .banner {
     flex-direction: column;
     align-items: flex-start;
+  }
+  .compare-picker {
+    max-height: 150px;
+    overflow-y: auto;
+    padding-bottom: 2px;
+  }
+  .detail-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .hide-xs {
+    display: none;
+  }
+}
+
+/* Zero-side-scroll card layout for the Leaderboard on narrow phones */
+@media (max-width: 680px) {
+  .leaderboard-table-wrap {
+    border: none;
+    background: transparent;
+    overflow-x: visible;
+  }
+  .leaderboard-table {
+    min-width: 0;
+    display: block;
+  }
+  .leaderboard-table thead {
+    display: none;
+  }
+  .leaderboard-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .leaderboard-table tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 12px;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+  .leaderboard-table td {
+    display: block;
+    border: none;
+    padding: 0;
+    min-width: 0;
+  }
+  .leaderboard-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    margin-bottom: 2px;
+  }
+  .leaderboard-table .lb-rank {
+    display: none;
+  }
+  .leaderboard-table .lb-resolver {
+    grid-column: 1 / -1;
+    font-size: 14px;
+  }
+  .leaderboard-table .lb-resolver::before {
+    display: none;
+  }
+  .leaderboard-table .lb-score {
+    grid-column: 1;
+  }
+  .leaderboard-table .lb-latency {
+    grid-column: 2;
+  }
+  .leaderboard-table .lb-subs {
+    grid-column: 1 / -1;
+  }
+  .leaderboard-table .lb-rates {
+    grid-column: 1;
+  }
+  .leaderboard-table .lb-when {
+    grid-column: 2;
+    white-space: normal !important;
+  }
+  .leaderboard-table .lb-action {
+    grid-column: 1 / -1;
+    padding-top: 4px;
+  }
+  .leaderboard-table .lb-action .btn {
+    width: 100%;
   }
 }
 
@@ -981,6 +1222,15 @@ label.btn:focus-within {
   line-height: 1.45;
 }
 
+@media (max-width: 640px) {
+  .trends-tooltip {
+    position: static;
+    width: 100%;
+    margin-top: 8px;
+    box-shadow: none;
+  }
+}
+
 .trends-tooltip-head {
   display: flex;
   justify-content: space-between;
@@ -1003,5 +1253,6 @@ label.btn:focus-within {
   text-align: right;
   color: var(--text);
 }
+
 
 

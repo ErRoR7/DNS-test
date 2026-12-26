@@ -187,7 +187,7 @@ export function LookupView({ providers, staticMode }: LookupViewProps) {
           <button
             type="button"
             className="btn btn-sm"
-            disabled={protoMut.isPending}
+            disabled={protoMut.isPending || providers.length === 0 || !selectedProvider}
             onClick={() => protoMut.mutate()}
           >
             {protoMut.isPending ? "Probing…" : "Probe DoH / DoT / TCP-53"}
@@ -195,7 +195,7 @@ export function LookupView({ providers, staticMode }: LookupViewProps) {
           <button
             type="button"
             className="btn btn-sm"
-            disabled={privacyMut.isPending}
+            disabled={privacyMut.isPending || providers.length === 0 || !selectedProvider}
             onClick={() => privacyMut.mutate()}
           >
             {privacyMut.isPending ? "Checking…" : "Check QNAME / ECS / AD"}
@@ -318,12 +318,13 @@ export function LookupView({ providers, staticMode }: LookupViewProps) {
           <div className="panel-header">
             <h2>
               Optional DoH CORS proxy (for static mode)
-              <span className="section-sub">unlocks Control D, HaGeZi, OpenDNS &amp; CleanBrowsing in-browser</span>
+              <span className="section-sub">unlocks OpenDNS (and any CORS-blocked custom DoH) in-browser</span>
             </h2>
           </div>
           <p className="dim" style={{ margin: "0 0 10px" }}>
-            Deploy <code>workers/doh-proxy.js</code> to Cloudflare Workers and paste its URL here to proxy DoH queries
-            for resolvers that don&apos;t send CORS headers.
+            28 of 30 catalog resolvers work directly from your browser. Deploy <code>workers/doh-proxy.js</code> to
+            Cloudflare Workers and paste its URL here to proxy DoH queries for OpenDNS or other endpoints that
+            don&apos;t send CORS headers.
           </p>
           <div className="filter-bar" style={{ marginBottom: 0 }}>
             <input
@@ -340,7 +341,22 @@ export function LookupView({ providers, staticMode }: LookupViewProps) {
               type="button"
               className="btn btn-sm btn-primary"
               onClick={() => {
-                setCorsProxyUrl(proxyUrl);
+                const trimmed = proxyUrl.trim();
+                if (trimmed) {
+                  try {
+                    const u = new URL(trimmed);
+                    const isLocalHttp =
+                      u.protocol === "http:" && (u.hostname === "localhost" || u.hostname === "127.0.0.1");
+                    if (u.protocol !== "https:" && !isLocalHttp) {
+                      setProxySaved(false);
+                      return;
+                    }
+                  } catch {
+                    setProxySaved(false);
+                    return;
+                  }
+                }
+                setCorsProxyUrl(trimmed);
                 setProxySaved(true);
               }}
             >

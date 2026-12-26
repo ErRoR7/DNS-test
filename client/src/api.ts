@@ -213,6 +213,19 @@ const TOKEN_KEY = "dns-test-token";
 /** Max token prompts per action call before giving up and clearing the token. */
 const MAX_TOKEN_ATTEMPTS = 3;
 
+const tokenListeners = new Set<() => void>();
+
+export function subscribeAccessToken(listener: () => void): () => void {
+  tokenListeners.add(listener);
+  return () => {
+    tokenListeners.delete(listener);
+  };
+}
+
+function notifyAccessToken(): void {
+  for (const fn of tokenListeners) fn();
+}
+
 export function hasAccessToken(): boolean {
   try {
     return Boolean(globalThis.localStorage?.getItem(TOKEN_KEY));
@@ -225,6 +238,7 @@ export function clearAccessToken(): void {
   try {
     globalThis.localStorage?.removeItem(TOKEN_KEY);
   } catch { /* ignore */ }
+  notifyAccessToken();
 }
 
 function storedToken(): string | undefined {
@@ -305,6 +319,7 @@ async function callAction<K extends SharedActionName>(
     try {
       globalThis.localStorage?.setItem(TOKEN_KEY, entered);
     } catch { /* ignore */ }
+    notifyAccessToken();
     return callAction(name, args, tokenAttempts + 1);
   }
 

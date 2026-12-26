@@ -1,7 +1,14 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Job, Run } from "../../shared/types";
-import { api, clearAccessToken, hasAccessToken, isStaticMode, subscribeStaticMode } from "./api";
+import {
+  api,
+  clearAccessToken,
+  hasAccessToken,
+  isStaticMode,
+  subscribeAccessToken,
+  subscribeStaticMode,
+} from "./api";
 import { SCORING_VERSION } from "../../shared/scoring";
 import { clearLocalRuns, getLocalRuns, importRunsLocally, retryFailedBrowserJobs, subscribeBrowserQueue } from "./browserRunner";
 import { buildRunsCsv, downloadFile } from "./format";
@@ -135,9 +142,10 @@ export function App() {
   useEffect(() => subscribeStaticMode(() => setStaticMode(isStaticMode())), []);
 
   // A 401 prompt may have saved (or cleared) the access token; keep the
-  // clear-token affordance in sync whenever an action outcome surfaces.
+  // clear-token affordance in sync in real time.
   useEffect(() => {
     setTokenSaved(hasAccessToken());
+    return subscribeAccessToken(() => setTokenSaved(hasAccessToken()));
   }, [actionError, staticMode]);
 
   // In static/browser mode, push instant updates from the in-browser queue runner
@@ -421,110 +429,217 @@ export function App() {
                 disabled={providers.length === 0 || enqueueMut.isPending}
                 onClick={() => enqueueAll("single")}
               >
-                Run all ({providers.length})
+                Run all<span className="hide-xs"> ({providers.length})</span>
               </button>
-              <button
-                type="button"
-                className="btn btn-sm"
-                disabled={baselineActive || providers.length === 0}
-                onClick={() => enqueueAll("baseline")}
-              >
-                {baselineActive ? "Re-baselining…" : "Re-baseline all"}
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm"
-                disabled={runs.length === 0}
-                onClick={() => handleExport("json")}
-              >
-                Export JSON
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm"
-                disabled={runs.length === 0}
-                onClick={() => handleExport("csv")}
-              >
-                Export CSV
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm"
-                disabled={runs.length === 0}
-                title="Download complete data.json snapshot with all saved runs"
-                onClick={() =>
-                  downloadFile(
-                    "data.json",
-                    JSON.stringify(
-                      {
-                        getCatalog: catalogQ.data ?? { providers },
-                        getSampleInfo: samplesQ.data ?? { samples: [], sample_set_id: "", note: null },
-                        listRuns: { runs },
-                      },
-                      null,
-                      2,
-                    ),
-                    "application/json",
-                  )
-                }
-              >
-                Save snapshot
-              </button>
-              <label className="btn btn-sm" style={{ cursor: "pointer" }} title="Import saved dns-runs.json or data.json">
-                Import
-                <input
-                  type="file"
-                  accept="application/json,.json"
-                  className="sr-only"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (!file) return;
-                    void file
-                      .text()
-                      .then((text) => {
-                        const added = importRunsLocally(text);
-                        setActionError(null);
-                        setCpMessage(`Imported ${added} saved run${added === 1 ? "" : "s"}.`);
-                        invalidateAll();
-                      })
-                      .catch((err: unknown) => {
-                        // Covers read failures and importRunsLocally validation
-                        // throws (previously an unhandled rejection: the file
-                        // silently did nothing).
-                        setCpMessage(null);
-                        setActionError(
-                          `Import failed: ${err instanceof Error ? err.message : String(err)}`,
-                        );
-                      });
-                    e.target.value = "";
-                  }}
-                />
-              </label>
-              {tokenSaved && !staticMode && (
+              <div className="header-secondary-desktop">
                 <button
                   type="button"
                   className="btn btn-sm"
-                  title="Remove the saved server access token from this browser"
-                  onClick={() => {
-                    clearAccessToken();
-                    setTokenSaved(false);
-                    setCpMessage("Saved access token cleared.");
-                  }}
+                  disabled={baselineActive || providers.length === 0}
+                  onClick={() => enqueueAll("baseline")}
                 >
-                  Clear token
+                  {baselineActive ? "Re-baselining…" : "Re-baseline all"}
                 </button>
-              )}
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={runs.length === 0}
+                  onClick={() => handleExport("json")}
+                >
+                  Export JSON
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={runs.length === 0}
+                  onClick={() => handleExport("csv")}
+                >
+                  Export CSV
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={runs.length === 0}
+                  title="Download complete data.json snapshot with all saved runs"
+                  onClick={() =>
+                    downloadFile(
+                      "data.json",
+                      JSON.stringify(
+                        {
+                          getCatalog: catalogQ.data ?? { providers },
+                          getSampleInfo: samplesQ.data ?? { samples: [], sample_set_id: "", note: null },
+                          listRuns: { runs },
+                        },
+                        null,
+                        2,
+                      ),
+                      "application/json",
+                    )
+                  }
+                >
+                  Save snapshot
+                </button>
+                <label className="btn btn-sm" style={{ cursor: "pointer" }} title="Import saved dns-runs.json or data.json">
+                  Import
+                  <input
+                    type="file"
+                    accept="application/json,.json"
+                    className="sr-only"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      void file
+                        .text()
+                        .then((text) => {
+                          const added = importRunsLocally(text);
+                          setActionError(null);
+                          setCpMessage(`Imported ${added} saved run${added === 1 ? "" : "s"}.`);
+                          invalidateAll();
+                        })
+                        .catch((err: unknown) => {
+                          setCpMessage(null);
+                          setActionError(
+                            `Import failed: ${err instanceof Error ? err.message : String(err)}`,
+                          );
+                        });
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+                {tokenSaved && !staticMode && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    title="Remove the saved server access token from this browser"
+                    onClick={() => {
+                      clearAccessToken();
+                      setTokenSaved(false);
+                      setCpMessage("Saved access token cleared.");
+                    }}
+                  >
+                    Clear token
+                  </button>
+                )}
+              </div>
+              <details className="header-more-mobile">
+                <summary className="btn btn-sm" aria-label="More actions">
+                  More ▾
+                </summary>
+                <div className="header-more-menu">
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={baselineActive || providers.length === 0}
+                    onClick={(e) => {
+                      enqueueAll("baseline");
+                      e.currentTarget.closest("details")?.removeAttribute("open");
+                    }}
+                  >
+                    {baselineActive ? "Re-baselining…" : "Re-baseline all"}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={runs.length === 0}
+                    onClick={(e) => {
+                      handleExport("json");
+                      e.currentTarget.closest("details")?.removeAttribute("open");
+                    }}
+                  >
+                    Export JSON
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={runs.length === 0}
+                    onClick={(e) => {
+                      handleExport("csv");
+                      e.currentTarget.closest("details")?.removeAttribute("open");
+                    }}
+                  >
+                    Export CSV
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={runs.length === 0}
+                    onClick={(e) => {
+                      downloadFile(
+                        "data.json",
+                        JSON.stringify(
+                          {
+                            getCatalog: catalogQ.data ?? { providers },
+                            getSampleInfo: samplesQ.data ?? { samples: [], sample_set_id: "", note: null },
+                            listRuns: { runs },
+                          },
+                          null,
+                          2,
+                        ),
+                        "application/json",
+                      );
+                      e.currentTarget.closest("details")?.removeAttribute("open");
+                    }}
+                  >
+                    Save snapshot
+                  </button>
+                  <label className="btn btn-sm" style={{ cursor: "pointer" }}>
+                    Import JSON
+                    <input
+                      type="file"
+                      accept="application/json,.json"
+                      className="sr-only"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        void file
+                          .text()
+                          .then((text) => {
+                            const added = importRunsLocally(text);
+                            setActionError(null);
+                            setCpMessage(`Imported ${added} saved run${added === 1 ? "" : "s"}.`);
+                            invalidateAll();
+                          })
+                          .catch((err: unknown) => {
+                            setCpMessage(null);
+                            setActionError(
+                              `Import failed: ${err instanceof Error ? err.message : String(err)}`,
+                            );
+                          });
+                        e.target.value = "";
+                        e.currentTarget.closest("details")?.removeAttribute("open");
+                      }}
+                    />
+                  </label>
+                  {tokenSaved && !staticMode && (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={(e) => {
+                        clearAccessToken();
+                        setTokenSaved(false);
+                        setCpMessage("Saved access token cleared.");
+                        e.currentTarget.closest("details")?.removeAttribute("open");
+                      }}
+                    >
+                      Clear token
+                    </button>
+                  )}
+                </div>
+              </details>
               <button
                 type="button"
                 className="btn btn-sm"
                 title={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
+                aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
                 onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
               >
-                {theme === "dark" ? "☀ Light" : "☾ Dark"}
+                {theme === "dark" ? "☀" : "☾"}
+                <span className="hide-xs"> {theme === "dark" ? "Light" : "Dark"}</span>
               </button>
             </div>
           </div>
 
+          <div className="tab-nav-wrap">
           <nav
             className="tab-nav"
             aria-label="Primary sections"
@@ -574,6 +689,7 @@ export function App() {
               </button>
             ))}
           </nav>
+          </div>
         </div>
       </header>
 

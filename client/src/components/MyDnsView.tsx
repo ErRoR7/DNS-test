@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import type { CustomDnsTestResult, Run, RunDetail } from "../../../shared/types";
 import { api } from "../api";
@@ -37,34 +37,55 @@ export function MyDnsView({ onSaveAndBenchmarkDoh, onSavedRun }: MyDnsViewProps)
   const [customLabel, setCustomLabel] = useState("");
   const [showCustomDetails, setShowCustomDetails] = useState(false);
 
+  const mountedRef = useRef(true);
+  const runTokenRef = useRef(0);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      runTokenRef.current++;
+    };
+  }, []);
+
   const customTestMut = useMutation({
     mutationFn: () => api.testCustomDns({ address: customAddr.trim(), label: customLabel.trim() || undefined }),
   });
 
   const runFullCurrentDnsCheck = async () => {
+    const token = ++runTokenRef.current;
+    const isAlive = () => mountedRef.current && runTokenRef.current === token;
     setRunningAll(true);
     setBlockProgress(null);
     try {
       const leak = await runIpAndLeakTest();
+      if (!isAlive()) return;
       setLeakReport(leak);
       const sec = await runCurrentDnsSecurityChecks(leak);
+      if (!isAlive()) return;
       setSecurityReport(sec);
-      const blk = await runCurrentDnsBlockingTest((done, total) => setBlockProgress({ done, total }));
+      const blk = await runCurrentDnsBlockingTest((done, total) => {
+        if (isAlive()) setBlockProgress({ done, total });
+      });
+      if (!isAlive()) return;
       setBlockingReport(blk);
     } finally {
-      setRunningAll(false);
+      if (isAlive()) setRunningAll(false);
     }
   };
 
   const runLeakOnly = async () => {
+    const token = ++runTokenRef.current;
+    const isAlive = () => mountedRef.current && runTokenRef.current === token;
     setRunningAll(true);
     try {
       const leak = await runIpAndLeakTest();
+      if (!isAlive()) return;
       setLeakReport(leak);
       const sec = await runCurrentDnsSecurityChecks(leak);
+      if (!isAlive()) return;
       setSecurityReport(sec);
     } finally {
-      setRunningAll(false);
+      if (isAlive()) setRunningAll(false);
     }
   };
 

@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 
 const rootDir = resolve(import.meta.dir, "..");
@@ -47,59 +47,15 @@ if (!jsFile) {
   process.exit(1);
 }
 
-const html = `<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <!-- CSP: script-src 'self' (theme-init.js is external for this reason).
-         connect-src allows any https: because the static build talks DoH
-         directly to the 30 resolver endpoints, user-entered custom DoH /
-         CORS-proxy URLs, and ipleak.net for the leak test; localhost http
-         is allowed for a locally-run proxy. style-src needs
-         'unsafe-inline' for React inline styles. No font-src hosts: system
-         font stacks only. -->
-    <meta
-      http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
-    />
-    <meta name="color-scheme" content="dark light" />
-    <meta
-      name="description"
-      content="Benchmark and filter comparison for 30 public DNS-over-HTTPS (RFC 8484) resolvers and custom endpoints, scored on privacy and threat blocking. Runs server-side or live in your browser."
-    />
-    <meta property="og:type" content="website" />
-    <meta property="og:title" content="DNS Testing Tool — Public DoH Resolver Benchmark" />
-    <meta
-      property="og:description"
-      content="Benchmark and filter comparison for 30 public DNS-over-HTTPS resolvers and custom endpoints, scored on privacy and threat blocking."
-    />
-    <meta property="og:url" content="https://error7.github.io/DNS-test/" />
-    <meta name="twitter:card" content="summary" />
-    <link rel="icon" href="./favicon.ico" sizes="any" />
-    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png" />
-    <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16x16.png" />
-    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
-    <link rel="manifest" href="./manifest.webmanifest" />
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0a0e10" />
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f8f9" />
-    <title>DNS Testing Tool — Public DoH Resolver Benchmark</title>
-    <script src="./assets/theme-init.js"></script>
-    ${cssFile ? `<link rel="stylesheet" href="${cssFile}" />` : ""}
-    <script type="module" src="${jsFile}"></script>
-  </head>
-  <body>
-    <div id="root"></div>
-    <noscript>
-      <p style="font-family: system-ui, sans-serif; padding: 24px">
-        The DNS Testing Tool needs JavaScript: the leaderboard, in-browser DoH runner, and leak test all run
-        client-side. Enable JavaScript, or read the raw daily snapshot in
-        <a href="./data.json">data.json</a>.
-      </p>
-    </noscript>
-  </body>
-</html>
-`;
+const templateHtml = readFileSync(join(clientDir, "index.html"), "utf8");
+const builtTags = [cssFile ? `<link rel="stylesheet" href="${cssFile}" />` : "", `<script type="module" src="${jsFile}"></script>`]
+  .filter(Boolean)
+  .join("\n    ");
+if (!templateHtml.includes('<script type="module" src="./src/main.tsx"></script>')) {
+  console.error('client/index.html is missing <script type="module" src="./src/main.tsx"></script>');
+  process.exit(1);
+}
+const html = templateHtml.replace('<script type="module" src="./src/main.tsx"></script>', builtTags);
 
 writeFileSync(join(outDir, "index.html"), html, "utf8");
 

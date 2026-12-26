@@ -19,6 +19,14 @@ export interface AppContext {
  * runs Drizzle SQL migrations, and seeds initial snapshot runs from
  * `data.json` when the database is brand new.
  */
+const REPO_ROOT = resolve(import.meta.dir, "../..");
+
+function resolveRepoPath(rel: string): string {
+  const fromCwd = resolve(process.cwd(), rel);
+  if (existsSync(fromCwd)) return fromCwd;
+  return resolve(REPO_ROOT, rel);
+}
+
 export function initDatabase(dbPath = process.env.DNS_TEST_DB ?? resolve(process.cwd(), "app.db")): AppContext {
   const sqlite = new Database(dbPath, { create: true });
   sqlite.exec("PRAGMA journal_mode = WAL;");
@@ -26,10 +34,12 @@ export function initDatabase(dbPath = process.env.DNS_TEST_DB ?? resolve(process
   sqlite.exec("PRAGMA foreign_keys = ON;");
 
   const db = drizzle(sqlite, { schema });
-  const migrationsFolder = resolve(process.cwd(), "drizzle");
+  const migrationsFolder = resolveRepoPath("drizzle");
   if (existsSync(migrationsFolder)) {
     migrate(db, { migrationsFolder });
   }
+  sqlite.exec("CREATE INDEX IF NOT EXISTS idx_test_jobs_status ON test_jobs(status);");
+  sqlite.exec("CREATE INDEX IF NOT EXISTS idx_test_runs_created_id ON test_runs(created_at DESC, id DESC);");
 
   seedFromSnapshotIfEmpty(db);
   return { db, sqlite };
@@ -39,7 +49,7 @@ function seedFromSnapshotIfEmpty(db: AppDb): void {
   const existing = db.select({ n: count() }).from(schema.testRuns).get();
   if (existing && existing.n > 0) return;
 
-  const snapshotPath = resolve(process.cwd(), "data.json");
+  const snapshotPath = resolveRepoPath("data.json");
   if (!existsSync(snapshotPath)) return;
 
   try {

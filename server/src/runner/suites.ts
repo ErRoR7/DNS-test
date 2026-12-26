@@ -476,6 +476,10 @@ export async function aaaaSpotCheck(
   for (const d of targets) {
     try {
       const ans = await q(d, "AAAA");
+      if (ans.truncated || ans.ede.includes(18) || ans.rcode === 2) {
+        out.push({ domain: d, status: "error", rcode: ans.rcode, ede: ans.ede, ips: ans.ips });
+        continue;
+      }
       const blocked =
         ans.rcode === 3 ||
         ans.rcode === 5 ||
