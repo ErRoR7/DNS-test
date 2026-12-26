@@ -134,7 +134,7 @@ export function ResolverModal({
                 <span className="chip">{groupHeader(groupKey)}</span>
                 {provider?.tier && <span className="chip">Tier: {provider.tier}</span>}
                 {latestRun.runner_config_version === "browser" && (
-                  <span className="chip chip-accent">LIVE BROWSER</span>
+                  <span className="chip chip-accent">LOCAL</span>
                 )}
                 {isOlderSnapshot && <span className="chip chip-amber">Older snapshot</span>}
               </div>

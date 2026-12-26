@@ -10,7 +10,7 @@ import {
   subscribeStaticMode,
 } from "./api";
 import { SCORING_VERSION } from "../../shared/scoring";
-import { clearLocalRuns, getLocalRuns, importRunsLocally } from "./browserRunner";
+import { clearLocalRuns, getLocalRuns, importRunsLocally } from "./localRuns";
 import { buildRunsCsv, downloadFile } from "./format";
 const CompareView = lazy(() =>
   import("./components/CompareView").then((m) => ({ default: m.CompareView })),
@@ -19,7 +19,6 @@ const HistoryView = lazy(() =>
   import("./components/HistoryView").then((m) => ({ default: m.HistoryView })),
 );
 import { LeaderboardView } from "./components/LeaderboardView";
-import { CurrentDnsProbeModal } from "./components/CurrentDnsProbeModal";
 const MethodologyView = lazy(() =>
   import("./components/MethodologyView").then((m) => ({ default: m.MethodologyView })),
 );
@@ -100,7 +99,6 @@ export function App() {
   const [diffPair, setDiffPair] = useState<[number, number] | null>(null);
   const [domainsRequested, setDomainsRequested] = useState(false);
   const [tokenSaved, setTokenSaved] = useState(() => hasAccessToken());
-  const [probeOpen, setProbeOpen] = useState(false);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -187,7 +185,7 @@ export function App() {
 
   const runs = useMemo(() => runsQ.data?.runs ?? [], [runsQ.data]);
   const providers = useMemo(() => catalogQ.data?.providers ?? [], [catalogQ.data]);
-  const hasLocalBrowserRuns = useMemo(() => runs.some((r) => r.runner_config_version === "browser"), [runs]);
+  const hasLocalRuns = useMemo(() => getLocalRuns().length > 0, [runs]);
 
   const latestByKey = useMemo(() => {
     // Preference per provider: a complete current-era (v4) run beats a
@@ -256,14 +254,6 @@ export function App() {
               <span className="brand-sub">RFC 8484 DoH · Scoring v{SCORING_VERSION}</span>
             </div>
             <div className="header-actions">
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                title="Probe sample domains through the DNS you are currently using and score it"
-                onClick={() => setProbeOpen(true)}
-              >
-                Test my current DNS
-              </button>
               <div className="header-secondary-desktop">
                 <button
                   type="button"
@@ -331,6 +321,19 @@ export function App() {
                     }}
                   />
                 </label>
+                {hasLocalRuns && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    title="Clear locally imported/saved runs and show only the daily GitHub snapshot"
+                    onClick={() => {
+                      clearLocalRuns();
+                      invalidateAll();
+                    }}
+                  >
+                    Clear local runs
+                  </button>
+                )}
                 {tokenSaved && !staticMode && (
                   <button
                     type="button"
@@ -505,45 +508,6 @@ export function App() {
       </header>
 
       <main className="main-content">
-        {staticMode && (
-          <div className="banner banner-amber" role="status">
-            <span>
-              <strong>Live browser mode:</strong>{" "}
-              {samplesQ.data?.sample_set_id ? (
-                <>
-                  Daily snapshot{" "}
-                  <code>
-                    {/\d{4}-\d{2}-\d{2}/.exec(samplesQ.data.sample_set_id)?.[0] ?? samplesQ.data.sample_set_id}
-                  </code>{" "}
-                  loaded.{" "}
-                </>
-              ) : null}
-              Catalog tests run only via the daily GitHub snapshot workflow; this page views the published results — “Test my current DNS” probes through your own resolver in-browser.
-              {hasLocalBrowserRuns && (
-                <>
-                  {" "}
-                  <strong>
-                    {getLocalRuns().length} local browser run{getLocalRuns().length === 1 ? "" : "s"} active.
-                  </strong>
-                </>
-              )}
-            </span>
-            {hasLocalBrowserRuns && (
-              <button
-                type="button"
-                className="btn btn-sm"
-                title="Clear local browser overrides and show the latest daily GitHub snapshot"
-                onClick={() => {
-                  clearLocalRuns();
-                  invalidateAll();
-                }}
-              >
-                Sync to daily snapshot
-              </button>
-            )}
-          </div>
-        )}
-
         {actionError && (
           <div className="banner banner-red" role="alert">
             <span>{actionError}</span>
@@ -634,9 +598,6 @@ export function App() {
         {tab === "methodology" && <MethodologyView />}
         </Suspense>
         </div>
-        {probeOpen && (
-          <CurrentDnsProbeModal leaderboard={leaderboard} onClose={() => setProbeOpen(false)} />
-        )}
       </main>
     </div>
   );

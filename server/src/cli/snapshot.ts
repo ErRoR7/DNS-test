@@ -9,23 +9,19 @@ import { countCompletedProviders, evaluateSnapshotGate, writeFileAtomic } from "
 
 export const MAX_WAIT_MS = 35 * 60 * 1000;
 
-/** Categories exported into data.json for the browser current-DNS probe. */
-export const PROBE_EXPORT_CATEGORIES = ["ads", "trackers", "malware", "nrd", "overblock1", "overblock2"] as const;
-/** Cap per category so data.json stays sane (probe itself uses ≤40/30/15). */
-export const PROBE_EXPORT_CAP = 60;
+/** Cap per category so data.json stays sane (Samples viewer shows ≤50 + show-all). */
+export const SAMPLE_EXPORT_CAP = 60;
 
 /**
- * Cap the getSampleDomains payload for data.json: the static site needs
- * real validated sample domains for "Test my current DNS" probe-through
- * scoring, but not the full sets. Deterministic head slice — the sets are
- * already randomized at sample-build time.
+ * Cap the getSampleDomains payload for data.json: the static site's
+ * Samples viewer needs real validated sample domains, but not the full
+ * sets. Deterministic head slice — the sets are already randomized at
+ * sample-build time.
  */
 export function capSampleDomainsForExport<T extends { category: string; domains: unknown[] }>(
   categories: T[],
 ): T[] {
-  return categories
-    .filter((c) => (PROBE_EXPORT_CATEGORIES as readonly string[]).includes(c.category))
-    .map((c) => ({ ...c, domains: c.domains.slice(0, PROBE_EXPORT_CAP) }));
+  return categories.map((c) => ({ ...c, domains: c.domains.slice(0, SAMPLE_EXPORT_CAP) }));
 }
 
 /**
