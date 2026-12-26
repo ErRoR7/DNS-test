@@ -5,10 +5,32 @@ import { Actions, type ActionName } from "./actions";
 import { initDatabase } from "./db";
 import { ensureWorkersRunning, reapStaleJobs } from "./queue/scheduler";
 import { subscribeEvents } from "./queue/events";
+import { ClientError } from "./security/ssrf";
+import {
+  BodyTooLargeError,
+  GUARDED_ACTIONS,
+  MAX_BODY_BYTES,
+  RateLimiter,
+  providedToken,
+  readBodyCapped,
+  tokenMatches,
+  withSecurityHeaders,
+} from "./security/httpGuard";
 
 const PORT = Number(process.env.PORT ?? 3000);
-const HOST = process.env.HOST ?? "0.0.0.0";
+// Loopback by default; set HOST=0.0.0.0 (as the Docker image does, behind a
+// loopback-published port) only when you mean to expose it — and set
+// DNS_TEST_TOKEN then, or anyone who can reach it can run tests/delete runs.
+const HOST = process.env.HOST ?? "127.0.0.1";
+const API_TOKEN = process.env.DNS_TEST_TOKEN?.trim() || undefined;
 const CLIENT_DIST = resolve(process.cwd(), "client/dist");
+
+// Per-IP fixed windows. Guarded (mutating/outbound) actions are stricter;
+// read polling (queue status, runs) gets headroom. Health is exempt so the
+// Docker healthcheck never trips the limiter.
+const actionLimiter = new RateLimiter(180, 60_000);
+const guardedLimiter = new RateLimiter(30, 60_000);
+const eventsLimiter = new RateLimiter(60, 60_000);
 
 const MIME_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -22,16 +44,31 @@ const MIME_TYPES: Record<string, string> = {
   ".ico": "image/x-icon",
 };
 
-function jsonResponse(body: unknown, status = 200): Response {
+function jsonResponse(body: unknown, status = 200, extraHeaders: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "content-type": "application/json; charset=utf-8" },
+    headers: withSecurityHeaders({
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+      ...extraHeaders,
+    }),
   });
 }
 
-async function handleAction(db: ReturnType<typeof initDatabase>["db"], name: string, rawArgs: unknown): Promise<Response> {
-  if (!(name in Actions)) {
-    return jsonResponse({ error: `Unknown action: ${name}` }, 404);
+function rateLimited(retryAfterMs: number): Response {
+  return jsonResponse({ error: "Too many requests — slow down." }, 429, {
+    "retry-after": String(Math.max(1, Math.ceil(retryAfterMs / 1000))),
+  });
+}
+
+async function handleAction(
+  db: ReturnType<typeof initDatabase>["db"],
+  name: string,
+  rawArgs: unknown,
+): Promise<Response> {
+  // hasOwn, not `in`: "__proto__"/"constructor" must not resolve via prototype.
+  if (!Object.hasOwn(Actions, name)) {
+    return jsonResponse({ error: "Unknown action" }, 404);
   }
   const action = Actions[name as ActionName];
   try {
@@ -41,11 +78,31 @@ async function handleAction(db: ReturnType<typeof initDatabase>["db"], name: str
     return jsonResponse(result, 200);
   } catch (err) {
     if (err instanceof ZodError) {
-      return jsonResponse({ error: "Invalid request arguments", issues: err.issues }, 400);
+      // Strip issue payloads to path+message (no echoed input values).
+      const issues = err.issues.map((i) => ({ path: i.path.join("."), message: i.message }));
+      return jsonResponse({ error: "Invalid request arguments", issues }, 400);
     }
-    const message = err instanceof Error ? err.message : String(err);
-    return jsonResponse({ error: message }, 400);
+    if (err instanceof ClientError) {
+      return jsonResponse({ error: err.message }, 400);
+    }
+    // Internal errors: log the detail server-side, return nothing useful.
+    console.error(`[api] action ${name} failed:`, err);
+    return jsonResponse({ error: "Internal error" }, 500);
   }
+}
+
+/** Token + rate-limit gate for one action call. Returns a Response to short-circuit, or null to proceed. */
+function guardAction(req: Request, ip: string, name: string): Response | null {
+  const general = actionLimiter.check(ip);
+  if (!general.allowed) return rateLimited(general.retryAfterMs);
+  if (GUARDED_ACTIONS.has(name)) {
+    const guarded = guardedLimiter.check(ip);
+    if (!guarded.allowed) return rateLimited(guarded.retryAfterMs);
+    if (API_TOKEN && !tokenMatches(providedToken(req), API_TOKEN)) {
+      return jsonResponse({ error: "Unauthorized — this action requires the DNS_TEST_TOKEN." }, 401);
+    }
+  }
+  return null;
 }
 
 function serveStatic(pathname: string): Response {
@@ -54,10 +111,10 @@ function serveStatic(pathname: string): Response {
   if (distFile.startsWith(CLIENT_DIST) && existsSync(distFile)) {
     const ext = extname(distFile);
     return new Response(Bun.file(distFile), {
-      headers: {
+      headers: withSecurityHeaders({
         "content-type": MIME_TYPES[ext] ?? "application/octet-stream",
         ...(safePath.startsWith("/assets/") ? { "cache-control": "public, max-age=31536000, immutable" } : {}),
-      },
+      }),
     });
   }
 
@@ -65,21 +122,38 @@ function serveStatic(pathname: string): Response {
   if (pathname === "/data.json") {
     const rootData = resolve(process.cwd(), "data.json");
     if (existsSync(rootData)) {
-      return new Response(Bun.file(rootData), { headers: { "content-type": "application/json; charset=utf-8" } });
+      return new Response(Bun.file(rootData), {
+        headers: withSecurityHeaders({ "content-type": "application/json; charset=utf-8" }),
+      });
     }
   }
 
   // SPA fallback to client/dist/index.html
   const indexHtml = join(CLIENT_DIST, "index.html");
   if (existsSync(indexHtml)) {
-    return new Response(Bun.file(indexHtml), { headers: { "content-type": "text/html; charset=utf-8" } });
+    return new Response(Bun.file(indexHtml), {
+      headers: withSecurityHeaders({ "content-type": "text/html; charset=utf-8" }),
+    });
   }
 
-  return new Response("Client bundle not built yet. Run `bun run build:client`.", { status: 503 });
+  return new Response("Client bundle not built yet. Run `bun run build:client`.", {
+    status: 503,
+    headers: withSecurityHeaders({ "content-type": "text/plain; charset=utf-8" }),
+  });
 }
 
 export function startServer() {
   const { db } = initDatabase();
+
+  if (!API_TOKEN) {
+    console.warn(
+      "[dns-testing-tool] WARNING: DNS_TEST_TOKEN is not set — mutating/action endpoints are unauthenticated. " +
+        "Set DNS_TEST_TOKEN before exposing this server beyond loopback.",
+    );
+    if (HOST !== "127.0.0.1" && HOST !== "localhost" && HOST !== "::1") {
+      console.warn(`[dns-testing-tool] WARNING: bound to ${HOST} without a token — anyone who can reach port ${PORT} can run tests and delete runs.`);
+    }
+  }
 
   // Reap any stale jobs left over from a previous crash and resume queued work
   void reapStaleJobs(db).then(() => ensureWorkersRunning(db));
@@ -88,14 +162,17 @@ export function startServer() {
     hostname: HOST,
     port: PORT,
     idleTimeout: 120,
-    async fetch(req) {
+    async fetch(req, srv) {
       const url = new URL(req.url);
+      const ip = srv.requestIP(req)?.address ?? "unknown";
 
       if (url.pathname === "/api/health" && req.method === "GET") {
         return jsonResponse({ ok: true, time: new Date().toISOString() });
       }
 
       if (url.pathname === "/api/events" && req.method === "GET") {
+        const decision = eventsLimiter.check(ip);
+        if (!decision.allowed) return rateLimited(decision.retryAfterMs);
         const encoder = new TextEncoder();
         let cleanup: (() => void) | undefined;
         const stream = new ReadableStream({
@@ -132,21 +209,26 @@ export function startServer() {
           },
         });
         return new Response(stream, {
-          headers: {
+          headers: withSecurityHeaders({
             "content-type": "text/event-stream",
             "cache-control": "no-cache",
             connection: "keep-alive",
-          },
+          }),
         });
       }
 
       if (url.pathname.startsWith("/api/actions/") && req.method === "POST") {
         const name = url.pathname.slice("/api/actions/".length);
+        const blocked = guardAction(req, ip, name);
+        if (blocked) return blocked;
         let body: unknown = {};
         try {
-          const text = await req.text();
+          const text = await readBodyCapped(req, MAX_BODY_BYTES);
           if (text.trim().length > 0) body = JSON.parse(text);
-        } catch {
+        } catch (err) {
+          if (err instanceof BodyTooLargeError) {
+            return jsonResponse({ error: `Request body too large (max ${MAX_BODY_BYTES} bytes).` }, 413);
+          }
           return jsonResponse({ error: "Invalid JSON body" }, 400);
         }
         return handleAction(db, name, body);
@@ -156,13 +238,19 @@ export function startServer() {
       if (url.pathname === "/actions" && req.method === "POST") {
         let body: { action?: string; args?: unknown };
         try {
-          body = (await req.json()) as { action?: string; args?: unknown };
-        } catch {
+          const text = await readBodyCapped(req, MAX_BODY_BYTES);
+          body = JSON.parse(text) as { action?: string; args?: unknown };
+        } catch (err) {
+          if (err instanceof BodyTooLargeError) {
+            return jsonResponse({ error: `Request body too large (max ${MAX_BODY_BYTES} bytes).` }, 413);
+          }
           return jsonResponse({ error: "Invalid JSON body" }, 400);
         }
         if (typeof body.action !== "string") {
           return jsonResponse({ error: "Missing action name" }, 400);
         }
+        const blocked = guardAction(req, ip, body.action);
+        if (blocked) return blocked;
         return handleAction(db, body.action, body.args);
       }
 

@@ -1,13 +1,25 @@
 services:
   dns-testing-tool:
     build: .
+    # Loopback only — put a reverse proxy in front (and set DNS_TEST_TOKEN)
+    # before exposing this beyond the host.
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     environment:
       - PORT=3000
       - DNS_TEST_DB=/data/app.db
+      # Optional shared token for mutating/action endpoints. Set in the
+      # shell/.env; empty means unauthenticated (server warns at startup).
+      - DNS_TEST_TOKEN=${DNS_TEST_TOKEN:-}
     volumes:
       - dns_test_data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
 
 volumes:

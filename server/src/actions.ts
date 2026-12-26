@@ -45,8 +45,8 @@ import {
   sampleSetId,
   type SampleSet,
 } from "./samples/store";
-import { checkRefusedCanary, classify, computeScore, trackForScope } from "./scoring/score";
-import { assertSafeDohUrl, csvCell, hashString, normalizeDomain, normalizeDomainList } from "./security/ssrf";
+import { checkRefusedCanary, classify, computeScore, SCORING_VERSION, trackForScope } from "./scoring/score";
+import { ClientError, csvCell, hashString, normalizeDomain, normalizeDomainList, resolveSafeDohUrl } from "./security/ssrf";
 
 function runToApi(r: RunRow): Run {
   return {
@@ -260,13 +260,14 @@ export const Actions = {
     request: z.object({ dohUrl: z.string().trim().min(8).max(500) }),
     response: z.object({ ok: z.boolean(), message: z.string() }),
     async handler(_db, args) {
+      let pinnedIps: string[];
       try {
-        await assertSafeDohUrl(args.dohUrl);
+        pinnedIps = (await resolveSafeDohUrl(args.dohUrl)).pinnedIps;
       } catch (e) {
         return { ok: false, message: e instanceof Error ? e.message : String(e) };
       }
       try {
-        const ans = await dohQuery(args.dohUrl, "example.com");
+        const ans = await dohQuery(args.dohUrl, "example.com", "A", undefined, { pinnedIps });
         if (hasRealA(ans)) {
           return { ok: true, message: `Endpoint answers — example.com resolved to ${ans.ips.join(", ")}.` };
         }
@@ -295,7 +296,7 @@ export const Actions = {
         .where(inArray(schema.testJobs.status, ["queued", "running"]))
         .limit(1);
       if (active.length > 0 || getActiveWorkers() > 0 || getActiveRunExecutions() > 0) {
-        throw new Error(
+        throw new ClientError(
           "A test is already in progress — direct runs cannot overlap the queue. Use enqueueTests instead.",
         );
       }
@@ -320,7 +321,7 @@ export const Actions = {
         .from(schema.testJobs)
         .where(inArray(schema.testJobs.status, ["queued", "running"]));
       if (pending.length >= MAX_PENDING_JOBS) {
-        throw new Error(`The test queue is full (${pending.length} jobs pending, cap ${MAX_PENDING_JOBS}).`);
+        throw new ClientError(`The test queue is full (${pending.length} jobs pending, cap ${MAX_PENDING_JOBS}).`);
       }
       const sets = await getSamples(db, false);
       const setId = sampleSetId(sets);
@@ -394,7 +395,7 @@ export const Actions = {
         .from(schema.testJobs)
         .where(inArray(schema.testJobs.status, ["queued", "running"]));
       if (pending.length + args.items.length > MAX_PENDING_JOBS) {
-        throw new Error(
+        throw new ClientError(
           `Enqueueing ${args.items.length} jobs would exceed the queue cap (${pending.length}/${MAX_PENDING_JOBS} pending).`,
         );
       }
@@ -522,7 +523,7 @@ export const Actions = {
   }),
 
   listRuns: defineAction({
-    request: z.object({ limit: z.number().int().positive().max(300).default(200) }).default({ limit: 200 }),
+    request: z.object({ limit: z.number().int().positive().max(2000).default(200) }).default({ limit: 200 }),
     response: z.object({ runs: z.array(runSchema) }),
     async handler(db, args) {
       const rows = await db
@@ -557,7 +558,7 @@ export const Actions = {
       const load = async (id: number) => {
         const rows = await db.select().from(schema.testRuns).where(eq(schema.testRuns.id, id)).limit(1);
         const row = rows[0];
-        if (!row) throw new Error(`Run ${id} not found`);
+        if (!row) throw new ClientError(`Run ${id} not found`);
         return { row, detail: safeParseDetail(row.detailJson) };
       };
       const a = await load(args.runA);
@@ -678,7 +679,7 @@ export const Actions = {
     }),
     response: z.object({ id: z.number() }),
     async handler(db, args) {
-      await assertSafeDohUrl(args.dohUrl);
+      await resolveSafeDohUrl(args.dohUrl);
       const inserted = await db
         .insert(schema.customProviders)
         .values({ label: args.label, dohUrl: args.dohUrl })
@@ -725,6 +726,7 @@ export const Actions = {
         const scored = computeScore({
           isControl: CONTROL_KEYS.has(def.key),
           track: trackForScope(def.scope),
+          scope: def.scope,
           malwareBlocked: b.malware[0],
           malwareTested: b.malware[1],
           adsBlocked: b.ads[0],
@@ -764,7 +766,9 @@ export const Actions = {
           band: scored.band,
           scope: def.scope,
           scoreStatus: "legacy",
-          scoringVersion: 1,
+          // Baseline counts are historical, but the score is computed with the
+          // current formula at import time — label it with that version.
+          scoringVersion: SCORING_VERSION,
           sampleDate: BASELINE_DATE,
           sampleSetId: "baseline-2026-12-03",
           detailJson: null,
@@ -790,20 +794,39 @@ export const Actions = {
     }),
     async handler(db, args) {
       const domain = normalizeDomain(args.domain);
-      if (!domain) throw new Error(`Invalid domain: ${args.domain}`);
+      if (!domain) throw new ClientError(`Invalid domain: ${args.domain}`);
       const customs = await db.select().from(schema.customProviders).orderBy(asc(schema.customProviders.label));
+      // Stored custom providers are re-validated at use time and pinned to
+      // the validated IPs; one that now resolves private becomes an error
+      // row instead of a fetch to an internal address.
+      const customTargets = await Promise.all(
+        customs.map(async (c) => {
+          const base = { key: `custom:${c.dohUrl}`, label: c.label, group: "custom", dohUrl: c.dohUrl };
+          try {
+            return { ...base, pinnedIps: (await resolveSafeDohUrl(c.dohUrl)).pinnedIps, invalid: null as string | null };
+          } catch (e) {
+            return { ...base, pinnedIps: undefined as string[] | undefined, invalid: e instanceof Error ? e.message : String(e) };
+          }
+        }),
+      );
       const targets = [
-        ...CATALOG.map((p) => ({ key: p.key, label: p.label, group: p.group, dohUrl: p.dohUrl })),
-        ...customs.map((c) => ({ key: `custom:${c.dohUrl}`, label: c.label, group: "custom", dohUrl: c.dohUrl })),
+        ...CATALOG.map((p) => ({
+          key: p.key, label: p.label, group: p.group, dohUrl: p.dohUrl,
+          pinnedIps: undefined as string[] | undefined, invalid: null as string | null,
+        })),
+        ...customTargets,
       ];
       const results = await pooled(targets, 10, async (t): Promise<DomainLookupResult> => {
         const t0 = performance.now();
         try {
-          const ans = await dohQuery(t.dohUrl, domain, args.qtype, 4500);
+          if (t.invalid) throw new ClientError(t.invalid);
+          const ans = await dohQuery(t.dohUrl, domain, args.qtype, 4500, { pinnedIps: t.pinnedIps });
           const latencyMs = Math.round((performance.now() - t0) * 10) / 10;
           let canaryOk = true;
           if (ans.rcode === 5) {
-            const c = await checkRefusedCanary(t.dohUrl);
+            const c = await checkRefusedCanary(t.dohUrl, (name) =>
+              dohQuery(t.dohUrl, name, "A", undefined, { pinnedIps: t.pinnedIps }),
+            );
             canaryOk = c.alive;
           }
           const status = classify(ans, canaryOk);
@@ -853,7 +876,7 @@ export const Actions = {
     }),
     async handler(_db, args) {
       const def = CATALOG.find((p) => p.key === args.providerKey);
-      if (!def) throw new Error(`Unknown provider: ${args.providerKey}`);
+      if (!def) throw new ClientError(`Unknown provider: ${args.providerKey}`);
       const domain = normalizeDomain(args.domain) ?? "example.com";
       const probes = await probeProviderProtocols(def, domain);
       return { provider_key: def.key, label: def.label, domain, probes };
@@ -867,7 +890,7 @@ export const Actions = {
     response: privacyCheckResultSchema,
     async handler(_db, args) {
       const def = CATALOG.find((p) => p.key === args.providerKey);
-      if (!def) throw new Error(`Unknown provider: ${args.providerKey}`);
+      if (!def) throw new ClientError(`Unknown provider: ${args.providerKey}`);
       return checkResolverPrivacy(def);
     },
   }),

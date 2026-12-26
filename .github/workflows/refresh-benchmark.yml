@@ -16,27 +16,56 @@ concurrency:
 jobs:
   benchmark:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # 90m: the snapshot wait cap is 35m and the step below retries once.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version: 1.4.4
 
       - name: Install dependencies
-        run: bun install
+        run: bun install --frozen-lockfile
 
+      # Bot pushes with GITHUB_TOKEN do not trigger the CI workflow, so this
+      # workflow verifies the tree itself before publishing a snapshot.
+      - name: Verify (typecheck + tests + build)
+        run: |
+          bun run typecheck
+          bun test
+          bun run build:client
+          bun run build:server
+
+      # Fresh DB in CI: no previous sample set to fall back to, so a feed or
+      # control blip aborts the refresh. Retry the snapshot once; the
+      # snapshot's own completion gate still decides whether data.json is
+      # written, and a failed gate leaves the previous snapshot published.
       - name: Run full server-side benchmark & update data.json
-        run: bun run server/src/cli/snapshot.ts
+        run: |
+          if bun run server/src/cli/snapshot.ts; then
+            exit 0
+          fi
+          echo "::warning::Snapshot attempt 1 failed; retrying once in 60s"
+          sleep 60
+          bun run server/src/cli/snapshot.ts
 
       - name: Commit updated data.json
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add data.json
-          if ! git diff --staged --quiet; then
-            git commit -m "Refresh DNS benchmark snapshot (data.json)"
-            git pull --rebase --autostash -X theirs origin main
-            git push origin main
+          if git diff --staged --quiet; then
+            echo "data.json unchanged; nothing to commit"
+            exit 0
           fi
+          git commit -m "Refresh DNS benchmark snapshot (data.json)"
+          for attempt in 1 2 3; do
+            if git pull --rebase --autostash -X theirs origin main && git push origin main; then
+              exit 0
+            fi
+            echo "::warning::Push attempt $attempt failed; retrying"
+            sleep $((attempt * 10))
+          done
+          echo "::error::Failed to push data.json after 3 attempts"
+          exit 1

@@ -10,7 +10,8 @@ import {
   TRACKER_DOMAINS,
 } from "../data/catalog";
 import { dohQuery, hasRealA } from "../dns/doh";
-import { pooled, shuffle } from "../engine/pacer";
+import { pooled, shuffle, sleep } from "../engine/pacer";
+import { ClientError } from "../security/ssrf";
 
 const PHISHING_URL = "https://raw.githubusercontent.com/mitchellkrogza/Phishing.Database/master/phishing-domains-ACTIVE.txt";
 const CERTPL_URL = "https://hole.cert.pl/domains/v2/domains.txt";
@@ -57,6 +58,111 @@ export interface SampleSet {
   rawCount: number;
   sourceDate: string;
   fetchedAt: Date;
+}
+
+/** Per-category minimum validated domains for a set to be usable. */
+export const CATEGORY_MINIMUMS: Record<string, number> = {
+  ads: 50,
+  trackers: 50,
+  malware: 100,
+  nrd: 30,
+  overblock1: 15,
+  overblock2: 15,
+  cname: 5,
+};
+
+/** A previous category may be carried stale for at most this long. */
+export const MAX_STALE_CARRY_MS = 7 * 24 * 3600 * 1000;
+
+export interface MergeResult {
+  sets: SampleSet[];
+  freshCategories: string[];
+  staleCategories: string[];
+  /** Categories with no usable fresh or previous set — refresh must fail. */
+  failures: string[];
+}
+
+/**
+ * Merges a freshly built snapshot over the previous one without laundering
+ * stale data under a new identity:
+ *  - a built category below its minimum counts as failed, not as a refresh;
+ *  - a failed category falls back to the previous set ONLY if that set meets
+ *    the minimum and is within MAX_STALE_CARRY_MS, keeping its original
+ *    fetchedAt and gaining an explicit "(stale …)" sourceDate marker;
+ *  - with no usable previous set (e.g. fresh CI DB) the category is a
+ *    failure and the caller must abort rather than persist a partial set;
+ *  - malware_phish/malware_c2 sub-splits follow the malware category's
+ *    provenance (fresh splits with fresh malware, carried splits with
+ *    carried malware, never mixed).
+ */
+export function mergeSampleSets(previous: SampleSet[], built: SampleSet[], now = new Date()): MergeResult {
+  const prevByCat = new Map(previous.map((x) => [x.category, x]));
+  const builtByCat = new Map(built.map((x) => [x.category, x]));
+  const sets: SampleSet[] = [];
+  const freshCategories: string[] = [];
+  const staleCategories: string[] = [];
+  const failures: string[] = [];
+
+  const usable = (set: SampleSet | undefined, category: string): set is SampleSet =>
+    !!set && set.domains.length >= (CATEGORY_MINIMUMS[category] ?? 1);
+
+  for (const category of EXPECTED_CATEGORIES) {
+    const fresh = builtByCat.get(category);
+    if (usable(fresh, category)) {
+      sets.push(fresh);
+      freshCategories.push(category);
+      continue;
+    }
+    const prev = prevByCat.get(category);
+    const prevAgeMs = prev ? now.getTime() - prev.fetchedAt.getTime() : Number.POSITIVE_INFINITY;
+    if (usable(prev, category) && prevAgeMs <= MAX_STALE_CARRY_MS) {
+      const marker = `(stale — refresh failed ${now.toISOString().slice(0, 10)}, carried from ${prev.fetchedAt.toISOString().slice(0, 10)})`;
+      sets.push({
+        ...prev,
+        sourceDate: prev.sourceDate.includes("(stale") ? prev.sourceDate : `${prev.sourceDate} ${marker}`,
+      });
+      staleCategories.push(category);
+      continue;
+    }
+    failures.push(
+      `${category}: built ${builtByCat.get(category)?.domains.length ?? 0} domains (min ${CATEGORY_MINIMUMS[category] ?? 1})` +
+        (prev ? `, previous set ${prev.domains.length} domains aged ${Math.round(prevAgeMs / 3600000)}h is not carryable` : ", no previous set to fall back to"),
+    );
+  }
+
+  // Malware sub-splits share malware's provenance.
+  const splitSource = freshCategories.includes("malware")
+    ? builtByCat
+    : staleCategories.includes("malware")
+      ? prevByCat
+      : null;
+  if (splitSource) {
+    for (const sub of ["malware_phish", "malware_c2"]) {
+      const set = splitSource.get(sub);
+      if (set && set.domains.length > 0) sets.push(set);
+    }
+  }
+
+  return { sets, freshCategories, staleCategories, failures };
+}
+
+/** Retries an async check with backoff; rethrows the last error. */
+export async function retryWithBackoff<T>(
+  fn: (attempt: number) => Promise<T>,
+  attempts = 3,
+  delaysMs: number[] = [2000, 6000],
+  sleepFn: (ms: number) => Promise<void> = sleep,
+): Promise<T> {
+  let lastErr: unknown;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      return await fn(attempt);
+    } catch (e) {
+      lastErr = e;
+      if (attempt < attempts) await sleepFn(delaysMs[attempt - 1] ?? delaysMs[delaysMs.length - 1] ?? 1000);
+    }
+  }
+  throw lastErr;
 }
 
 let sampleBuildsInFlight = 0;
@@ -110,6 +216,36 @@ export function extractFeedDomain(line: string, format: "domains" | "hosts" | "u
  * byte window across the file so alphabetically sorted feeds (like 18MB NRD)
  * are sampled uniformly across A–Z rather than biased to the beginning.
  */
+const MAX_FEED_REDIRECTS = 3;
+
+/**
+ * Feed fetch with capped, https-only redirects: a feed (or a compromised
+ * feed host) must not bounce us to http:// or an internal/metadata URL.
+ * Cross-host https redirects (CDNs) are allowed; downgrade is not.
+ */
+export async function fetchFeedWithSafeRedirects(
+  url: string,
+  init: RequestInit,
+  fetchFn: typeof fetch = fetch,
+): Promise<Response> {
+  let current = url;
+  for (let hop = 0; ; hop++) {
+    const parsed = new URL(current);
+    if (parsed.protocol !== "https:") {
+      throw new Error(`feed redirect to non-https URL refused: ${parsed.protocol}//${parsed.host}`);
+    }
+    const res = await fetchFn(current, { ...init, redirect: "manual" });
+    if (res.status < 300 || res.status >= 400) return res;
+    const location = res.headers.get("location");
+    try {
+      await res.body?.cancel();
+    } catch { /* ignore */ }
+    if (!location) throw new Error(`feed HTTP ${res.status} redirect without Location`);
+    if (hop >= MAX_FEED_REDIRECTS) throw new Error(`feed exceeded ${MAX_FEED_REDIRECTS} redirects`);
+    current = new URL(location, current).toString();
+  }
+}
+
 export async function fetchReservoirSample(
   url: string,
   format: "domains" | "hosts" | "urls",
@@ -122,7 +258,7 @@ export async function fetchReservoirSample(
     let headers: Record<string, string> | undefined;
     let usedRange = false;
     try {
-      const head = await fetch(url, { method: "HEAD", signal: ctrl.signal, redirect: "follow" });
+      const head = await fetchFeedWithSafeRedirects(url, { method: "HEAD", signal: ctrl.signal });
       const totalBytes = Number(head.headers.get("content-length"));
       const acceptsRanges = (head.headers.get("accept-ranges") ?? "").toLowerCase().includes("bytes");
       // Range windows are only valid on identity-encoded bodies: when the
@@ -138,7 +274,7 @@ export async function fetchReservoirSample(
       }
     } catch { /* fall back to standard GET */ }
 
-    const res = await fetch(url, { signal: ctrl.signal, redirect: "follow", headers });
+    const res = await fetchFeedWithSafeRedirects(url, { signal: ctrl.signal, headers });
     if (!res.ok) throw new Error(`feed HTTP ${res.status}`);
     if (!res.body) return { domains: [], rawSeen: 0 };
     const isPartial = usedRange && res.status === 206;
@@ -314,20 +450,27 @@ async function loadLegacySamples(db: AppDb): Promise<SampleSet[]> {
 }
 
 export async function assertControlsHealthy(): Promise<void> {
-  const results = await Promise.all(
-    CONTROL_URLS.map(async (u) => {
-      try {
-        return hasRealA(await dohQuery(u, "example.com"));
-      } catch {
-        return false;
-      }
-    }),
-  );
-  if (results.some((ok) => !ok)) {
-    throw new Error(
-      "Sample refresh aborted: one of the validation controls (Cloudflare / Google unfiltered) is unreachable, so new samples cannot be validated. The previous sample set is unchanged.",
+  // 3 attempts with backoff: a single control blip must not abort the whole
+  // refresh (in CI there is no previous set to fall back to).
+  await retryWithBackoff(async (attempt) => {
+    const results = await Promise.all(
+      CONTROL_URLS.map(async (u) => {
+        try {
+          return hasRealA(await dohQuery(u, "example.com"));
+        } catch {
+          return false;
+        }
+      }),
     );
-  }
+    if (results.some((ok) => !ok)) {
+      if (attempt < 3) {
+        console.warn(`[samples] validation control unreachable (attempt ${attempt}/3), retrying…`);
+      }
+      throw new ClientError(
+        "Sample refresh aborted: one of the validation controls (Cloudflare / Google unfiltered) is unreachable after 3 attempts, so new samples cannot be validated. The previous sample set is unchanged.",
+      );
+    }
+  });
 }
 
 async function buildSamples(): Promise<SampleSet[]> {
@@ -408,16 +551,25 @@ async function buildSamples(): Promise<SampleSet[]> {
     pushTagged(category, candidates.length, validated, `random sample (${today})`);
   };
 
-  await pushAugmented("ads", curatedAds, adsExtra);
-  await pushAugmented("trackers", curatedTrackers, trackersExtra);
-  await pushCurated("overblock1", shuffle(OVERBLOCK_TIER1), "curated list");
-  await pushCurated("overblock2", shuffle(OVERBLOCK_TIER2), "curated list");
-  {
+  // Each category builds in isolation: one failing category must not abort
+  // the others (mergeSampleSets decides carry-stale vs fail).
+  const buildCategory = async (category: string, fn: () => Promise<void>) => {
+    try {
+      await fn();
+    } catch (e) {
+      console.warn(`[samples] category ${category} failed to build: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+  await buildCategory("ads", () => pushAugmented("ads", curatedAds, adsExtra));
+  await buildCategory("trackers", () => pushAugmented("trackers", curatedTrackers, trackersExtra));
+  await buildCategory("overblock1", () => pushCurated("overblock1", shuffle(OVERBLOCK_TIER1), "curated list"));
+  await buildCategory("overblock2", () => pushCurated("overblock2", shuffle(OVERBLOCK_TIER2), "curated list"));
+  await buildCategory("cname", async () => {
     const validated = await validateCnameCloaksTagged(
       shuffle(CNAME_CANDIDATES).map((d) => ({ domain: d, source: "curated" })),
     );
     pushTagged("cname", CNAME_CANDIDATES.length, validated, "curated list");
-  }
+  });
 
   let malwareRawCount = 0;
   const malwareCandidates: Array<{ domain: string; source: string }> = [];
@@ -446,6 +598,7 @@ async function buildSamples(): Promise<SampleSet[]> {
     }
     const capped = shuffle(deduped).slice(0, MALWARE_SAMPLE);
     if (capped.length > 0) {
+     try {
       const validated = await validateTagged(capped);
       if (validated.length > 0) {
         pushTagged("malware", malwareRawCount, validated, today);
@@ -456,6 +609,9 @@ async function buildSamples(): Promise<SampleSet[]> {
         if (phishValidated.length > 0) pushTagged("malware_phish", malwareRawCount, phishValidated, today);
         if (c2Validated.length > 0) pushTagged("malware_c2", malwareRawCount, c2Validated, today);
       }
+     } catch (e) {
+       console.warn(`[samples] category malware failed to build: ${e instanceof Error ? e.message : String(e)}`);
+     }
     }
   }
 
@@ -466,7 +622,9 @@ async function buildSamples(): Promise<SampleSet[]> {
       const validated = await validateTagged(candidates);
       pushTagged("nrd", r.rawSeen, validated, today);
     }
-  } catch { /* NRD feed down */ }
+  } catch (e) {
+    console.warn(`[samples] category nrd failed to build: ${e instanceof Error ? e.message : String(e)}`);
+  }
 
   return sets;
 }
@@ -483,14 +641,29 @@ export async function refreshSampleSets(db: AppDb): Promise<SampleSet[]> {
     try {
       const built = await buildSamples();
       const previous = (await loadSnapshot(db, await currentSampleSetId(db))) ?? (await loadLegacySamples(db));
-      const merged = new Map<string, SampleSet>();
-      for (const s of previous) merged.set(s.category, s);
-      for (const s of built) merged.set(s.category, s);
-      const sets = [...merged.values()];
-      if (!EXPECTED_CATEGORIES.every((c) => merged.has(c))) {
-        throw new Error("Sample refresh produced an incomplete snapshot; the previous sample set is unchanged.");
+      const merged = mergeSampleSets(previous, built);
+      if (merged.failures.length > 0) {
+        throw new ClientError(
+          `Sample refresh produced an incomplete snapshot (${merged.failures.join("; ")}). ` +
+            (previous.length > 0
+              ? "The previous sample set is unchanged."
+              : "No previous sample set exists to fall back to (fresh database) — check feed/control reachability and retry."),
+        );
       }
-      const setId = sampleSetId(built.length > 0 ? built : sets);
+      if (merged.freshCategories.length === 0) {
+        throw new ClientError(
+          "Sample refresh refreshed no category (all feeds/validation failed); the previous sample set is unchanged.",
+        );
+      }
+      if (merged.staleCategories.length > 0) {
+        console.warn(
+          `[samples] carrying stale categories from previous set (marked stale in provenance): ${merged.staleCategories.join(", ")}`,
+        );
+      }
+      const sets = merged.sets;
+      // New set ID derives from the fresh categories only; carried categories
+      // keep their original fetchedAt so their age stays visible.
+      const setId = sampleSetId(sets.filter((x) => merged.freshCategories.includes(x.category)));
 
       db.transaction((tx) => {
         for (const s of sets) {
@@ -546,8 +719,7 @@ export async function getSamples(db: AppDb, force: boolean, pinnedSetId?: string
   const current = (await loadSnapshot(db, currentId)) ?? (await loadLegacySamples(db));
   const have = new Set(current.map((s) => s.category));
   const count = (c: string) => current.find((s) => s.category === c)?.domains.length ?? 0;
-  const meetsMinimums =
-    count("ads") >= 50 && count("trackers") >= 50 && count("malware") >= 100 && count("nrd") >= 30;
+  const meetsMinimums = EXPECTED_CATEGORIES.every((c) => count(c) >= (CATEGORY_MINIMUMS[c] ?? 1));
   const fresh =
     EXPECTED_CATEGORIES.every((c) => have.has(c)) &&
     meetsMinimums &&

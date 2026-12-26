@@ -1,4 +1,3 @@
-import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { inArray } from "drizzle-orm";
 import { Actions } from "../actions";
@@ -6,14 +5,24 @@ import { initDatabase } from "../db";
 import * as schema from "../schema";
 import { sleep } from "../engine/pacer";
 import { ensureWorkersRunning, getActiveWorkers, reapStaleJobs } from "../queue/scheduler";
+import { countCompletedProviders, evaluateSnapshotGate, writeFileAtomic } from "./snapshotGate";
 
 const MAX_WAIT_MS = 35 * 60 * 1000;
 
-async function main() {
+async function main(): Promise<number> {
   const { db, sqlite } = initDatabase();
   try {
     console.log("[snapshot] Building/refreshing sample sets…");
-    const samples = await Actions.refreshSamples.handler(db, { force: true });
+    // One retry: in CI the DB is fresh, so a transient feed/control blip
+    // would otherwise abort the whole daily snapshot with no fallback set.
+    let samples: Awaited<ReturnType<typeof Actions.refreshSamples.handler>>;
+    try {
+      samples = await Actions.refreshSamples.handler(db, { force: true });
+    } catch (err) {
+      console.warn(`[snapshot] Sample refresh failed (${err instanceof Error ? err.message : String(err)}); retrying once in 30s…`);
+      await sleep(30_000);
+      samples = await Actions.refreshSamples.handler(db, { force: true });
+    }
     console.log(`[snapshot] Sample set: ${samples.sample_set_id}`);
 
     console.log("[snapshot] Enqueueing baseline pass for all catalog providers…");
@@ -22,6 +31,7 @@ async function main() {
 
     const startedAt = Date.now();
     let lastLogAt = 0;
+    let timedOut = false;
 
     for (;;) {
       await reapStaleJobs(db);
@@ -57,6 +67,7 @@ async function main() {
 
       if (now - startedAt > MAX_WAIT_MS) {
         console.warn(`[snapshot] Reached ${MAX_WAIT_MS / 60000}m timeout with ${queued} queued / ${running} running`);
+        timedOut = true;
         break;
       }
 
@@ -79,22 +90,34 @@ async function main() {
     });
     const listRuns = { ...rawRuns, runs: prunedRuns };
 
-    const todayRuns = listRuns.runs.filter((r) => r.sample_set_id === samples.sample_set_id);
-    const completedToday = todayRuns.filter((r) => r.status === "complete").length;
+    const catalogKeys = new Set(catalog.providers.map((p) => p.key));
+    const completedToday = countCompletedProviders(listRuns.runs, samples.sample_set_id, catalogKeys);
+    const gate = evaluateSnapshotGate(completedToday, catalog.providers.length);
     console.log(
-      `[snapshot] Completed ${completedToday}/${todayRuns.length} runs for sample set ${samples.sample_set_id}`,
+      `[snapshot] Completed ${completedToday}/${catalog.providers.length} catalog providers for sample set ${samples.sample_set_id}` +
+        (timedOut ? " (wait timed out)" : ""),
     );
+    if (!gate.ok) {
+      // Fail closed: previous data.json stays published, workflow goes red.
+      console.error(`[snapshot] GATE FAILED: ${gate.reason}. NOT writing data.json.`);
+      return 1;
+    }
 
     const outPath = resolve(process.cwd(), "data.json");
-    writeFileSync(
+    writeFileAtomic(
       outPath,
       JSON.stringify({ getCatalog: catalog, getSampleInfo: sampleInfo, listRuns }, null, 2),
-      "utf8",
     );
     console.log(`[snapshot] Wrote ${listRuns.runs.length} retained runs to ${outPath}`);
+    return 0;
   } finally {
     sqlite.close();
   }
 }
 
-void main();
+main()
+  .then((code) => process.exit(code))
+  .catch((err) => {
+    console.error("[snapshot] FAILED:", err instanceof Error ? err.message : err);
+    process.exit(1);
+  });
