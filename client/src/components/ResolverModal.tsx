@@ -1,0 +1,313 @@
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import type { Job, Provider, Run } from "../../../shared/types";
+import { dnssecLabel, fmtTime, groupHeader, pct, scoreLabel, scoringEra } from "../format";
+import { JobChip, RunStatsBlock, ScoreBadge } from "./RunPrimitives";
+import { TrendsChart } from "./TrendsChart";
+
+interface ResolverModalProps {
+  providerKey: string;
+  provider?: Provider;
+  latestRun: Run;
+  runs: Run[];
+  activeSetId: string;
+  job?: Job;
+  queuePosition?: number;
+  onClose: () => void;
+  onRerun: (run: Run) => void;
+  onInspectRun: (runId: number) => void;
+}
+
+function CopyButton({ value, label }: { value: string; label: string }) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = value;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand("copy");
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 1800);
+      } catch {
+        // ignore clipboard error in restricted environments
+      }
+      document.body.removeChild(ta);
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      className="btn btn-xs"
+      aria-label={`Copy ${label}`}
+      onClick={() => void handleCopy()}
+      style={{ flexShrink: 0 }}
+    >
+      {copied ? "Copied" : "Copy"}
+    </button>
+  );
+}
+
+export function ResolverModal({
+  providerKey,
+  provider,
+  latestRun,
+  runs,
+  activeSetId,
+  job,
+  queuePosition,
+  onClose,
+  onRerun,
+  onInspectRun,
+}: ResolverModalProps) {
+  const titleId = useId();
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const prevFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    closeBtnRef.current?.focus();
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = prevOverflow;
+      prevFocused?.focus();
+    };
+  }, [onClose]);
+
+  const sortedRuns = useMemo(
+    () =>
+      [...runs]
+        .filter((r) => r.provider_key === providerKey)
+        .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()),
+    [runs, providerKey],
+  );
+
+  const dohUrl = provider?.dohUrl || latestRun.doh_url || "";
+  const dotHost = provider?.dot || "";
+  const ips = provider?.ips || "";
+  const groupKey = provider?.group ?? (latestRun.is_custom ? "custom" : latestRun.group_name);
+  const endpoints = [
+    { label: "DoH URL", value: dohUrl },
+    { label: "DoT hostname", value: dotHost },
+    { label: "IP addresses", value: ips },
+  ].filter((e) => e.value.trim().length > 0);
+
+  const isOlderSnapshot =
+    Boolean(activeSetId) &&
+    Boolean(latestRun.sample_set_id) &&
+    latestRun.sample_set_id !== activeSetId &&
+    !latestRun.sample_set_id.startsWith("browser-live");
+
+  return (
+    <div
+      className="modal-backdrop"
+      role="presentation"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="modal-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <div className="modal-header">
+          <div className="modal-title-group">
+            <h2 id={titleId} className="modal-title">
+              {provider?.label || latestRun.label}
+            </h2>
+            <div className="chip-row" style={{ marginTop: 4 }}>
+              <span className="chip">{groupHeader(groupKey)}</span>
+              {provider?.tier && <span className="chip">Tier: {provider.tier}</span>}
+              {latestRun.runner_config_version === "browser" && (
+                <span className="chip chip-accent">LIVE BROWSER</span>
+              )}
+              {job && <JobChip job={job} position={queuePosition} />}
+              {isOlderSnapshot && <span className="chip chip-amber">Older snapshot</span>}
+            </div>
+          </div>
+
+          <div className="modal-actions">
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              disabled={!!job}
+              onClick={() => onRerun(latestRun)}
+            >
+              {job ? (job.status === "running" ? "Running…" : "Queued…") : "Re-run"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => onInspectRun(latestRun.id)}
+              title="Open per-domain breakdown in History & Trends"
+            >
+              Full detail
+            </button>
+            <button
+              ref={closeBtnRef}
+              type="button"
+              className="btn btn-sm modal-close"
+              aria-label="Close resolver details"
+              onClick={onClose}
+            >
+              ×
+            </button>
+          </div>
+        </div>
+
+        <div className="modal-body">
+          {/* Resolver description & setup endpoints */}
+          {(provider?.note || endpoints.length > 0 || latestRun.sample_set_id) && (
+            <section className="modal-section" aria-label="Resolver details">
+              <h3 className="modal-section-title">Resolver Details</h3>
+              {provider?.note && (
+                <p className="dim" style={{ margin: "0 0 10px", fontSize: 13 }}>
+                  {provider.note}
+                </p>
+              )}
+
+              {endpoints.length > 0 && (
+                <div className="resolver-endpoints">
+                  {endpoints.map((ep) => (
+                    <div key={ep.label} className="endpoint-item">
+                      <span className="endpoint-label">{ep.label}</span>
+                      <div className="endpoint-value-row">
+                        <code className="endpoint-value">{ep.value}</code>
+                        <CopyButton value={ep.value} label={ep.label} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="chip-row" style={{ marginTop: 10, gap: 6 }}>
+                <span className="chip chip-bg">Key: {providerKey}</span>
+                {provider?.host_group && <span className="chip chip-bg">Host: {provider.host_group}</span>}
+                {latestRun.sample_set_id && (
+                  <span className="chip chip-bg">Snapshot: {latestRun.sample_set_id}</span>
+                )}
+                {latestRun.error_rate !== null && (
+                  <span className="chip chip-bg">Error rate: {Math.round(latestRun.error_rate * 1000) / 10}%</span>
+                )}
+              </div>
+            </section>
+          )}
+
+          {/* Latest run breakdown */}
+          <section className="modal-section" aria-label="Latest run breakdown">
+            <h3 className="modal-section-title">Latest Run Breakdown</h3>
+            <RunStatsBlock run={latestRun} />
+          </section>
+
+          {/* History & Trends */}
+          <section className="modal-section" aria-label="Resolver history and trends">
+            <div className="modal-section-head">
+              <h3 className="modal-section-title" style={{ margin: 0 }}>
+                History &amp; Trends
+              </h3>
+              <span className="mono dim" style={{ fontSize: 11 }}>
+                {sortedRuns.length} run{sortedRuns.length === 1 ? "" : "s"} recorded
+              </span>
+            </div>
+
+            <TrendsChart runs={sortedRuns} fixedProviderKey={providerKey} embedded />
+
+            {sortedRuns.length > 0 && (
+              <div className="table-wrap" style={{ marginTop: 14 }}>
+                <table className="data-table" style={{ minWidth: 620 }}>
+                  <thead>
+                    <tr>
+                      <th>When</th>
+                      <th>Era / Source</th>
+                      <th style={{ minWidth: 150 }}>Score</th>
+                      <th>Ads / Trk / Mal</th>
+                      <th>Latency</th>
+                      <th>DNSSEC</th>
+                      <th>
+                        <span className="sr-only">Inspect</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sortedRuns.map((r) => {
+                      const adsP = pct(r.ads_blocked, r.ads_tested);
+                      const trkP = pct(r.trackers_blocked, r.trackers_tested);
+                      const malP = pct(r.malware_blocked, r.malware_tested);
+                      const src = r.is_baseline
+                        ? "Baseline"
+                        : r.runner_config_version === "browser"
+                          ? "Browser"
+                          : "Server";
+                      return (
+                        <tr key={r.id}>
+                          <td className="mono dim" style={{ fontSize: 11, whiteSpace: "nowrap" }}>
+                            {fmtTime(r.created_at)}
+                            {r.id === latestRun.id && (
+                              <span className="chip chip-accent" style={{ marginLeft: 6 }}>
+                                LATEST
+                              </span>
+                            )}
+                          </td>
+                          <td>
+                            <span className="chip-row">
+                              <span className="chip">{scoringEra(r)}</span>
+                              <span className="chip chip-bg">{src}</span>
+                            </span>
+                          </td>
+                          <td>
+                            {r.score !== null ? (
+                              <ScoreBadge run={r} />
+                            ) : (
+                              <span className="chip">{scoreLabel(r)}</span>
+                            )}
+                          </td>
+                          <td className="mono" style={{ fontSize: 12, whiteSpace: "nowrap" }}>
+                            <span>{adsP === null ? "—" : `${adsP}%`}</span>
+                            <span className="dim"> / </span>
+                            <span>{trkP === null ? "—" : `${trkP}%`}</span>
+                            <span className="dim"> / </span>
+                            <span>{malP === null ? "—" : `${malP}%`}</span>
+                          </td>
+                          <td className="mono" style={{ fontSize: 12, whiteSpace: "nowrap" }}>
+                            {r.latency_median_ms !== null ? `${r.latency_median_ms} ms` : "—"}
+                          </td>
+                          <td className="mono" style={{ fontSize: 11, whiteSpace: "nowrap" }}>
+                            {dnssecLabel(r)}
+                          </td>
+                          <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                            <button
+                              type="button"
+                              className="btn btn-xs"
+                              onClick={() => onInspectRun(r.id)}
+                              title="Open full per-domain results in History & Trends"
+                            >
+                              Detail
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}

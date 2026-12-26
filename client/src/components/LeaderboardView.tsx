@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { Job, Provider, Run } from "../../../shared/types";
 import { fmtTime, GROUPS, pct } from "../format";
+import { ResolverModal } from "./ResolverModal";
 import { JobChip, LatencyBandChip, ScoreBadge, StatusBadges, SubPills } from "./RunPrimitives";
 
 type SortField = "score" | "ads" | "trackers" | "malware" | "latency" | "when";
@@ -17,6 +18,7 @@ const HAGEZI_ORDER = [
 
 interface LeaderboardViewProps {
   leaderboard: Run[];
+  allRuns: Run[];
   providers: Provider[];
   activeSetId: string;
   jobByKey: Map<string, Job>;
@@ -32,6 +34,7 @@ interface LeaderboardViewProps {
 
 export function LeaderboardView({
   leaderboard,
+  allRuns,
   providers,
   activeSetId,
   jobByKey,
@@ -46,6 +49,7 @@ export function LeaderboardView({
 }: LeaderboardViewProps) {
   const [sortField, setSortField] = useState<SortField>("score");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
+  const [selectedProviderKey, setSelectedProviderKey] = useState<string | null>(null);
 
   const toggleSort = (field: SortField) => {
     if (sortField === field) {
@@ -203,16 +207,9 @@ export function LeaderboardView({
                     <div>
                       <button
                         type="button"
-                        onClick={() => onInspectRun(r.id)}
-                        style={{
-                          background: "none",
-                          border: "none",
-                          padding: 0,
-                          fontWeight: 600,
-                          textAlign: "left",
-                          color: "var(--text)",
-                        }}
-                        title="Inspect run detail"
+                        className="resolver-link"
+                        onClick={() => setSelectedProviderKey(r.provider_key)}
+                        title="View resolver details, history & trends"
                       >
                         {r.label}
                       </button>
@@ -380,7 +377,16 @@ export function LeaderboardView({
                   };
                   return (
                     <tr key={r.provider_key}>
-                      <td style={{ fontFamily: "var(--font-sans)", fontWeight: 600 }}>{r.label}</td>
+                      <td style={{ fontFamily: "var(--font-sans)", fontWeight: 600 }}>
+                        <button
+                          type="button"
+                          className="resolver-link"
+                          onClick={() => setSelectedProviderKey(r.provider_key)}
+                          title="View resolver details, history & trends"
+                        >
+                          {r.label}
+                        </button>
+                      </td>
                       <td>
                         <ScoreBadge run={r} />
                       </td>
@@ -481,8 +487,8 @@ export function LeaderboardView({
           </p>
         )}
         <p className="mono" style={{ fontSize: 12, color: "var(--amber)", margin: 0 }}>
-          Differences under ~7 points are within measurement noise (daily resampling swings scores by about ±7) at current sample sizes. Click any provider name to
-          inspect per-domain results, or click Re-run to test live.
+          Differences under ~7 points are within measurement noise (daily resampling swings scores by about ±7) at current sample sizes. Click any provider name for
+          details, history &amp; trends, or click Re-run to test live.
         </p>
       </section>
 
@@ -552,6 +558,34 @@ export function LeaderboardView({
           </p>
         )}
       </section>
+
+      {selectedProviderKey && (() => {
+        const resolverRuns = allRuns.filter((r) => r.provider_key === selectedProviderKey);
+        const latestRun =
+          leaderboard.find((r) => r.provider_key === selectedProviderKey) ??
+          [...resolverRuns].sort(
+            (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+          )[0];
+        if (!latestRun) return null;
+        const job = jobByKey.get(selectedProviderKey);
+        return (
+          <ResolverModal
+            providerKey={selectedProviderKey}
+            provider={providers.find((p) => p.key === selectedProviderKey)}
+            latestRun={latestRun}
+            runs={resolverRuns}
+            activeSetId={activeSetId}
+            job={job}
+            queuePosition={job ? queuePosition.get(job.id) : undefined}
+            onClose={() => setSelectedProviderKey(null)}
+            onRerun={onRerun}
+            onInspectRun={(runId) => {
+              setSelectedProviderKey(null);
+              onInspectRun(runId);
+            }}
+          />
+        );
+      })()}
     </div>
   );
 }

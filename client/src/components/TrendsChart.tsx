@@ -4,9 +4,11 @@ import { fmtTime, pct, runBandLabel, scoreLabel, scoringEra } from "../format";
 
 interface TrendsChartProps {
   runs: Run[];
+  fixedProviderKey?: string;
+  embedded?: boolean;
 }
 
-export function TrendsChart({ runs }: TrendsChartProps) {
+export function TrendsChart({ runs, fixedProviderKey, embedded }: TrendsChartProps) {
   const providersWithHistory = useMemo(() => {
     const counts = new Map<string, { key: string; label: string; count: number }>();
     for (const r of runs) {
@@ -21,7 +23,7 @@ export function TrendsChart({ runs }: TrendsChartProps) {
 
   const [selectedKey, setSelectedKey] = useState<string>("");
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
-  const activeKey = selectedKey || providersWithHistory[0]?.key || "";
+  const activeKey = fixedProviderKey ?? (selectedKey || providersWithHistory[0]?.key || "");
 
   const series = useMemo(() => {
     return runs
@@ -29,7 +31,17 @@ export function TrendsChart({ runs }: TrendsChartProps) {
       .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
   }, [runs, activeKey]);
 
-  if (providersWithHistory.length === 0) return null;
+  if (!fixedProviderKey && providersWithHistory.length === 0) return null;
+  if (fixedProviderKey && series.length < 2) {
+    if (!embedded) return null;
+    return (
+      <div className="empty-box" style={{ padding: "18px 14px", fontSize: 12 }}>
+        {series.length === 0
+          ? "No historical runs recorded for this resolver yet."
+          : "Only 1 run recorded so far — re-run this resolver to plot trends over time."}
+      </div>
+    );
+  }
 
   const width = 680;
   const height = 200;
@@ -77,7 +89,8 @@ export function TrendsChart({ runs }: TrendsChartProps) {
     .map((r, i) => ({ r, i, era: scoringEra(r) }))
     .filter((x, idx, arr) => idx > 0 && x.era !== arr[idx - 1]!.era);
   const erasPresent = [...new Set(series.map(scoringEra))];
-  const activeLabel = providersWithHistory.find((x) => x.key === activeKey)?.label ?? activeKey;
+  const activeLabel =
+    series[0]?.label ?? providersWithHistory.find((x) => x.key === activeKey)?.label ?? activeKey;
   const scored = series.filter((r) => r.score !== null);
   const chartLabel =
     `Line chart of ${activeLabel} over ${series.length} runs: composite score, ads blocked percent, ` +
@@ -102,29 +115,38 @@ export function TrendsChart({ runs }: TrendsChartProps) {
     return p === null ? "—" : `${p}% (${blocked}/${tested})`;
   };
 
-  return (
-    <section aria-label="Historical trend chart" className="panel">
-      <div className="panel-header">
-        <h2>
-          Historical trends
-          <span className="section-sub">{series.length} runs plotted (0–100 scale) · hover points for details</span>
-        </h2>
-        <select
-          aria-label="Select provider for trend chart"
-          className="input"
-          value={activeKey}
-          onChange={(e) => {
-            setSelectedKey(e.target.value);
-            setHoveredIdx(null);
-          }}
-        >
-          {providersWithHistory.map((p) => (
-            <option key={p.key} value={p.key}>
-              {p.label} ({p.count} runs)
-            </option>
-          ))}
-        </select>
-      </div>
+  const chartBody = (
+    <>
+      {!embedded && (
+        <div className="panel-header">
+          <h2>
+            Historical trends
+            <span className="section-sub">{series.length} runs plotted (0–100 scale) · hover points for details</span>
+          </h2>
+          {!fixedProviderKey && (
+            <select
+              aria-label="Select provider for trend chart"
+              className="input"
+              value={activeKey}
+              onChange={(e) => {
+                setSelectedKey(e.target.value);
+                setHoveredIdx(null);
+              }}
+            >
+              {providersWithHistory.map((p) => (
+                <option key={p.key} value={p.key}>
+                  {p.label} ({p.count} runs)
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+      )}
+      {embedded && (
+        <p className="mono dim" style={{ fontSize: 11, margin: "0 0 8px" }}>
+          {series.length} runs plotted (0–100 scale) · hover or tap points for details
+        </p>
+      )}
 
       <div className="trends-chart-wrap" onMouseLeave={() => setHoveredIdx(null)}>
         <svg viewBox={`0 0 ${width} ${height}`} role="group" aria-label={chartLabel} className="trends-svg">
@@ -345,6 +367,16 @@ export function TrendsChart({ runs }: TrendsChartProps) {
           ● Malware Blocked %
         </span>
       </div>
+    </>
+  );
+
+  if (embedded) {
+    return <div className="trends-embedded">{chartBody}</div>;
+  }
+
+  return (
+    <section aria-label="Historical trend chart" className="panel">
+      {chartBody}
     </section>
   );
 }

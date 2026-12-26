@@ -776,6 +776,7 @@ export function App() {
         {tab === "leaderboard" && (
           <LeaderboardView
             leaderboard={leaderboard}
+            allRuns={runs}
             providers={providers}
             activeSetId={samplesQ.data?.sample_set_id ?? ""}
             jobByKey={jobByKey}
