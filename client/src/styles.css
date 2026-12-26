@@ -340,6 +340,67 @@ select:focus-visible {
   padding: 12px 14px;
 }
 
+/* KPI tiles are buttons: top-resolver tiles open that resolver's modal,
+   the Providers Measured tile shows all groups. */
+.kpi-tile {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, transform 140ms ease,
+    box-shadow 140ms ease;
+}
+.kpi-tile .kpi-label,
+.kpi-tile .kpi-value,
+.kpi-tile .kpi-sub {
+  display: block;
+}
+.kpi-tile:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--surface-hover);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgb(0 0 0 / 0.18);
+}
+.kpi-tile:active:not(:disabled) {
+  transform: translateY(0);
+}
+.kpi-tile:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.kpi-tile:disabled {
+  cursor: default;
+  opacity: 1;
+}
+.kpi-chevron {
+  float: right;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--dim);
+  transition: color 140ms ease, transform 140ms ease;
+}
+.kpi-tile:hover:not(:disabled) .kpi-chevron,
+.kpi-tile:focus-visible .kpi-chevron {
+  color: var(--accent);
+  transform: translateX(2px);
+}
+.lb-groups {
+  scroll-margin-top: 16px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .kpi-tile,
+  .kpi-chevron {
+    transition: none;
+  }
+  .kpi-tile:hover:not(:disabled),
+  .kpi-tile:hover:not(:disabled) .kpi-chevron {
+    transform: none;
+  }
+}
+
 .kpi-label {
   font-family: var(--font-mono);
   font-size: 11px;
