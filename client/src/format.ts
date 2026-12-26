@@ -1,3 +1,4 @@
+export { providerIps } from "../../shared/providerIps";
 import { bandLabelFor, scoringEraFor } from "../../shared/scoring";
 import type { Run } from "../../shared/types";
 
