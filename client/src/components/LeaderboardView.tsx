@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import type { Provider, Run } from "../../../shared/types";
 import {
   adultCounts,
@@ -55,6 +55,7 @@ export function LeaderboardView({
   const [sortField, setSortField] = useState<SortField>("score");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [selectedProviderKey, setSelectedProviderKey] = useState<string | null>(null);
+  const groupsRef = useRef<HTMLElement | null>(null);
 
   const toggleSort = (field: SortField) => {
     if (sortField === field) {
@@ -345,56 +346,91 @@ export function LeaderboardView({
     );
   };
 
+  const showAllProviders = () => {
+    onSearchChange("");
+    onGroupFilterChange("all");
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // Let the filter state settle before scrolling to the (re-rendered) groups.
+    requestAnimationFrame(() =>
+      groupsRef.current?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" }),
+    );
+  };
+
+  const kpiTile = (opts: {
+    label: string;
+    value: ReactNode;
+    sub: string;
+    valueColor?: string;
+    ariaLabel: string;
+    onClick?: () => void;
+  }) => (
+    <button
+      type="button"
+      className="kpi-card kpi-tile"
+      onClick={opts.onClick}
+      disabled={!opts.onClick}
+      aria-label={opts.ariaLabel}
+      title={opts.onClick ? opts.ariaLabel : undefined}
+    >
+      <span className="kpi-label">
+        {opts.label}
+        {opts.onClick && (
+          <span className="kpi-chevron" aria-hidden="true">
+            ›
+          </span>
+        )}
+      </span>
+      <span className="kpi-value" style={opts.valueColor ? { color: opts.valueColor } : undefined}>
+        {opts.value}
+      </span>
+      <span className="kpi-sub">{opts.sub}</span>
+    </button>
+  );
+
+  const topTile = (label: string, run: Run | undefined, emptySub: string, valueColor: string) =>
+    kpiTile({
+      label,
+      value: run ? `${run.score}` : "—",
+      sub: run ? run.label : emptySub,
+      valueColor,
+      ariaLabel: run
+        ? `${label}: ${run.label}, score ${run.score}. View resolver details, history and trends`
+        : `${label}: no scored runs yet`,
+      onClick: run ? () => setSelectedProviderKey(run.provider_key) : undefined,
+    });
+
   return (
     <div className="stack-lg">
       {/* KPI summary */}
       <div className="kpi-grid">
-        <div className="kpi-card">
-          <div className="kpi-label">Top Privacy Track</div>
-          <div className="kpi-value" style={{ color: "var(--accent)" }}>
-            {topPrivacy ? `${topPrivacy.score}` : "—"}
-          </div>
-          <div className="kpi-sub">{topPrivacy ? topPrivacy.label : "No scored runs yet"}</div>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-label">Top Family Track</div>
-          <div className="kpi-value" style={{ color: "var(--accent)" }}>
-            {topFamily ? `${topFamily.score}` : "—"}
-          </div>
-          <div className="kpi-sub">{topFamily ? topFamily.label : "No scored runs yet"}</div>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-label">Top Threats Track</div>
-          <div className="kpi-value" style={{ color: "var(--mint)" }}>
-            {topThreats ? `${topThreats.score}` : "—"}
-          </div>
-          <div className="kpi-sub">{topThreats ? topThreats.label : "No scored runs yet"}</div>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-label">Top Unfiltered Track</div>
-          <div className="kpi-value" style={{ color: "var(--mint)" }}>
-            {topUnfiltered ? `${topUnfiltered.score}` : "—"}
-          </div>
-          <div className="kpi-sub">
-            {topUnfiltered ? topUnfiltered.label : "No scored runs yet (scored from v5)"}
-          </div>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-label">Fastest Cached Median</div>
-          <div className="kpi-value">{fastest ? `${fastest.latency_median_ms} ms` : "—"}</div>
-          <div className="kpi-sub">{fastest ? fastest.label : "No reliable latency yet"}</div>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-label">Providers Measured</div>
-          <div className="kpi-value">
-            {leaderboard.length}
-            <span className="dim" style={{ fontSize: 13, fontWeight: 400 }}>
-              {" "}
-              / {providers.length}
-            </span>
-          </div>
-          <div className="kpi-sub">{activeSetId ? `Snapshot ${activeSetId}` : "Latest run per provider"}</div>
-        </div>
+        {topTile("Top Privacy Track", topPrivacy, "No scored runs yet", "var(--accent)")}
+        {topTile("Top Family Track", topFamily, "No scored runs yet", "var(--accent)")}
+        {topTile("Top Threats Track", topThreats, "No scored runs yet", "var(--mint)")}
+        {topTile("Top Unfiltered Track", topUnfiltered, "No scored runs yet (scored from v5)", "var(--mint)")}
+        {kpiTile({
+          label: "Fastest Cached Median",
+          value: fastest ? `${fastest.latency_median_ms} ms` : "—",
+          sub: fastest ? fastest.label : "No reliable latency yet",
+          ariaLabel: fastest
+            ? `Fastest cached median: ${fastest.label}, ${fastest.latency_median_ms} milliseconds. View resolver details, history and trends`
+            : "Fastest cached median: no reliable latency yet",
+          onClick: fastest ? () => setSelectedProviderKey(fastest.provider_key) : undefined,
+        })}
+        {kpiTile({
+          label: "Providers Measured",
+          value: (
+            <>
+              {leaderboard.length}
+              <span className="dim" style={{ fontSize: 13, fontWeight: 400 }}>
+                {" "}
+                / {providers.length}
+              </span>
+            </>
+          ),
+          sub: activeSetId ? `Snapshot ${activeSetId}` : "Latest run per provider",
+          ariaLabel: `Providers measured: ${leaderboard.length} of ${providers.length}. Show all providers in the leaderboard`,
+          onClick: showAllProviders,
+        })}
       </div>
 
       {/* HaGeZi Tier Escalation Matrix */}
@@ -528,7 +564,7 @@ export function LeaderboardView({
       </div>
 
       {/* Grouped Leaderboard */}
-      <section aria-label="Leaderboard" className="stack-md">
+      <section aria-label="Leaderboard" className="stack-md lb-groups" ref={groupsRef}>
         {filtered.length === 0 && (
           <div className="empty-box">{isLoading ? "Loading runs…" : "No matching runs yet."}</div>
         )}
