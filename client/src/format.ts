@@ -3,6 +3,7 @@ import {
   bandFor,
   bandLabelFor,
   groupTrackFor as sharedGroupTrackFor,
+  SCORING_VERSION,
   scoringEraFor,
   type ScoreTrack,
 } from "../../shared/scoring";
@@ -495,4 +496,38 @@ export function rcodeName(rcode: number | null | undefined): string {
  */
 export function scoringEra(run: Pick<Run, "scoring_version" | "created_at" | "is_baseline">): string {
   return scoringEraFor(run.scoring_version, run.created_at, run.is_baseline);
+}
+
+/**
+ * Leaderboard run per provider. Preference: a complete current-era run
+ * beats a complete older-era run, which beats a partial current-era run,
+ * which beats a partial older-era run; anything else (pre-v5
+ * control/incomplete/unreliable/legacy) ranks last. Within a rank the
+ * newest run wins. This keeps a fresh partial/browser re-run or a stale
+ * pre-v5 score from displacing the best comparable complete result, while
+ * still surfacing partials when nothing complete exists. From v5
+ * unfiltered resolvers are scored like everyone else, so their complete
+ * v5 runs rank at the top instead of sitting in the control bucket.
+ */
+export function selectLatestRuns(runs: Run[]): Map<string, Run> {
+  const rank = (r: Run): number => {
+    const current = r.scoring_version >= SCORING_VERSION;
+    if (r.score_status === "complete") return current ? 4 : 3;
+    if (r.score_status === "partial") return current ? 2 : 1;
+    return 0;
+  };
+  const m = new Map<string, Run>();
+  for (const r of runs) {
+    const cur = m.get(r.provider_key);
+    if (!cur) {
+      m.set(r.provider_key, r);
+      continue;
+    }
+    const rr = rank(r);
+    const rc = rank(cur);
+    const tr = Date.parse(r.created_at) || 0;
+    const tc = Date.parse(cur.created_at) || 0;
+    if (rr > rc || (rr === rc && tr > tc)) m.set(r.provider_key, r);
+  }
+  return m;
 }

@@ -1,6 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { Run } from "../../shared/types";
 import {
   api,
   clearAccessToken,
@@ -11,6 +10,7 @@ import {
 } from "./api";
 import { SCORING_VERSION } from "../../shared/scoring";
 import { clearLocalRuns, getLocalRuns } from "./localRuns";
+import { selectLatestRuns } from "./format";
 const CompareView = lazy(() =>
   import("./components/CompareView").then((m) => ({ default: m.CompareView })),
 );
@@ -186,37 +186,7 @@ export function App() {
   const providers = useMemo(() => catalogQ.data?.providers ?? [], [catalogQ.data]);
   const hasLocalRuns = useMemo(() => getLocalRuns().length > 0, [runs]);
 
-  const latestByKey = useMemo(() => {
-    // Preference per provider: a complete current-era (v5) run beats a
-    // complete older-era run, which beats a partial current-era run, which
-    // beats a partial older-era run; anything else (pre-v5
-    // control/incomplete/unreliable/legacy) ranks last. Within a rank the
-    // newest run wins. This keeps a fresh partial/browser re-run or a stale
-    // pre-v5 score from displacing the best comparable complete result,
-    // while still surfacing partials when nothing complete exists. From v5
-    // unfiltered resolvers are scored like everyone else, so their complete
-    // v5 runs rank at the top instead of sitting in the control bucket.
-    const rank = (r: Run): number => {
-      const current = r.scoring_version >= SCORING_VERSION;
-      if (r.score_status === "complete") return current ? 4 : 3;
-      if (r.score_status === "partial") return current ? 2 : 1;
-      return 0;
-    };
-    const m = new Map<string, Run>();
-    for (const r of runs) {
-      const cur = m.get(r.provider_key);
-      if (!cur) {
-        m.set(r.provider_key, r);
-        continue;
-      }
-      const rr = rank(r);
-      const rc = rank(cur);
-      const tr = Date.parse(r.created_at) || 0;
-      const tc = Date.parse(cur.created_at) || 0;
-      if (rr > rc || (rr === rc && tr > tc)) m.set(r.provider_key, r);
-    }
-    return m;
-  }, [runs]);
+  const latestByKey = useMemo(() => selectLatestRuns(runs), [runs]);
 
   const leaderboard = useMemo(() => {
     const latest = [...latestByKey.values()];

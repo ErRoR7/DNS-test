@@ -2,7 +2,8 @@ import { describe, expect, it } from "bun:test";
 import { base64UrlEncode, encodeQuery, hasRealA, isSinkhole, parseResponse, QTYPE } from "../../../shared/dnsWire";
 import { bandFor, classify, computeScore, DNSSEC_INVALID, DNSSEC_VALID, trackForScope } from "../../../shared/scoring";
 import { CATALOG } from "../data/catalog";
-import { leaderboardGroupOf, LEADERBOARD_GROUPS } from "../../../client/src/format";
+import { leaderboardGroupOf, LEADERBOARD_GROUPS, selectLatestRuns } from "../../../client/src/format";
+import type { Run } from "../../../shared/types";
 import { ipv4Blocked } from "../security/ssrf";
 
 describe("Shared DNS wire & scoring parity (client/server)", () => {
@@ -95,5 +96,43 @@ describe("Shared DNS wire & scoring parity (client/server)", () => {
     expect(LEADERBOARD_GROUPS.map((g) => g.key)).toEqual(["privacy", "family", "threats", "unfiltered"]);
     expect(LEADERBOARD_GROUPS.find((g) => g.key === "family")).toEqual({ key: "family", header: "Family" });
     for (const g of LEADERBOARD_GROUPS) expect(Object.keys(g).sort()).toEqual(["header", "key"]);
+  });
+
+  it("leaderboard selection prefers complete v5 over v3, partials, and local-era runs", () => {
+    // Regression (Dec 26, 2026): after the first v5 snapshot published, the
+    // page appeared to keep v3 scores. Selection itself was correct — the
+    // stale data.json HTTP cache was the culprit (fixed in client api.ts
+    // with cache: "no-cache") — and this pins the selection contract.
+    const mk = (over: Partial<Run>): Run =>
+      ({
+        provider_key: "controld-family",
+        scoring_version: 3,
+        score_status: "complete",
+        score: 40,
+        created_at: "2026-12-25T13:32:22.627Z",
+        ...over,
+      }) as Run;
+    const v3 = mk({});
+    const v5 = mk({ scoring_version: 5, score: 87, created_at: "2026-12-26T18:46:32.609Z" });
+    const v5PartialNewer = mk({
+      scoring_version: 5,
+      score_status: "partial",
+      score: 99,
+      created_at: "2026-12-26T19:00:00.000Z",
+    });
+    const v3Newer = mk({ score: 55, created_at: "2026-12-26T20:00:00.000Z" });
+    for (const runs of [
+      [v3, v5],
+      [v5, v3],
+      [v3, v5PartialNewer, v5, v3Newer],
+    ]) {
+      const picked = selectLatestRuns(runs).get("controld-family");
+      expect(picked?.scoring_version).toBe(5);
+      expect(picked?.score).toBe(87);
+    }
+    // Provider with only a v3 run (e.g. DNS4EU +AdBlock missed the v5
+    // snapshot) still surfaces its v3 score rather than vanishing.
+    const onlyV3 = selectLatestRuns([mk({ provider_key: "dns4eu-noads" })]);
+    expect(onlyV3.get("dns4eu-noads")?.score).toBe(40);
   });
 });
