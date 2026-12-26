@@ -171,7 +171,8 @@ function sampleSet(category: string, count: number, fetchedAt: Date, sourceDate 
 }
 
 const FULL_COUNTS: Record<string, number> = {
-  ads: 100, trackers: 100, malware: 200, nrd: 100, overblock1: 25, overblock2: 25, cname: 14,
+  ads: 100, trackers: 100, malware: 200, phishing: 100, adult: 100, nrd: 100,
+  overblock1: 25, overblock2: 25, cname: 14,
 };
 function fullSets(fetchedAt: Date): SampleSet[] {
   return Object.entries(FULL_COUNTS).map(([cat, n]) => sampleSet(cat, n, fetchedAt));
@@ -184,7 +185,7 @@ describe("Sample merge resilience", () => {
     const merged = mergeSampleSets(fullSets(new Date("2026-12-25T00:00:00Z")), fullSets(now), now);
     expect(merged.failures).toEqual([]);
     expect(merged.staleCategories).toEqual([]);
-    expect(merged.freshCategories.length).toBe(7);
+    expect(merged.freshCategories.length).toBe(9);
   });
 
   it("one failed category carries previous set marked stale, keeping fetchedAt", () => {

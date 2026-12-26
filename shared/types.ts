@@ -48,6 +48,16 @@ export const runSchema = z.object({
   malware_tested: z.number(),
   nrd_blocked: z.number(),
   nrd_tested: z.number(),
+  // v5 per-group components; defaults keep pre-v5 snapshots parseable.
+  adult_blocked: z.number().default(0),
+  adult_tested: z.number().default(0),
+  phishing_blocked: z.number().default(0),
+  phishing_tested: z.number().default(0),
+  // Raw NXDOMAIN correctness suite counts (scoring folds in Tier-1 resolves).
+  correctness_passed: z.number().default(0),
+  correctness_tested: z.number().default(0),
+  // Unfiltered protocol points 0–10 (DoH 5 + DoT 5); null when not measured.
+  protocol_points: z.number().nullable().optional(),
   tier1_blocked: z.number(),
   tier1_tested: z.number(),
   tier2_blocked: z.number(),
@@ -132,6 +142,10 @@ export const runDetailSchema = z.object({
   malware: z.array(detailEntrySchema),
   malware_phish: z.array(detailEntrySchema),
   malware_c2: z.array(detailEntrySchema),
+  // v5 categories; defaults keep pre-v5 detail JSON parseable.
+  adult: z.array(detailEntrySchema).default([]),
+  phishing: z.array(detailEntrySchema).default([]),
+  correctness: z.array(detailEntrySchema).default([]),
   nrd: z.array(detailEntrySchema),
   custom: z.array(detailEntrySchema),
   overblock1: z.array(detailEntrySchema),

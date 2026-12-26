@@ -158,12 +158,14 @@ describe("Scoring, classification, and latency stats", () => {
       track: "threats",
       malwareBlocked: 100,
       malwareTested: 100,
-      adsBlocked: 0,
+      adsBlocked: 80,
       adsTested: 80,
-      trackersBlocked: 0,
+      trackersBlocked: 80,
       trackersTested: 80,
       nrdBlocked: 40,
       nrdTested: 40,
+      phishingBlocked: 100,
+      phishingTested: 100,
       tier1Blocked: 0,
       tier2Blocked: 0,
       overblockTested: 40,
@@ -171,9 +173,10 @@ describe("Scoring, classification, and latency stats", () => {
       errorRate: 0,
     });
     expect(partialDnssec.status).toBe("partial");
-    expect(partialDnssec.privacy).toBeNull();
-    // No renormalization: unmeasured DNSSEC earns 0 of 10 (85+5+0), so a
-    // partial run cannot inflate to a renormalized 100.
+    expect(partialDnssec.privacy).toBe(20); // threats ads+trackers, of 20
+    expect(partialDnssec.security).toBe(70); // 35+25+10+0, of 80
+    // No renormalization: unmeasured DNSSEC earns 0 of 10, so a partial
+    // run cannot inflate to a renormalized 100.
     expect(partialDnssec.score).toBe(90);
 
     const highOverblock = computeScore({

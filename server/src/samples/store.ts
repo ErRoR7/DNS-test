@@ -26,10 +26,22 @@ const FIREBOG_EASYPRIVACY_URL = "https://v.firebog.net/hosts/Easyprivacy.txt";
 const PGL_YOYO_URL = "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=nohtml&showintro=0";
 const STEVENBLACK_URL = "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts";
 const OISD_SMALL_URL = "https://small.oisd.nl/domainswild2";
+// HaGeZi NSFW-only wildcard list (domains format, "*." prefixes stripped by
+// extractFeedDomain). Verified live 2026-12-26.
+const ADULT_URL = "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/nsfw-onlydomains.txt";
 
 const CURATED_ADS_SLICE = 70;
 const CURATED_TRACKERS_SLICE = 65;
-const MALWARE_SAMPLE = 520;
+// v5 threat repartition: phishing and malware are separate categories with
+// disjoint domains (phishing wins overlaps). Candidate reservoir sizes are
+// larger than the validated caps so control-validation attrition (dead or
+// control-blocked domains) still leaves a full category.
+const PHISHING_CANDIDATES = 380;
+const PHISHING_SAMPLE = 220;
+const MALWARE_CANDIDATES = 420;
+const MALWARE_SAMPLE = 300;
+const ADULT_CANDIDATES = 240;
+const ADULT_SAMPLE = 160;
 const NRD_SAMPLE = 170;
 const SAMPLE_MAX_AGE_MS = 24 * 3600 * 1000;
 const FEED_BYTE_CAP = 4 * 1024 * 1024;
@@ -40,6 +52,8 @@ export const EXPECTED_CATEGORIES = [
   "ads",
   "trackers",
   "malware",
+  "phishing",
+  "adult",
   "nrd",
   "overblock1",
   "overblock2",
@@ -65,6 +79,8 @@ export const CATEGORY_MINIMUMS: Record<string, number> = {
   ads: 50,
   trackers: 50,
   malware: 100,
+  phishing: 50,
+  adult: 50,
   nrd: 30,
   overblock1: 15,
   overblock2: 15,
@@ -91,9 +107,10 @@ export interface MergeResult {
  *    fetchedAt and gaining an explicit "(stale …)" sourceDate marker;
  *  - with no usable previous set (e.g. fresh CI DB) the category is a
  *    failure and the caller must abort rather than persist a partial set;
- *  - malware_phish/malware_c2 sub-splits follow the malware category's
- *    provenance (fresh splits with fresh malware, carried splits with
- *    carried malware, never mixed).
+ *  - malware_phish/malware_c2 legacy sub-splits follow their parent
+ *    category's provenance (malware_phish mirrors phishing, malware_c2
+ *    mirrors malware; fresh split with fresh parent, carried with carried,
+ *    never mixed).
  */
 export function mergeSampleSets(previous: SampleSet[], built: SampleSet[], now = new Date()): MergeResult {
   const prevByCat = new Map(previous.map((x) => [x.category, x]));
@@ -130,17 +147,17 @@ export function mergeSampleSets(previous: SampleSet[], built: SampleSet[], now =
     );
   }
 
-  // Malware sub-splits share malware's provenance.
-  const splitSource = freshCategories.includes("malware")
-    ? builtByCat
-    : staleCategories.includes("malware")
-      ? prevByCat
-      : null;
-  if (splitSource) {
-    for (const sub of ["malware_phish", "malware_c2"]) {
-      const set = splitSource.get(sub);
-      if (set && set.domains.length > 0) sets.push(set);
-    }
+  // Legacy sub-splits share their parent category's provenance:
+  // malware_phish mirrors the phishing category, malware_c2 the malware
+  // category (kept so older detail consumers keep working under v5).
+  for (const [sub, parent] of [["malware_phish", "phishing"], ["malware_c2", "malware"]] as const) {
+    const splitSource = freshCategories.includes(parent)
+      ? builtByCat
+      : staleCategories.includes(parent)
+        ? prevByCat
+        : null;
+    const set = splitSource?.get(sub);
+    if (set && set.domains.length > 0) sets.push(set);
   }
 
   return { sets, freshCategories, staleCategories, failures };
@@ -669,48 +686,90 @@ async function buildSamples(): Promise<SampleSet[]> {
     pushTagged("cname", CNAME_CANDIDATES.length, validated, "curated list");
   });
 
-  let malwareRawCount = 0;
-  const malwareCandidates: Array<{ domain: string; source: string }> = [];
-  const malwareFeeds: Array<{ url: string; format: "domains" | "hosts" | "urls"; count: number; source: string }> = [
-    { url: PHISHING_URL, format: "domains", count: 140, source: "phishing-db" },
-    { url: CERTPL_URL, format: "domains", count: 100, source: "cert-pl" },
-    { url: OPENPHISH_URL, format: "urls", count: 60, source: "openphish" },
-    { url: URLHAUS_URL, format: "domains", count: 120, source: "urlhaus" },
-    { url: C2_HOSTS_URL, format: "hosts", count: 180, source: "blocklist-malware" },
+  // v5 threat repartition: phishing = phishing-db + OpenPhish + URLhaus
+  // mirror; malware = CERT.PL + blocklist-malware. The two categories are
+  // deduped disjointly with phishing winning overlaps, so a domain is never
+  // double-counted across the threats track's two largest weights.
+  // Control validation (validateTagged: BOTH unfiltered controls must
+  // return a real A record) applies to both, so phishing domains that a
+  // control already blocks are excluded — the category is, by construction,
+  // "phishing domains the controls resolve", and a filtering resolver earns
+  // credit only for blocking beyond the controls.
+  const threatFeeds: Array<{
+    category: "phishing" | "malware";
+    url: string;
+    format: "domains" | "hosts" | "urls";
+    count: number;
+    source: string;
+  }> = [
+    { category: "phishing", url: PHISHING_URL, format: "domains", count: 160, source: "phishing-db" },
+    { category: "phishing", url: OPENPHISH_URL, format: "urls", count: 80, source: "openphish" },
+    { category: "phishing", url: URLHAUS_URL, format: "domains", count: 140, source: "urlhaus" },
+    { category: "malware", url: CERTPL_URL, format: "domains", count: 160, source: "cert-pl" },
+    { category: "malware", url: C2_HOSTS_URL, format: "hosts", count: 260, source: "blocklist-malware" },
   ];
-  for (const feed of malwareFeeds) {
+  const threatCandidates: Record<"phishing" | "malware", Array<{ domain: string; source: string }>> = {
+    phishing: [],
+    malware: [],
+  };
+  const threatRawCount: Record<"phishing" | "malware", number> = { phishing: 0, malware: 0 };
+  for (const feed of threatFeeds) {
     try {
       const r = await fetchReservoirSample(feed.url, feed.format, feed.count);
-      malwareRawCount += r.rawSeen;
-      for (const d of r.domains) malwareCandidates.push({ domain: d, source: feed.source });
+      threatRawCount[feed.category] += r.rawSeen;
+      for (const d of r.domains) threatCandidates[feed.category].push({ domain: d, source: feed.source });
     } catch { /* feed down */ }
   }
 
-  {
+  const dedupeTagged = (list: Array<{ domain: string; source: string }>) => {
     const seen = new Set<string>();
-    const deduped: Array<{ domain: string; source: string }> = [];
-    for (const c of malwareCandidates) {
+    const out: Array<{ domain: string; source: string }> = [];
+    for (const c of list) {
       if (seen.has(c.domain)) continue;
       seen.add(c.domain);
-      deduped.push(c);
+      out.push(c);
     }
-    const capped = shuffle(deduped).slice(0, MALWARE_SAMPLE);
-    if (capped.length > 0) {
-     try {
-      const validated = await validateTagged(capped);
+    return out;
+  };
+  const phishingCandidates = dedupeTagged(threatCandidates.phishing).slice(0, PHISHING_CANDIDATES);
+  const phishingDomainSet = new Set(phishingCandidates.map((c) => c.domain));
+  const malwareCandidates = dedupeTagged(threatCandidates.malware)
+    .filter((c) => !phishingDomainSet.has(c.domain))
+    .slice(0, MALWARE_CANDIDATES);
+
+  const buildThreatCategory = async (
+    category: "phishing" | "malware",
+    candidates: Array<{ domain: string; source: string }>,
+    cap: number,
+    legacySplit: string,
+  ) => {
+    if (candidates.length === 0) return;
+    try {
+      const validated = shuffle(await validateTagged(candidates)).slice(0, cap);
       if (validated.length > 0) {
-        pushTagged("malware", malwareRawCount, validated, today);
-        const phishValidated = validated.filter(
-          (v) => v.source === "phishing-db" || v.source === "cert-pl" || v.source === "openphish",
-        );
-        const c2Validated = validated.filter((v) => v.source === "blocklist-malware" || v.source === "urlhaus");
-        if (phishValidated.length > 0) pushTagged("malware_phish", malwareRawCount, phishValidated, today);
-        if (c2Validated.length > 0) pushTagged("malware_c2", malwareRawCount, c2Validated, today);
+        pushTagged(category, threatRawCount[category], validated, today);
+        // Legacy detail split mirrors the full category under v5.
+        pushTagged(legacySplit, threatRawCount[category], validated, today);
       }
-     } catch (e) {
-       console.warn(`[samples] category malware failed to build: ${e instanceof Error ? e.message : String(e)}`);
-     }
+    } catch (e) {
+      console.warn(`[samples] category ${category} failed to build: ${e instanceof Error ? e.message : String(e)}`);
     }
+  };
+  await buildThreatCategory("phishing", phishingCandidates, PHISHING_SAMPLE, "malware_phish");
+  await buildThreatCategory("malware", malwareCandidates, MALWARE_SAMPLE, "malware_c2");
+
+  // Adult content (family track): HaGeZi NSFW-only wildcard list, reservoir
+  // 240 candidates, control-validated like every other category, capped at
+  // 160 validated domains so the family suite stays comparable in size.
+  try {
+    const r = await fetchReservoirSample(ADULT_URL, "domains", ADULT_CANDIDATES);
+    const candidates = r.domains.map((d) => ({ domain: d, source: "hagezi-nsfw" }));
+    if (candidates.length > 0) {
+      const validated = shuffle(await validateTagged(candidates)).slice(0, ADULT_SAMPLE);
+      pushTagged("adult", r.rawSeen, validated, today);
+    }
+  } catch (e) {
+    console.warn(`[samples] category adult failed to build: ${e instanceof Error ? e.message : String(e)}`);
   }
 
   try {

@@ -14,7 +14,7 @@ import {
 } from "../../shared/types";
 import type { AppDb } from "./db";
 import * as schema from "./schema";
-import { BASELINE, BASELINE_DATE, CATALOG, CONTROL_KEYS, scopeForKey } from "./data/catalog";
+import { BASELINE, BASELINE_DATE, CATALOG, scopeForKey } from "./data/catalog";
 import { dohQuery, hasRealA } from "./dns/doh";
 import { probeProviderProtocols, sanitizeDnsError } from "./dns/dot";
 import {
@@ -32,7 +32,7 @@ import {
   sampleSetId,
   type SampleSet,
 } from "./samples/store";
-import { computeScore, SCORING_VERSION, trackForScope } from "./scoring/score";
+import { computeScore, groupTrackFor, SCORING_VERSION } from "./scoring/score";
 import { pruneRunsToRetention } from "../../shared/retention";
 import { ClientError, csvCell, normalizeDomain, resolveSafeDohUrl } from "./security/ssrf";
 
@@ -70,6 +70,13 @@ function runToApi(r: RunRow): Run {
     malware_tested: r.malwareTested,
     nrd_blocked: r.nrdBlocked,
     nrd_tested: r.nrdTested,
+    adult_blocked: r.adultBlocked,
+    adult_tested: r.adultTested,
+    phishing_blocked: r.phishingBlocked,
+    phishing_tested: r.phishingTested,
+    correctness_passed: r.correctnessPassed,
+    correctness_tested: r.correctnessTested,
+    protocol_points: r.protocolPoints,
     tier1_blocked: r.tier1Blocked,
     tier1_tested: r.tier1Tested,
     tier2_blocked: r.tier2Blocked,
@@ -374,6 +381,14 @@ export const Actions = {
         "ads",
         "trackers",
         "malware",
+        // v5 categories only when at least one run actually has the detail
+        // (pre-v5 runs have empty arrays and would diff as all-zero noise).
+        ...((a.detail?.phishing?.length ?? 0) > 0 || (b.detail?.phishing?.length ?? 0) > 0
+          ? (["phishing"] as Array<keyof RunDetail>)
+          : []),
+        ...((a.detail?.adult?.length ?? 0) > 0 || (b.detail?.adult?.length ?? 0) > 0
+          ? (["adult"] as Array<keyof RunDetail>)
+          : []),
         "nrd",
         "overblock1",
         "overblock2",
@@ -418,7 +433,7 @@ export const Actions = {
         .limit(2000);
       const api = pruneRunsToRetention(rows.map(runToApi), Date.now()).slice(0, 1000);
       const header =
-        "id,label,provider_key,score,band,scope,score_status,scoring_version,runner_config_version,throttle_retries,security,privacy,performance,latency_median_ms,latency_p95_ms,latency_connect_ms,latency_p90_ms,latency_warm_median_ms,latency_uncached_median_ms,latency_pop,latency_probe_failures,ads,trackers,malware,nrd,tier1_blocked,tier2_blocked,dnssec_pass,dnssec_level,error_rate,score_flags,sample_set_id,created_at";
+        "id,label,provider_key,score,band,scope,score_status,scoring_version,runner_config_version,throttle_retries,security,privacy,performance,latency_median_ms,latency_p95_ms,latency_connect_ms,latency_p90_ms,latency_warm_median_ms,latency_uncached_median_ms,latency_pop,latency_probe_failures,ads,trackers,malware,phishing,adult,nrd,correctness,protocol_points,tier1_blocked,tier2_blocked,dnssec_pass,dnssec_level,error_rate,score_flags,sample_set_id,created_at";
       const lines = api.map((r) =>
         [
           r.id,
@@ -445,7 +460,11 @@ export const Actions = {
           `${r.ads_blocked}/${r.ads_tested}`,
           `${r.trackers_blocked}/${r.trackers_tested}`,
           `${r.malware_blocked}/${r.malware_tested}`,
+          `${r.phishing_blocked}/${r.phishing_tested}`,
+          `${r.adult_blocked}/${r.adult_tested}`,
           `${r.nrd_blocked}/${r.nrd_tested}`,
+          `${r.correctness_passed}/${r.correctness_tested}`,
+          r.protocol_points ?? "",
           r.tier1_blocked,
           r.tier2_blocked,
           r.dnssec_pass ?? "",
@@ -533,8 +552,11 @@ export const Actions = {
         const def = CATALOG.find((p) => p.key === b.key);
         if (!def) continue;
         const scored = computeScore({
-          isControl: CONTROL_KEYS.has(def.key),
-          track: trackForScope(def.scope),
+          // v5 scores catalog unfiltered providers on the unfiltered
+          // track; baseline counts are still partial via the core gates
+          // (no latency/correctness/adult/phishing measurement).
+          isControl: false,
+          track: groupTrackFor(def.scope, def.group),
           scope: def.scope,
           malwareBlocked: b.malware[0],
           malwareTested: b.malware[1],

@@ -1,6 +1,6 @@
 import { isSinkhole, type DnsAnswer } from "./dnsWire";
 
-export const CORE_CATEGORIES = ["ads", "trackers", "malware"] as const;
+export const CORE_CATEGORIES = ["ads", "trackers", "malware", "adult", "phishing"] as const;
 export const SECONDARY_CATEGORIES = ["nrd", "dnssec"] as const;
 export const INFORMATIONAL_CATEGORIES = ["cname", "aaaa"] as const;
 
@@ -24,7 +24,7 @@ export const DNSSEC_INVALID: string[] = [
  *    runs before that instant and v3 runs from that instant onward are NOT
  *    comparable either; any trend crossing it shows a fake jump. Treat
  *    pre/post-change v3 as separate series (see scoringEraFor).
- *  - v4 (current): NRD weight cut to its evidence (best observed NRD block
+ *  - v4: NRD weight cut to its evidence (best observed NRD block
  *    rate 4.5%, mean 0.57% — at v3 weights it was dead weight capping the
  *    threats track near 85 and no Security-Only resolver could pass 60);
  *    freed points moved to malware. DNSSEC credit is smoothed by probe
@@ -36,8 +36,21 @@ export const DNSSEC_INVALID: string[] = [
  *    rewrites no stored score and needs no v5): an unmeasured NRD/DNSSEC
  *    component earns 0 of its weight instead of being renormalized away,
  *    which used to inflate partial runs above their complete-run score.
+ *  - v5 (current): PER-GROUP methodology — four tracks, one per leaderboard
+ *    group, each scored on what that group is for. Privacy keeps the v4
+ *    weights. Family gets its own track with adult-content blocking scored
+ *    (25) instead of the v4 "Family scope, privacy track — adult filtering
+ *    not scored" caveat. Threats splits malware/phishing (35/25) and adds
+ *    small ads/trackers weights (10/10) so incidental privacy blocking is
+ *    visible but cannot carry the score. Unfiltered resolvers are now
+ *    SCORED (no longer unscored controls): latency 30 + reliability 25 +
+ *    DNSSEC 20 + correctness 15 + protocol support 10, with blocking at
+ *    zero weight (observed blocking is flagged, not rewarded or penalized)
+ *    and no overblock penalty. The no-inflate rule extends to every new
+ *    component: unmeasured/under-gate earns 0 of its weight plus a partial
+ *    flag, never renormalization. ECS and DoQ are not measured or scored.
  */
-export const SCORING_VERSION = 4;
+export const SCORING_VERSION = 5;
 
 /** Instant the v3 formula changed without a scoring_version bump. */
 export const V3_FORMULA_CHANGE_AT = "2026-12-08T04:04:18Z";
@@ -63,16 +76,54 @@ export function scoringEraFor(scoringVersion: number, createdAt: string, isBasel
   return `v${scoringVersion}`;
 }
 
-/** v4 component weights (points of 100). Each track sums to 100. */
+/** v5 component weights (points of 100). Each track sums to 100. */
 export const SCORE_WEIGHTS = {
   privacy: { ads: 35, trackers: 35, malware: 18, nrd: 2, dnssec: 10 },
-  threats: { malware: 85, nrd: 5, dnssec: 10 },
+  family: { ads: 25, trackers: 25, malware: 15, adult: 25, dnssec: 10 },
+  threats: { malware: 35, phishing: 25, nrd: 10, dnssec: 10, ads: 10, trackers: 10 },
+  // ECS / DoQ are deliberately absent: not measured, not scored.
+  unfiltered: { latency: 30, reliability: 25, dnssec: 20, correctness: 15, protocol: 10 },
 } as const;
 
-export type ScoreTrack = "privacy" | "threats";
+export type ScoreTrack = "privacy" | "family" | "threats" | "unfiltered";
 
+/**
+ * v5 track for a provider: Family scope (or a family group) is its own
+ * track; the threats group is the threats track; the unfiltered group or
+ * Control scope is the unfiltered track; everything else is privacy.
+ * Security-Only scope also maps to threats so scope-only callers (custom
+ * endpoints, older rows without a group) keep their v4 meaning.
+ */
+export function groupTrackFor(scope: string, groupName?: string | null): ScoreTrack {
+  if (scope === "Family" || groupName === "family") return "family";
+  if (groupName === "threats") return "threats";
+  if (groupName === "unfiltered" || scope === "Control") return "unfiltered";
+  if (scope === "Security-Only") return "threats";
+  return "privacy";
+}
+
+/** Scope-only wrapper kept for existing callers (see groupTrackFor). */
 export function trackForScope(scope: string): ScoreTrack {
-  return scope === "Security-Only" ? "threats" : "privacy";
+  return groupTrackFor(scope);
+}
+
+/**
+ * Unfiltered latency points (of the 30-point latency weight): median is
+ * worth 20, p95 is worth 10, banded so ordinary jitter does not move the
+ * score but a genuinely slow resolver cannot hide behind a fast median.
+ * A null median means latency was not measured at all → 0 (no-inflate);
+ * a null p95 earns 0 of the p95 slice only.
+ */
+export function latencyPoints(
+  medianMs: number | null | undefined,
+  p95Ms: number | null | undefined,
+): number {
+  if (medianMs === null || medianMs === undefined || !Number.isFinite(medianMs)) return 0;
+  const medianPts =
+    medianMs <= 15 ? 20 : medianMs <= 30 ? 17 : medianMs <= 50 ? 14 : medianMs <= 80 ? 10 : medianMs <= 120 ? 6 : medianMs <= 200 ? 3 : 0;
+  if (p95Ms === null || p95Ms === undefined || !Number.isFinite(p95Ms)) return medianPts;
+  const p95Pts = p95Ms <= 40 ? 10 : p95Ms <= 80 ? 8 : p95Ms <= 150 ? 6 : p95Ms <= 250 ? 4 : p95Ms <= 400 ? 2 : 0;
+  return medianPts + p95Pts;
 }
 
 /**
@@ -90,11 +141,26 @@ export interface ScoreGates {
   malware: number;
   nrd: number;
   overblock: number;
+  adult: number;
+  phishing: number;
 }
 
-export const SCORE_GATES_SERVER: ScoreGates = { ads: 50, trackers: 50, malware: 100, nrd: 30, overblock: 30 };
-export const SCORE_GATES_BROWSER: ScoreGates = { ads: 20, trackers: 20, malware: 8, nrd: 8, overblock: 30 };
-export const SCORE_GATES_QUICK: ScoreGates = { ads: 10, trackers: 10, malware: 4, nrd: 30, overblock: 6 };
+export const SCORE_GATES_SERVER: ScoreGates = {
+  ads: 50, trackers: 50, malware: 100, nrd: 30, overblock: 30, adult: 50, phishing: 50,
+};
+export const SCORE_GATES_BROWSER: ScoreGates = {
+  ads: 20, trackers: 20, malware: 8, nrd: 8, overblock: 30, adult: 20, phishing: 20,
+};
+export const SCORE_GATES_QUICK: ScoreGates = {
+  ads: 10, trackers: 10, malware: 4, nrd: 30, overblock: 6, adult: 10, phishing: 10,
+};
+
+/**
+ * Minimum answered correctness probes for the unfiltered core gate (the
+ * server suite sends 10 NXDOMAIN probes and the scoring input also folds
+ * in Tier-1 resolutions, so a healthy run answers far more than this).
+ */
+export const CORRECTNESS_MIN_TESTED = 8;
 
 export interface DnssecProbeCounts {
   /** Signed domains that resolved (expected: resolve). */
@@ -154,6 +220,26 @@ export interface ScoreInput {
   trackersTested: number;
   nrdBlocked: number;
   nrdTested: number;
+  /** Adult-content blocking (family track). Optional; default 0/0 = unmeasured. */
+  adultBlocked?: number;
+  adultTested?: number;
+  /** Phishing blocking (threats track). Optional; default 0/0 = unmeasured. */
+  phishingBlocked?: number;
+  phishingTested?: number;
+  /** Cached-lookup latency (unfiltered track). Null/absent = unmeasured. */
+  latencyMedianMs?: number | null;
+  latencyP95Ms?: number | null;
+  /** Answered fraction 0–1 (unfiltered track). Null/absent = unmeasured. */
+  reliabilityRate?: number | null;
+  /**
+   * Correctness probes passed/tested (unfiltered track). The server folds
+   * Tier-1 resolutions into this input; the stored run columns keep the
+   * raw NXDOMAIN-suite counts only.
+   */
+  correctnessPassed?: number;
+  correctnessTested?: number;
+  /** Protocol-support points 0–10 (unfiltered: DoH 5 + DoT 5). Null = unmeasured. */
+  protocolPoints?: number | null;
   tier1Blocked: number;
   tier2Blocked: number;
   overblockTested: number;
@@ -178,30 +264,32 @@ export interface ScoreInput {
 export interface ScoreResult {
   score: number | null;
   /**
-   * Security subscore. Privacy track: malware+NRD+DNSSEC points (max 30).
-   * Threats track: the full composite decomposition (max 100), so
-   * security + (privacy ?? 0) = pre-penalty composite on both tracks.
-   * Denominators are the full track weights and never shrink: an unmeasured
-   * component earns 0 of its weight, so a partial run's attainable maximum
-   * drops by that weight instead of the rest being scaled up to hide it.
+   * Security subscore, per track: privacy malware+NRD+DNSSEC (max 30);
+   * family malware+DNSSEC (max 25); threats malware+phishing+NRD+DNSSEC
+   * (max 80); unfiltered DNSSEC+correctness (max 35). Together with
+   * privacy/performance it decomposes the pre-penalty composite on every
+   * track. Denominators are the full track weights and never shrink: an
+   * unmeasured component earns 0 of its weight, so a partial run's
+   * attainable maximum drops by that weight instead of the rest being
+   * scaled up to hide it.
    */
   security: number;
-  /** Ads+trackers points (max 70); null on the threats track. */
+  /**
+   * Privacy subscore: privacy ads+trackers (max 70); family
+   * ads+trackers+adult (max 75); threats ads+trackers (max 20); null on
+   * the unfiltered track (blocking is zero-weight there).
+   */
   privacy: number | null;
+  /** Unfiltered only: latency+reliability+protocol (max 65); else null. */
   performance: number | null;
   band: string | null;
-  /**
-   * Scope-aware band label for display. Family resolvers are scored on the
-   * privacy track, so a bare band misleads (their adult-content filtering is
-   * not measured); UI should show this label, or at minimum annotate Family
-   * rows, instead of the bare band.
-   */
+  /** Track-aware band label for display (e.g. "Strong (family track)"). */
   bandLabel: string | null;
   track: ScoreTrack;
   scoringVersion: number;
   status: "complete" | "partial" | "incomplete" | "unreliable" | "control" | "high-overblock";
   degraded: boolean;
-  /** Machine-readable caveats: small-sample, nrd-undertested, dnssec-unmeasured, overblock-undertested, family-scope-privacy-track. */
+  /** Machine-readable caveats: small-sample, nrd/adult/phishing/correctness-undertested, dnssec/latency/protocol/reliability-unmeasured, overblock-undertested, unfiltered-blocking-observed. */
   flags: string[];
 }
 
@@ -213,12 +301,12 @@ export function bandFor(score: number): string {
   return "Minimal";
 }
 
-export function bandLabelFor(score: number, scope?: string): string {
+export function bandLabelFor(score: number, scope?: string, track?: ScoreTrack): string {
   const band = bandFor(score);
-  if (scope === "Family") {
-    return `${band} (Family scope, privacy track — adult-content filtering not scored)`;
-  }
-  if (scope === "Security-Only") return `${band} (threats track)`;
+  const t = track ?? (scope ? groupTrackFor(scope) : "privacy");
+  if (t === "family") return `${band} (family track)`;
+  if (t === "threats") return `${band} (threats track)`;
+  if (t === "unfiltered") return `${band} (unfiltered track)`;
   return band;
 }
 
@@ -227,51 +315,121 @@ const round1 = (v: number) => Math.round(v * 10) / 10;
 export function computeScore(inp: ScoreInput): ScoreResult {
   const gates = inp.gates ?? SCORE_GATES_SERVER;
   const smallSample = gates !== SCORE_GATES_SERVER;
-  const ratio = (b: number, t: number) => (t > 0 ? b / t : 0);
+  const track = inp.track;
+  const ratio = (b: number, t: number) => (t > 0 ? Math.min(1, Math.max(0, b / t)) : 0);
   const malwareRate = ratio(inp.malwareBlocked, inp.malwareTested);
   const adsRate = ratio(inp.adsBlocked, inp.adsTested);
   const trackersRate = ratio(inp.trackersBlocked, inp.trackersTested);
   const nrdRate = ratio(inp.nrdBlocked, inp.nrdTested);
+  const adultBlocked = inp.adultBlocked ?? 0;
+  const adultTested = inp.adultTested ?? 0;
+  const adultRate = ratio(adultBlocked, adultTested);
+  const phishingBlocked = inp.phishingBlocked ?? 0;
+  const phishingTested = inp.phishingTested ?? 0;
+  const phishingRate = ratio(phishingBlocked, phishingTested);
+  const correctnessPassed = inp.correctnessPassed ?? 0;
+  const correctnessTested = inp.correctnessTested ?? 0;
+  const correctnessRate = ratio(correctnessPassed, correctnessTested);
 
   const dnssecPtsRaw =
     inp.dnssecProbes !== undefined && inp.dnssecProbes !== null
       ? dnssecPointsFromProbes(inp.dnssecProbes)
       : inp.dnssecPoints;
   const dnssecOk = dnssecPtsRaw !== null && dnssecPtsRaw !== undefined;
-  const dnssecPts = dnssecOk ? Math.min(10, Math.max(0, dnssecPtsRaw)) : 0;
+  // dnssecPointsFromProbes / legacy points are on a 0–10 scale; scale to the
+  // track's DNSSEC weight (10 everywhere except unfiltered's 20).
+  const dnssecPts10 = dnssecOk ? Math.min(10, Math.max(0, dnssecPtsRaw)) : 0;
+  const dnssecFor = (weight: number) => (dnssecOk ? (dnssecPts10 / 10) * weight : 0);
+
+  const nrdScored = track === "privacy" || track === "threats";
   const nrdOk = inp.nrdTested >= gates.nrd;
+  const adultOk = adultTested >= gates.adult;
+  const phishingOk = phishingTested >= gates.phishing;
+  const correctnessOk = correctnessTested >= CORRECTNESS_MIN_TESTED;
+  const latencyOk = inp.latencyMedianMs !== null && inp.latencyMedianMs !== undefined;
+  const reliabilityOk = inp.reliabilityRate !== null && inp.reliabilityRate !== undefined;
+  const protocolOk = inp.protocolPoints !== null && inp.protocolPoints !== undefined;
+  // Overblock penalty applies on the filtering tracks only; an unfiltered
+  // resolver blocking a Tier-1 name is a correctness input there, not a
+  // penalty, and there is no high-overblock null on that track.
+  const overblockScored = track !== "unfiltered";
   const overblockOk = inp.overblockTested >= gates.overblock;
+  // Threats-track ads/trackers are scored but not core-gated, so the
+  // no-inflate rule applies to them directly (under-gate earns 0).
+  const threatsAdsOk = inp.adsTested >= gates.ads;
+  const threatsTrackersOk = inp.trackersTested >= gates.trackers;
 
   const flags: string[] = [];
   if (smallSample) flags.push("small-sample");
-  if (!nrdOk) flags.push("nrd-undertested");
+  if (nrdScored && !nrdOk) flags.push("nrd-undertested");
+  if (track === "family" && !adultOk) flags.push("adult-undertested");
+  if (track === "threats" && !phishingOk) flags.push("phishing-undertested");
+  if (track === "threats" && !threatsAdsOk) flags.push("ads-undertested");
+  if (track === "threats" && !threatsTrackersOk) flags.push("trackers-undertested");
+  if (track === "unfiltered" && !correctnessOk) flags.push("correctness-undertested");
+  if (track === "unfiltered" && !latencyOk) flags.push("latency-unmeasured");
+  if (track === "unfiltered" && !reliabilityOk) flags.push("reliability-unmeasured");
+  if (track === "unfiltered" && !protocolOk) flags.push("protocol-unmeasured");
   if (!dnssecOk) flags.push("dnssec-unmeasured");
-  if (!overblockOk) flags.push("overblock-undertested");
-  if (inp.scope === "Family") flags.push("family-scope-privacy-track");
+  if (overblockScored && !overblockOk) flags.push("overblock-undertested");
+  if (track === "unfiltered") {
+    // Blocking is zero-weight on this track, but a resolver sold as
+    // unfiltered that blocks a material share of the filtering suites is
+    // worth surfacing. >2% of tested (across ads/trackers/malware/adult/
+    // phishing) avoids flagging noise from a handful of dead/sinkholed
+    // sample domains; the flag alone does not make the run partial.
+    const blockedSum =
+      inp.adsBlocked + inp.trackersBlocked + inp.malwareBlocked + adultBlocked + phishingBlocked;
+    const testedSum =
+      inp.adsTested + inp.trackersTested + inp.malwareTested + adultTested + phishingTested;
+    if (testedSum > 0 && blockedSum / testedSum > 0.02) {
+      flags.push("unfiltered-blocking-observed");
+    }
+  }
 
-  // No renormalization (no-inflate rule): an unmeasured NRD/DNSSEC component
-  // earns 0 of its weight and the run is flagged partial. Scaling the rest
-  // up to 100 rewarded missing data — e.g. a threats run scoring 62 complete
-  // (60% malware, 20% NRD, DNSSEC 10) scored 64 with NRD unmeasured. Under
-  // this rule the same run scores 61, and a partial score can never exceed
-  // the score the measured components alone earned. Subscore denominators
-  // stay at the full track maxima (30/70 privacy, 100 threats) for the same
-  // reason: the shortfall is visible, not divided away.
+  // No renormalization (no-inflate rule): an unmeasured/under-gate scored
+  // component earns 0 of its weight and the run is flagged partial. Scaling
+  // the rest up to 100 rewarded missing data — e.g. a v4 threats run
+  // scoring 62 complete (60% malware, 20% NRD, DNSSEC 10) scored 64 with
+  // NRD unmeasured. Subscore denominators stay at the full track maxima
+  // for the same reason: the shortfall is visible, not divided away.
+  // Core-gated blocking categories (ads/trackers/malware on privacy and
+  // family, malware on threats) still show their measured rate in the
+  // subscores when under-gate — the composite is null (incomplete) then,
+  // and the subscore is the honest partial evidence, as with baselines.
   let securityRaw: number;
   let privacyRaw: number | null;
-  if (inp.track === "threats") {
-    const tw = SCORE_WEIGHTS.threats;
-    securityRaw = tw.malware * malwareRate + (nrdOk ? tw.nrd * nrdRate : 0) + (dnssecOk ? dnssecPts : 0);
+  let performanceRaw: number | null = null;
+  if (track === "family") {
+    const w = SCORE_WEIGHTS.family;
+    privacyRaw = w.ads * adsRate + w.trackers * trackersRate + (adultOk ? w.adult * adultRate : 0);
+    securityRaw = w.malware * malwareRate + dnssecFor(w.dnssec);
+  } else if (track === "threats") {
+    const w = SCORE_WEIGHTS.threats;
+    securityRaw =
+      w.malware * malwareRate +
+      (phishingOk ? w.phishing * phishingRate : 0) +
+      (nrdOk ? w.nrd * nrdRate : 0) +
+      dnssecFor(w.dnssec);
+    privacyRaw =
+      (threatsAdsOk ? w.ads * adsRate : 0) + (threatsTrackersOk ? w.trackers * trackersRate : 0);
+  } else if (track === "unfiltered") {
+    const w = SCORE_WEIGHTS.unfiltered;
+    securityRaw = dnssecFor(w.dnssec) + (correctnessOk ? w.correctness * correctnessRate : 0);
     privacyRaw = null;
+    performanceRaw =
+      (latencyOk ? latencyPoints(inp.latencyMedianMs, inp.latencyP95Ms) : 0) +
+      (reliabilityOk ? w.reliability * Math.min(1, Math.max(0, inp.reliabilityRate!)) : 0) +
+      (protocolOk ? Math.min(w.protocol, Math.max(0, inp.protocolPoints!)) : 0);
   } else {
-    const pw = SCORE_WEIGHTS.privacy;
-    privacyRaw = pw.ads * adsRate + pw.trackers * trackersRate;
-    securityRaw = pw.malware * malwareRate + (nrdOk ? pw.nrd * nrdRate : 0) + (dnssecOk ? dnssecPts : 0);
+    const w = SCORE_WEIGHTS.privacy;
+    privacyRaw = w.ads * adsRate + w.trackers * trackersRate;
+    securityRaw = w.malware * malwareRate + (nrdOk ? w.nrd * nrdRate : 0) + dnssecFor(w.dnssec);
   }
   const security = round1(securityRaw);
   const privacy = privacyRaw === null ? null : round1(privacyRaw);
-  const performance: number | null = null;
-  const base = { security, privacy, performance, track: inp.track, scoringVersion: SCORING_VERSION, flags };
+  const performance = performanceRaw === null ? null : round1(performanceRaw);
+  const base = { security, privacy, performance, track, scoringVersion: SCORING_VERSION, flags };
 
   if (inp.isControl) {
     return { ...base, score: null, band: null, bandLabel: null, status: "control", degraded: false };
@@ -279,7 +437,7 @@ export function computeScore(inp: ScoreInput): ScoreResult {
   if (inp.errorRate > 0.15) {
     return { ...base, score: null, band: null, bandLabel: null, status: "unreliable", degraded: true };
   }
-  if (inp.tier1Blocked >= 4) {
+  if (overblockScored && inp.tier1Blocked >= 4) {
     return {
       ...base,
       score: null,
@@ -291,9 +449,18 @@ export function computeScore(inp: ScoreInput): ScoreResult {
   }
 
   const coreOk =
-    inp.track === "threats"
-      ? inp.malwareTested >= gates.malware
-      : inp.adsTested >= gates.ads && inp.trackersTested >= gates.trackers && inp.malwareTested >= gates.malware;
+    track === "threats"
+      ? inp.malwareTested >= gates.malware && phishingOk
+      : track === "family"
+        ? inp.adsTested >= gates.ads &&
+          inp.trackersTested >= gates.trackers &&
+          inp.malwareTested >= gates.malware &&
+          adultOk
+        : track === "unfiltered"
+          ? latencyOk && correctnessOk
+          : inp.adsTested >= gates.ads &&
+            inp.trackersTested >= gates.trackers &&
+            inp.malwareTested >= gates.malware;
   if (!coreOk) {
     return {
       ...base,
@@ -305,22 +472,35 @@ export function computeScore(inp: ScoreInput): ScoreResult {
     };
   }
 
-  const partial = !(nrdOk && dnssecOk && overblockOk) || smallSample;
-  const composite = securityRaw + (privacyRaw ?? 0);
+  const partial =
+    smallSample ||
+    !dnssecOk ||
+    (nrdScored && !nrdOk) ||
+    (overblockScored && !overblockOk) ||
+    (track === "threats" && (!threatsAdsOk || !threatsTrackersOk)) ||
+    (track === "unfiltered" && (!reliabilityOk || !protocolOk));
+  const composite = securityRaw + (privacyRaw ?? 0) + (performanceRaw ?? 0);
 
-  // Overblock penalty always applies: a blocked Tier-1 service is an observed
-  // fact regardless of how many were tested. (Previously the penalty silently
-  // vanished when overblockTested < 30; now that condition flags the run
-  // partial instead of hiding the penalty.)
-  const overblockPenalty = Math.min(30, 5.0 * inp.tier1Blocked + 1.5 * inp.tier2Blocked);
-  const errorPenalty = inp.errorRate <= 0.02 ? 0 : (10 * (inp.errorRate - 0.02)) / 0.13;
+  // Overblock penalty always applies on filtering tracks: a blocked Tier-1
+  // service is an observed fact regardless of how many were tested. (The
+  // penalty used to vanish when overblockTested < 30; now that condition
+  // flags the run partial instead of hiding the penalty.)
+  const overblockPenalty = overblockScored
+    ? Math.min(30, 5.0 * inp.tier1Blocked + 1.5 * inp.tier2Blocked)
+    : 0;
+  // The unfiltered reliability component already prices the error rate, so
+  // the separate error penalty would double-count it there.
+  const errorPenalty =
+    track === "unfiltered" || inp.errorRate <= 0.02
+      ? 0
+      : (10 * (inp.errorRate - 0.02)) / 0.13;
   const score = Math.round(Math.max(0, Math.min(100, composite - overblockPenalty - errorPenalty)));
 
   return {
     ...base,
     score,
     band: bandFor(score),
-    bandLabel: bandLabelFor(score, inp.scope),
+    bandLabel: bandLabelFor(score, inp.scope, track),
     status: partial ? "partial" : "complete",
     degraded: inp.errorRate > 0.02,
   };
