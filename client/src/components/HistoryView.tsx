@@ -635,6 +635,9 @@ export function HistoryView({
               const bodyId = `history-batch-${batch.id}`;
               const selectedCount = batch.runs.filter((r) => compareIds.includes(r.id)).length;
               const batchGroups = isOpen ? groupRows(batch.runs) : [];
+              const showActions = batch.runs.some(
+                (r) => !staticMode || r.runner_config_version === "browser",
+              );
 
               return (
                 <div key={batch.id} className="history-batch">
@@ -701,16 +704,18 @@ export function HistoryView({
                               ))}
                               <th>Adult</th>
                               <th>Phishing</th>
-                              <th>
-                                <span className="sr-only">Actions</span>
-                              </th>
+                              {showActions && (
+                                <th>
+                                  <span className="sr-only">Actions</span>
+                                </th>
+                              )}
                             </tr>
                           </thead>
                           <tbody>
                             {batchGroups.map((g) => (
                               <Fragment key={g.key}>
                                 <tr className="group-row">
-                                  <td colSpan={12}>{g.header}</td>
+                                  <td colSpan={showActions ? 12 : 11}>{g.header}</td>
                                 </tr>
                                 {g.rows.map((r) => {
                                   const checked = compareIds.includes(r.id);
@@ -800,26 +805,21 @@ export function HistoryView({
                                           </td>
                                         );
                                       })}
-                                      <td className="hb-actions">
-                                        <div className="hb-actions-row">
-                                          <button
-                                            type="button"
-                                            className="btn btn-sm"
-                                            onClick={() => onSetDetailRunId(detailRunId === r.id ? null : r.id)}
-                                          >
-                                            Domains
-                                          </button>
-                                          {(!staticMode || r.runner_config_version === "browser") && (
-                                            <button
-                                              type="button"
-                                              className="btn btn-sm btn-danger"
-                                              onClick={() => onDeleteRun(r.id)}
-                                            >
-                                              Delete
-                                            </button>
-                                          )}
-                                        </div>
-                                      </td>
+                                      {showActions && (
+                                        <td className="hb-actions">
+                                          <div className="hb-actions-row">
+                                            {(!staticMode || r.runner_config_version === "browser") && (
+                                              <button
+                                                type="button"
+                                                className="btn btn-sm btn-danger"
+                                                onClick={() => onDeleteRun(r.id)}
+                                              >
+                                                Delete
+                                              </button>
+                                            )}
+                                          </div>
+                                        </td>
+                                      )}
                                     </tr>
                                   );
                                 })}
