@@ -16,27 +16,77 @@ concurrency:
 jobs:
   benchmark:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # 90m hard job cap. The snapshot step budgets itself to an 85m soft
+    # deadline (leaving room to commit/push) and only retries when a full
+    # second attempt fits inside it — see the snapshot step.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version: 1.4.4
 
       - name: Install dependencies
-        run: bun install
+        run: bun install --frozen-lockfile
 
+      # Bot pushes with GITHUB_TOKEN do not trigger the CI workflow, so this
+      # workflow verifies the tree itself before publishing a snapshot.
+      - name: Verify (typecheck + tests + build)
+        run: |
+          bun run typecheck
+          bun test
+          bun run build:client
+          bun run build:server
+
+      # Fresh DB in CI: no previous sample set to fall back to, so a feed or
+      # control blip aborts the refresh. Retry the snapshot once, but only
+      # when attempt 1 failed fast enough to leave a full reserve for
+      # attempt 2 inside the job budget — an unconditional retry after a
+      # 35m+ attempt could be killed mid-run by the 90m job timeout.
+      # Budget: 85m soft deadline for snapshot work (5m left to commit/push
+      # inside the 90m job cap); attempt 1 is deadline-capped at 45m, and a
+      # retry starts only if attempt 1 failed within 40m, reserving >=45m
+      # (35m provider-wait cap + sample build) for attempt 2. The retry runs
+      # against a FRESH database (reseeded from the published data.json), so
+      # stale queued/running jobs or a half-built sample set from attempt 1
+      # cannot leak into it or duplicate work. Either way the snapshot's
+      # completion gate decides whether data.json is written, and a failed
+      # gate leaves the previous snapshot published.
       - name: Run full server-side benchmark & update data.json
-        run: bun run server/src/cli/snapshot.ts
+        run: |
+          start=$(date +%s)
+          soft_deadline=$((start + 85 * 60))
+          attempt1_deadline=$((start + 45 * 60))
+          if SNAPSHOT_DEADLINE_EPOCH_MS=$((attempt1_deadline * 1000)) bun run server/src/cli/snapshot.ts; then
+            exit 0
+          fi
+          elapsed=$(( $(date +%s) - start ))
+          if [ "$elapsed" -gt $((40 * 60)) ]; then
+            echo "::error::Snapshot attempt 1 failed after ${elapsed}s; not retrying — a full second attempt no longer fits the job budget. Previous data.json stays published."
+            exit 1
+          fi
+          echo "::warning::Snapshot attempt 1 failed after ${elapsed}s; retrying once in 60s with a fresh database"
+          sleep 60
+          rm -f app.db app.db-wal app.db-shm
+          SNAPSHOT_DEADLINE_EPOCH_MS=$((soft_deadline * 1000)) bun run server/src/cli/snapshot.ts
 
       - name: Commit updated data.json
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add data.json
-          if ! git diff --staged --quiet; then
-            git commit -m "Refresh DNS benchmark snapshot (data.json)"
-            git pull --rebase --autostash -X theirs origin main
-            git push origin main
+          if git diff --staged --quiet; then
+            echo "data.json unchanged; nothing to commit"
+            exit 0
           fi
+          git commit -m "Refresh DNS benchmark snapshot (data.json)"
+          for attempt in 1 2 3; do
+            if git pull --rebase --autostash -X theirs origin main && git push origin main; then
+              exit 0
+            fi
+            echo "::warning::Push attempt $attempt failed; retrying"
+            sleep $((attempt * 10))
+          done
+          echo "::error::Failed to push data.json after 3 attempts"
+          exit 1

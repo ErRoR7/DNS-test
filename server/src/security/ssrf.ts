@@ -1,7 +1,16 @@
 import { lookup } from "node:dns/promises";
 import { domainToASCII } from "node:url";
 
-const BLOCKED_HOST_SUFFIXES = [
+/** Error whose message is safe to show to API clients (user-input problems). */
+export class ClientError extends Error {
+  readonly expose = true;
+  constructor(message: string) {
+    super(message);
+    this.name = "ClientError";
+  }
+}
+
+export const BLOCKED_HOST_SUFFIXES = [
   ".localhost",
   ".local",
   ".lan",
@@ -11,6 +20,12 @@ const BLOCKED_HOST_SUFFIXES = [
   ".corp",
   ".home.arpa",
 ];
+
+/** Single source of truth for local/internal hostname rejection. */
+export function isBlockedHostname(rawHost: string): boolean {
+  const host = rawHost.toLowerCase().replace(/\.$/, "").replace(/^\[|\]$/g, "");
+  return host === "localhost" || BLOCKED_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix));
+}
 
 /**
  * Checks whether an IPv4 address falls into a private, loopback,
@@ -126,53 +141,103 @@ export function isIpLiteral(host: string): boolean {
   return /^\d+\.\d+\.\d+\.\d+$/.test(host) || host.includes(":");
 }
 
+export interface SafeDohTarget {
+  url: URL;
+  hostname: string;
+  /**
+   * Validated public IPs for `hostname` (IPv4 first), to pin the actual
+   * connection to — closing the check-then-fetch DNS-rebinding (TOCTOU) gap.
+   * Empty when the URL host is already an IP literal (nothing to rebind).
+   */
+  pinnedIps: string[];
+}
+
+type ResolveFn = (host: string) => Promise<string[]>;
+const defaultResolve: ResolveFn = async (host) => {
+  const records = await lookup(host, { all: true });
+  return records.map((r) => r.address);
+};
+
+function sortPinnedIps(addresses: string[]): string[] {
+  const unique = [...new Set(addresses)];
+  // IPv4 first: many containers have no IPv6 egress, and a pinned connection
+  // gets no happy-eyeballs fallback to the other family.
+  return [...unique.filter((a) => !a.includes(":")), ...unique.filter((a) => a.includes(":"))];
+}
+
 /**
- * Throws with a user-readable reason when a custom DoH URL is unsafe.
- * Fixes:
+ * Validates a custom DoH URL and returns the validated IPs to pin to.
  *  - Rejects if ANY resolved address is blocked (.some, not .every).
  *  - Restricts to standard HTTPS port (443 or omitted).
  *  - Handles hex IPv4-mapped IPv6, NAT64, 6to4, uncompressed loopback.
+ * Callers that actually fetch MUST pass `pinnedIps` through to the DoH
+ * transport (see dns/doh.ts) or the rebinding window reopens.
  */
-export async function assertSafeDohUrl(
+export async function resolveSafeDohUrl(
   rawUrl: string,
-  resolveFn: (host: string) => Promise<string[]> = async (host) => {
-    const records = await lookup(host, { all: true });
-    return records.map((r) => r.address);
-  },
-): Promise<void> {
+  resolveFn: ResolveFn = defaultResolve,
+): Promise<SafeDohTarget> {
   let u: URL;
   try {
     u = new URL(rawUrl);
   } catch {
-    throw new Error("That is not a valid URL.");
+    throw new ClientError("That is not a valid URL.");
   }
-  if (u.protocol !== "https:") throw new Error("DoH endpoints must use https.");
-  if (u.username || u.password) throw new Error("DoH endpoints must not embed credentials in the URL.");
+  if (u.protocol !== "https:") throw new ClientError("DoH endpoints must use https.");
+  if (u.username || u.password) throw new ClientError("DoH endpoints must not embed credentials in the URL.");
   if (u.port !== "" && u.port !== "443") {
-    throw new Error("DoH endpoints must use the standard HTTPS port (443).");
+    throw new ClientError("DoH endpoints must use the standard HTTPS port (443).");
   }
   const host = u.hostname.toLowerCase().replace(/\.$/, "").replace(/^\[|\]$/g, "");
-  if (!host) throw new Error("DoH endpoint URL has no host.");
-  if (host === "localhost" || BLOCKED_HOST_SUFFIXES.some((s) => host.endsWith(s))) {
-    throw new Error("DoH endpoints on local/internal hostnames are not allowed.");
+  if (!host) throw new ClientError("DoH endpoint URL has no host.");
+  if (isBlockedHostname(host)) {
+    throw new ClientError("DoH endpoints on local/internal hostnames are not allowed.");
   }
   if (isIpLiteral(host)) {
     if (ipBlocked(host, true)) {
-      throw new Error("DoH endpoints on private, loopback, link-local, or reserved IP addresses are not allowed.");
+      throw new ClientError("DoH endpoints on private, loopback, link-local, or reserved IP addresses are not allowed.");
     }
-    return;
+    return { url: u, hostname: host, pinnedIps: [] };
   }
+  const pinnedIps = await resolveSafeHost(host, resolveFn);
+  return { url: u, hostname: host, pinnedIps };
+}
 
+/**
+ * Validates a bare DNS host (DoT / plain TCP) and returns validated IPs to
+ * connect to directly, so the socket layer never re-resolves the name.
+ */
+export async function resolveSafeHost(
+  rawHost: string,
+  resolveFn: ResolveFn = defaultResolve,
+): Promise<string[]> {
+  const host = rawHost.toLowerCase().replace(/\.$/, "").replace(/^\[|\]$/g, "");
+  if (!host) throw new ClientError("Invalid DNS host.");
+  if (isBlockedHostname(host)) {
+    throw new ClientError("Local or internal DNS hostnames are not allowed.");
+  }
+  if (isIpLiteral(host)) {
+    if (ipBlocked(host, true)) {
+      throw new ClientError("Private, loopback, link-local, or reserved IP addresses are not allowed.");
+    }
+    return [host];
+  }
   let addresses: string[] = [];
   try {
     addresses = await resolveFn(host);
   } catch {
-    throw new Error(`Could not resolve the endpoint host ${host}.`);
+    throw new ClientError(`Could not resolve the endpoint host ${host}.`);
   }
-  if (addresses.length === 0) throw new Error(`Could not resolve the endpoint host ${host}.`);
+  if (addresses.length === 0) throw new ClientError(`Could not resolve the endpoint host ${host}.`);
   if (addresses.some((a) => ipBlocked(a, false))) {
-    throw new Error("DoH endpoint host resolves to a private, loopback, or link-local address — not allowed.");
+    throw new ClientError("Endpoint host resolves to a private, loopback, or link-local address — not allowed.");
   }
+  return sortPinnedIps(addresses);
+}
+
+/** Validation-only wrapper (prefer resolveSafeDohUrl + pinning at fetch sites). */
+export async function assertSafeDohUrl(rawUrl: string, resolveFn?: ResolveFn): Promise<void> {
+  await resolveSafeDohUrl(rawUrl, resolveFn);
 }
 
 /** Simple stable hash for the enqueue dedupe key. */
@@ -202,7 +267,7 @@ export function normalizeDomainList(raw: string[]): string[] {
   for (const d of raw) {
     const n = normalizeDomain(d);
     if (n === null) {
-      throw new Error(`Invalid domain: ${d} — domains must be valid RFC 1035 hostnames (max 253 chars).`);
+      throw new ClientError(`Invalid domain: ${d} — domains must be valid RFC 1035 hostnames (max 253 chars).`);
     }
     if (!out.includes(n)) out.push(n);
   }

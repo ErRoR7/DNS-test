@@ -173,7 +173,9 @@ describe("Scoring, classification, and latency stats", () => {
     });
     expect(partialDnssec.status).toBe("partial");
     expect(partialDnssec.privacy).toBeNull();
-    expect(partialDnssec.score).toBe(100);
+    // No renormalization: unmeasured DNSSEC earns 0 of 10 (85+5+0), so a
+    // partial run cannot inflate to a renormalized 100.
+    expect(partialDnssec.score).toBe(90);
 
     const highOverblock = computeScore({
       isControl: false,

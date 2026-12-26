@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { Provider, Run } from "../../../shared/types";
-import { pct as calcPct } from "../format";
+import { pct as calcPct, runBandLabel, scoringEra } from "../format";
+import { trackForScope } from "../../../shared/scoring";
 
 function fmtMs(ms: number | null | undefined): string {
   return ms == null ? "—" : `${ms.toFixed(1)} ms`;
@@ -81,14 +82,52 @@ export function CompareView({
     } catch { /* ignore */ }
   };
 
-  const bestScore = Math.max(...cols.map((c) => c.run?.score ?? -1));
-  const bestLatency = Math.min(
-    ...cols.map((c) => (c.run?.latency_median_ms != null ? c.run.latency_median_ms : Infinity)),
-  );
   const pct = (b?: number | null, t?: number | null) => (t && t > 0 && b != null ? b / t : -1);
-  const bestAds = Math.max(...cols.map((c) => pct(c.run?.ads_blocked, c.run?.ads_tested)));
-  const bestTrk = Math.max(...cols.map((c) => pct(c.run?.trackers_blocked, c.run?.trackers_tested)));
-  const bestMal = Math.max(...cols.map((c) => pct(c.run?.malware_blocked, c.run?.malware_tested)));
+
+  // Comparability group per column: scoring era + scoring track. Scores (and
+  // the category rates feeding them) are only "best" against columns from
+  // the same era and track — a v3 privacy-track 80 and a v4 threats-track 80
+  // are different formulas, so highlighting one over the other misleads.
+  const groupOf = (c: (typeof cols)[number]): string | null =>
+    c.run ? `${scoringEra(c.run)}|${trackForScope(c.run.scope)}` : null;
+  const eraLabel = (c: (typeof cols)[number]): string =>
+    c.run ? `Scoring ${scoringEra(c.run)} · ${trackForScope(c.run.scope)} track` : "Not tested";
+  const distinctGroups = new Set(cols.map(groupOf).filter((g) => g !== null));
+  const mixedErasOrTracks = distinctGroups.size > 1;
+
+  /**
+   * Provider keys holding the best value within their own era+track group.
+   * A group needs at least two comparable values before anything is
+   * highlighted — a lone column is not "best", it is merely unopposed.
+   */
+  const bestKeys = (
+    value: (c: (typeof cols)[number]) => number | null,
+    better: (a: number, b: number) => boolean,
+  ): Set<string> => {
+    const byGroup = new Map<string, Array<{ key: string; v: number }>>();
+    for (const c of cols) {
+      const g = groupOf(c);
+      const v = value(c);
+      if (g === null || v === null || !Number.isFinite(v)) continue;
+      const list = byGroup.get(g) ?? [];
+      list.push({ key: c.provider.key, v });
+      byGroup.set(g, list);
+    }
+    const out = new Set<string>();
+    for (const list of byGroup.values()) {
+      if (list.length < 2) continue;
+      let best = list[0]!.v;
+      for (const e of list) if (better(e.v, best)) best = e.v;
+      for (const e of list) if (e.v === best) out.add(e.key);
+    }
+    return out;
+  };
+  const higher = (a: number, b: number) => a > b;
+  const bestScoreKeys = bestKeys((c) => c.run?.score ?? null, higher);
+  const bestLatencyKeys = bestKeys((c) => c.run?.latency_median_ms ?? null, (a, b) => a < b);
+  const bestAdsKeys = bestKeys((c) => { const r = pct(c.run?.ads_blocked, c.run?.ads_tested); return r > 0 ? r : null; }, higher);
+  const bestTrkKeys = bestKeys((c) => { const r = pct(c.run?.trackers_blocked, c.run?.trackers_tested); return r > 0 ? r : null; }, higher);
+  const bestMalKeys = bestKeys((c) => { const r = pct(c.run?.malware_blocked, c.run?.malware_tested); return r > 0 ? r : null; }, higher);
 
   return (
     <div className="compare-view">
@@ -100,7 +139,7 @@ export function CompareView({
               Pick 2 to 4 resolvers to compare blocking rates, latency, DNSSEC, overblocking, and setup endpoints.
             </p>
           </div>
-          <div className="preset-row">
+          <div className="preset-row" role="group" aria-label="Comparison presets">
             {PRESETS.map((p) => (
               <button
                 key={p.label}
@@ -113,12 +152,14 @@ export function CompareView({
           </div>
         </div>
 
-        <div className="compare-picker">
+        <div className="compare-picker" role="group" aria-label="Resolvers to compare (pick 2 to 4)">
           {providers.map((p) => {
             const active = effectiveKeys.includes(p.key);
             return (
               <button
                 key={p.key}
+                aria-pressed={active}
+                aria-label={`${active ? "Remove" : "Add"} ${p.label} ${active ? "from" : "to"} comparison`}
                 className={`chip ${active ? "chip-active" : ""}`}
                 onClick={() => toggleKey(p.key)}
                 title={active ? "Remove from comparison" : "Add to comparison (max 4)"}
@@ -130,19 +171,39 @@ export function CompareView({
         </div>
       </div>
 
+      {mixedErasOrTracks && (
+        <div className="banner banner-amber" role="status">
+          <span>
+            These columns span different scoring eras and/or tracks (see each column header) — scores are not
+            directly comparable across an era or track change. “Best” highlighting is shown only within the same
+            era + track.
+          </span>
+        </div>
+      )}
+
       <div className="card table-wrap">
         <table className="data-table compare-table">
           <thead>
             <tr>
               <th style={{ minWidth: 165 }}>Metric</th>
-              {cols.map(({ provider }) => (
-                <th key={provider.key} style={{ minWidth: 190 }}>
+              {cols.map((col) => (
+                <th key={col.provider.key} style={{ minWidth: 190 }}>
                   <div className="compare-col-head">
-                    <strong>{provider.label}</strong>
-                    <span className="badge">{provider.scope}</span>
+                    <strong>{col.provider.label}</strong>
+                    <span className="muted small">{eraLabel(col)}</span>
+                    <span
+                      className="badge"
+                      title={
+                        col.provider.scope === "Family"
+                          ? "Family scope: also blocks adult content; scored on the privacy-track formula"
+                          : undefined
+                      }
+                    >
+                      {col.provider.scope === "Family" ? "Family (adult-content)" : col.provider.scope}
+                    </span>
                     <button
                       className="btn btn-xs"
-                      onClick={() => onRerunProvider(provider)}
+                      onClick={() => onRerunProvider(col.provider)}
                       title="Re-run benchmark for this resolver"
                     >
                       Re-run
@@ -156,12 +217,12 @@ export function CompareView({
             <tr>
               <td><strong>Overall Score</strong></td>
               {cols.map(({ provider, run }) => {
-                const isBest = run?.score != null && run.score === bestScore && bestScore >= 0;
+                const isBest = bestScoreKeys.has(provider.key);
                 return (
                   <td key={provider.key} className={isBest ? "cell-best" : ""}>
                     {run?.score != null ? (
                       <span className={`score-pill ${scoreClass(run.score)}`}>
-                        {run.score} · {run.band ?? "—"}
+                        {run.score} · {runBandLabel(run) ?? "—"}
                       </span>
                     ) : (
                       <span className="muted">{run ? run.score_status : "Not tested"}</span>
@@ -173,8 +234,7 @@ export function CompareView({
             <tr>
               <td>Cached Latency (median)</td>
               {cols.map(({ provider, run }) => {
-                const isBest =
-                  run?.latency_median_ms != null && run.latency_median_ms === bestLatency && Number.isFinite(bestLatency);
+                const isBest = bestLatencyKeys.has(provider.key);
                 return (
                   <td key={provider.key} className={isBest ? "cell-best" : ""}>
                     <strong>{fmtMs(run?.latency_median_ms)}</strong>
@@ -197,8 +257,7 @@ export function CompareView({
             <tr>
               <td>Ads Blocked</td>
               {cols.map(({ provider, run }) => {
-                const r = pct(run?.ads_blocked, run?.ads_tested);
-                const isBest = r > 0 && r === bestAds;
+                const isBest = bestAdsKeys.has(provider.key);
                 return (
                   <td key={provider.key} className={isBest ? "cell-best" : ""}>
                     {run ? (
@@ -216,8 +275,7 @@ export function CompareView({
             <tr>
               <td>Trackers Blocked</td>
               {cols.map(({ provider, run }) => {
-                const r = pct(run?.trackers_blocked, run?.trackers_tested);
-                const isBest = r > 0 && r === bestTrk;
+                const isBest = bestTrkKeys.has(provider.key);
                 return (
                   <td key={provider.key} className={isBest ? "cell-best" : ""}>
                     {run ? (
@@ -235,8 +293,7 @@ export function CompareView({
             <tr>
               <td>Malware / Phishing</td>
               {cols.map(({ provider, run }) => {
-                const r = pct(run?.malware_blocked, run?.malware_tested);
-                const isBest = r > 0 && r === bestMal;
+                const isBest = bestMalKeys.has(provider.key);
                 return (
                   <td key={provider.key} className={isBest ? "cell-best" : ""}>
                     {run ? (

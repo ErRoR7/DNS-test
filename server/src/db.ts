@@ -91,6 +91,7 @@ function seedFromSnapshotIfEmpty(db: AppDb): void {
             privacyScore: r.privacy_score,
             performanceScore: r.performance_score,
             band: r.band,
+            scoreFlags: r.score_flags ? JSON.stringify(r.score_flags) : null,
             scope: r.scope,
             scoreStatus: r.score_status,
             tier1Blocked: r.tier1_blocked,

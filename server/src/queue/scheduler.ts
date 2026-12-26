@@ -12,8 +12,9 @@ import {
   type RunThrottleStats,
 } from "../engine/pacer";
 import { getSampleBuildsInFlight, getSamples, type SampleSet } from "../samples/store";
-import { assertSafeDohUrl } from "../security/ssrf";
+import { ClientError, resolveSafeDohUrl } from "../security/ssrf";
 import { churnNoteFor, executeRun, type RunProgress, type RunTarget } from "../runner/execute";
+import { sanitizeDnsError } from "../dns/dot";
 import { emitEvent } from "./events";
 
 export type JobRow = typeof schema.testJobs.$inferSelect;
@@ -95,7 +96,7 @@ export async function resolveQueueTarget(args: {
 }): Promise<RunTarget> {
   if (args.providerKey) {
     const def = CATALOG.find((p) => p.key === args.providerKey);
-    if (!def) throw new Error(`Unknown provider: ${args.providerKey}`);
+    if (!def) throw new ClientError(`Unknown provider: ${args.providerKey}`);
     return {
       def,
       dohUrl: def.dohUrl,
@@ -105,11 +106,12 @@ export async function resolveQueueTarget(args: {
       hostGroup: def.hostGroup,
     };
   }
-  if (!args.dohUrl) throw new Error("Provide either a providerKey or a custom dohUrl.");
-  await assertSafeDohUrl(args.dohUrl);
+  if (!args.dohUrl) throw new ClientError("Provide either a providerKey or a custom dohUrl.");
+  const safe = await resolveSafeDohUrl(args.dohUrl);
   const cleanLabel = args.label?.trim() || new URL(args.dohUrl).hostname;
   return {
     dohUrl: args.dohUrl,
+    pinnedIps: safe.pinnedIps,
     label: cleanLabel,
     groupName: "custom",
     isCustom: 1,
@@ -227,6 +229,19 @@ async function pickAndClaim(db: AppDb): Promise<ClaimResult> {
   return { job: null, queueEmpty: false, waitMs: 1000 };
 }
 
+/**
+ * Re-validates a stored custom provider at job-run time (it may have been
+ * queued/saved long ago and its DNS may now point somewhere private).
+ * Returns pinned IPs for custom jobs, undefined for catalog jobs.
+ */
+export async function revalidateCustomJob(
+  job: Pick<JobRow, "isCustom" | "dohUrl">,
+  resolveFn?: (host: string) => Promise<string[]>,
+): Promise<string[] | undefined> {
+  if (job.isCustom !== 1) return undefined;
+  return (await resolveSafeDohUrl(job.dohUrl, resolveFn)).pinnedIps;
+}
+
 async function runOneJob(db: AppDb, job: JobRow, setsCache: Map<string, SampleSet[]>): Promise<void> {
   const def = job.isCustom === 1 ? undefined : CATALOG.find((p) => p.key === job.providerKey);
   const target: RunTarget =
@@ -279,6 +294,10 @@ async function runOneJob(db: AppDb, job: JobRow, setsCache: Map<string, SampleSe
 
   const statsBox: { current: RunThrottleStats | null } = { current: null };
   try {
+    // Fail fast on a stored custom endpoint that now resolves private,
+    // before spending minutes preparing samples. executeRun re-resolves
+    // and pins again at fetch time.
+    target.pinnedIps = await revalidateCustomJob(job);
     await writeProgress({ phase: "Preparing samples", done: 0, total: 0 }, true);
     let sets = setsCache.get(job.sampleSetId);
     if (!sets) {
@@ -341,7 +360,7 @@ async function runOneJob(db: AppDb, job: JobRow, setsCache: Map<string, SampleSe
           status: "failed",
           phase: "Throttled — no score published",
           error:
-            e.message +
+            sanitizeDnsError(e) +
             (willRequeue
               ? " It has been re-queued once at the tail of the queue at reduced speed (3 concurrent / 8 QPS)."
               : " This was already the reduced-speed re-run, so it was not re-queued again."),
@@ -372,7 +391,7 @@ async function runOneJob(db: AppDb, job: JobRow, setsCache: Map<string, SampleSe
         .set({
           status: "failed",
           phase: "Failed",
-          error: e instanceof Error ? e.message : String(e),
+          error: sanitizeDnsError(e),
           throttleRetries: statsBox.current?.throttleRetries ?? job.throttleRetries,
           finishedAt: new Date(),
           heartbeatAt: new Date(),

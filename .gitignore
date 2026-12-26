@@ -10,3 +10,11 @@ app.db
 app.db-shm
 app.db-wal
 audits/
+.env
+.env.*
+!.env.example
+.DS_Store
+coverage/
+*.db
+.harness/
+.space-build/

@@ -1,3 +1,4 @@
+import { bandLabelFor, scoringEraFor } from "../../shared/scoring";
 import type { Run } from "../../shared/types";
 
 export const GROUPS = [
@@ -85,10 +86,26 @@ export function latencyBand(ms: number | null): { label: string; color: string }
 export function scoreLabel(run: Run): string {
   if (run.score !== null) return String(run.score);
   if (run.score_status === "control" || run.scope === "Control") return "Control";
+  // Baseline imports are partial historical counts with no composite score;
+  // label them distinctly instead of a generic Legacy/Incomplete. Covers
+  // both current imports (score_status "partial") and older stored/snapshot
+  // rows still carrying "legacy".
+  if (run.is_baseline) return "Baseline (partial)";
   if (run.score_status === "unreliable") return "Unreliable";
   if (run.score_status === "high-overblock") return "High overblock";
   if (run.score_status === "legacy") return "Legacy";
   return "Incomplete";
+}
+
+/**
+ * Band text for display, with its scope caveat attached. Family resolvers
+ * are scored on the privacy track (adult-content filtering not measured) and
+ * Security-Only on the threats track, so the bare band must never be shown
+ * without that qualifier — every band display goes through here.
+ */
+export function runBandLabel(run: Pick<Run, "score" | "band" | "scope">): string | null {
+  if (run.score !== null) return bandLabelFor(run.score, run.scope);
+  return run.band;
 }
 
 export function letterGrade(score: number | null): string | null {
@@ -219,7 +236,7 @@ function csvCell(v: unknown): string {
 /** Client-side CSV generator so Export works even in static snapshot mode. */
 export function buildRunsCsv(runs: Run[]): string {
   const header =
-    "id,label,provider_key,score,band,scope,score_status,scoring_version,runner_config_version,throttle_retries,security,privacy,performance,latency_median_ms,latency_p95_ms,latency_connect_ms,latency_p90_ms,latency_warm_median_ms,latency_uncached_median_ms,latency_pop,latency_probe_failures,ads,trackers,malware,nrd,tier1_blocked,tier2_blocked,dnssec_pass,dnssec_level,error_rate,sample_set_id,created_at";
+    "id,label,provider_key,score,band,scope,score_status,scoring_version,runner_config_version,throttle_retries,security,privacy,performance,latency_median_ms,latency_p95_ms,latency_connect_ms,latency_p90_ms,latency_warm_median_ms,latency_uncached_median_ms,latency_pop,latency_probe_failures,ads,trackers,malware,nrd,tier1_blocked,tier2_blocked,dnssec_pass,dnssec_level,error_rate,score_flags,sample_set_id,created_at";
   const lines = runs.map((r) =>
     [
       r.id,
@@ -252,6 +269,7 @@ export function buildRunsCsv(runs: Run[]): string {
       r.dnssec_pass ?? "",
       r.dnssec_level ?? "",
       r.error_rate ?? "",
+      (r.score_flags ?? []).join(";"),
       r.sample_set_id,
       r.created_at,
     ]
@@ -259,4 +277,17 @@ export function buildRunsCsv(runs: Run[]): string {
       .join(","),
   );
   return [header, ...lines].join("\n");
+}
+
+/**
+ * Scoring-era label for a run. The v3 formula changed at
+ * 2026-12-08T04:04:18Z without a scoring_version bump, so v3 runs split into
+ * two non-comparable eras at that instant (runs earlier on Dec 8 are still
+ * the old formula); v4 is the next formula, and baseline imports are their
+ * own partial era. Scores must not be trended/compared across an era break
+ * as if they were one series. Logic lives in shared/scoring (scoringEraFor)
+ * so client and server agree on the split.
+ */
+export function scoringEra(run: Pick<Run, "scoring_version" | "created_at" | "is_baseline">): string {
+  return scoringEraFor(run.scoring_version, run.created_at, run.is_baseline);
 }

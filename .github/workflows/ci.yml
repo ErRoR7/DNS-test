@@ -4,19 +4,31 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+
+# NOTE: actions are pinned to major tags, not full SHAs — SHA pinning needs
+# the exact commit hashes verified against the action repos (do not guess).
+# Bun itself is pinned exactly, and installs are frozen-lockfile.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version: 1.4.4
 
       - name: Install dependencies
-        run: bun install
+        run: bun install --frozen-lockfile
 
       - name: Typecheck
         run: bun run typecheck
@@ -28,3 +40,15 @@ jobs:
         run: |
           bun run build:client
           bun run build:server
+
+      # The published Pages build (root index.html + assets/ + root static
+      # files) is committed to the repo, so it can silently drift from
+      # client/src. Rebuild with --pages (syncs root index.html, assets/,
+      # and the root static files from client/) and fail if anything
+      # differs. git diff catches modified/deleted tracked files; the
+      # porcelain check also catches new untracked hashed chunks.
+      - name: Check Pages assets are in sync
+        run: |
+          bun ./client/build.mjs --pages
+          git diff --exit-code -- index.html assets/ manifest.webmanifest favicon.ico favicon-16x16.png favicon-32x32.png apple-touch-icon.png android-chrome-192x192.png android-chrome-512x512.png android-chrome-maskable-192x192.png android-chrome-maskable-512x512.png
+          test -z "$(git status --porcelain -- index.html assets/ manifest.webmanifest favicon.ico favicon-16x16.png favicon-32x32.png apple-touch-icon.png android-chrome-192x192.png android-chrome-512x512.png android-chrome-maskable-192x192.png android-chrome-maskable-512x512.png)"

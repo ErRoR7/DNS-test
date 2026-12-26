@@ -1,4 +1,3 @@
-import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { inArray } from "drizzle-orm";
 import { Actions } from "../actions";
@@ -6,22 +5,72 @@ import { initDatabase } from "../db";
 import * as schema from "../schema";
 import { sleep } from "../engine/pacer";
 import { ensureWorkersRunning, getActiveWorkers, reapStaleJobs } from "../queue/scheduler";
+import { countCompletedProviders, evaluateSnapshotGate, writeFileAtomic } from "./snapshotGate";
 
-const MAX_WAIT_MS = 35 * 60 * 1000;
+export const MAX_WAIT_MS = 35 * 60 * 1000;
 
-async function main() {
+/**
+ * Optional hard deadline for this attempt (epoch ms), set by the refresh
+ * workflow so a retry can never overrun the job budget: attempt 1 gets a
+ * capped deadline, and a retry is only started when enough budget remains
+ * for a full second attempt (see .github/workflows/refresh-benchmark.yml).
+ */
+export function snapshotDeadlineMs(raw: string | undefined): number | null {
+  if (!raw) return null;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/** Wait budget for the provider pass: the 35m cap, truncated at the deadline. */
+export function effectiveWaitMs(nowMs: number, deadlineMs: number | null, maxWaitMs = MAX_WAIT_MS): number {
+  if (deadlineMs === null) return maxWaitMs;
+  return Math.max(0, Math.min(maxWaitMs, deadlineMs - nowMs));
+}
+
+/**
+ * The in-process sample-refresh retry is only worthwhile with real budget
+ * left; near the deadline it would just burn the retry window the workflow
+ * is reserving for a fresh-DB second attempt.
+ */
+export function sampleRefreshRetryAllowed(nowMs: number, deadlineMs: number | null): boolean {
+  return deadlineMs === null || deadlineMs - nowMs > 10 * 60 * 1000;
+}
+
+async function main(): Promise<number> {
+  const deadlineMs = snapshotDeadlineMs(process.env.SNAPSHOT_DEADLINE_EPOCH_MS);
+  if (deadlineMs !== null) {
+    console.log(`[snapshot] Attempt deadline: ${new Date(deadlineMs).toISOString()}`);
+  }
   const { db, sqlite } = initDatabase();
   try {
     console.log("[snapshot] Building/refreshing sample sets…");
-    const samples = await Actions.refreshSamples.handler(db, { force: true });
+    // One retry: in CI the DB is fresh, so a transient feed/control blip
+    // would otherwise abort the whole daily snapshot with no fallback set.
+    let samples: Awaited<ReturnType<typeof Actions.refreshSamples.handler>>;
+    try {
+      samples = await Actions.refreshSamples.handler(db, { force: true });
+    } catch (err) {
+      if (!sampleRefreshRetryAllowed(Date.now(), deadlineMs)) {
+        console.warn("[snapshot] Sample refresh failed with <10m of attempt budget left; not retrying in-process.");
+        throw err;
+      }
+      console.warn(`[snapshot] Sample refresh failed (${err instanceof Error ? err.message : String(err)}); retrying once in 30s…`);
+      await sleep(30_000);
+      samples = await Actions.refreshSamples.handler(db, { force: true });
+    }
     console.log(`[snapshot] Sample set: ${samples.sample_set_id}`);
 
+    if (deadlineMs !== null && Date.now() >= deadlineMs) {
+      throw new Error("Attempt deadline reached before the provider pass; aborting without writing data.json.");
+    }
     console.log("[snapshot] Enqueueing baseline pass for all catalog providers…");
     const enq = await Actions.baselineAll.handler(db, {});
     console.log(`[snapshot] Enqueued ${enq.enqueued} providers (skipped ${enq.skipped_duplicates})`);
 
     const startedAt = Date.now();
+    const waitBudgetMs = effectiveWaitMs(startedAt, deadlineMs);
     let lastLogAt = 0;
+    let timedOut = false;
 
     for (;;) {
       await reapStaleJobs(db);
@@ -55,8 +104,12 @@ async function main() {
         );
       }
 
-      if (now - startedAt > MAX_WAIT_MS) {
-        console.warn(`[snapshot] Reached ${MAX_WAIT_MS / 60000}m timeout with ${queued} queued / ${running} running`);
+      if (now - startedAt > waitBudgetMs) {
+        console.warn(
+          `[snapshot] Reached ${Math.round(waitBudgetMs / 60000)}m wait budget` +
+            `${waitBudgetMs < MAX_WAIT_MS ? " (attempt deadline)" : ""} with ${queued} queued / ${running} running`,
+        );
+        timedOut = true;
         break;
       }
 
@@ -79,22 +132,36 @@ async function main() {
     });
     const listRuns = { ...rawRuns, runs: prunedRuns };
 
-    const todayRuns = listRuns.runs.filter((r) => r.sample_set_id === samples.sample_set_id);
-    const completedToday = todayRuns.filter((r) => r.status === "complete").length;
+    const catalogKeys = new Set(catalog.providers.map((p) => p.key));
+    const completedToday = countCompletedProviders(listRuns.runs, samples.sample_set_id, catalogKeys);
+    const gate = evaluateSnapshotGate(completedToday, catalog.providers.length);
     console.log(
-      `[snapshot] Completed ${completedToday}/${todayRuns.length} runs for sample set ${samples.sample_set_id}`,
+      `[snapshot] Completed ${completedToday}/${catalog.providers.length} catalog providers for sample set ${samples.sample_set_id}` +
+        (timedOut ? " (wait timed out)" : ""),
     );
+    if (!gate.ok) {
+      // Fail closed: previous data.json stays published, workflow goes red.
+      console.error(`[snapshot] GATE FAILED: ${gate.reason}. NOT writing data.json.`);
+      return 1;
+    }
 
     const outPath = resolve(process.cwd(), "data.json");
-    writeFileSync(
+    writeFileAtomic(
       outPath,
       JSON.stringify({ getCatalog: catalog, getSampleInfo: sampleInfo, listRuns }, null, 2),
-      "utf8",
     );
     console.log(`[snapshot] Wrote ${listRuns.runs.length} retained runs to ${outPath}`);
+    return 0;
   } finally {
     sqlite.close();
   }
 }
 
-void main();
+if (import.meta.main) {
+  main()
+    .then((code) => process.exit(code))
+    .catch((err) => {
+      console.error("[snapshot] FAILED:", err instanceof Error ? err.message : err);
+      process.exit(1);
+    });
+}

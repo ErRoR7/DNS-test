@@ -1,4 +1,4 @@
-import { DohError, dohJsonGet, dohPost, QUERY_TIMEOUT_MS } from "../dns/doh";
+import { DohError, dohJsonGet, dohPost, QUERY_TIMEOUT_MS, shouldFallbackToJsonGet } from "../dns/doh";
 import { QTYPE, type DnsAnswer } from "../dns/wire";
 
 export function sleep(ms: number): Promise<void> {
@@ -231,6 +231,8 @@ export class FastEngine {
     private dohUrl: string,
     caps: PacerCaps,
     private timeoutMs: number,
+    /** Validated IPs for custom endpoints (SSRF pinning); see dns/doh.ts. */
+    private pinnedIps?: string[],
   ) {
     this.pacer = new RunPacer(caps);
   }
@@ -249,7 +251,7 @@ export class FastEngine {
       firstAttempt = false;
 
       try {
-        const ans = await dohPost(this.dohUrl, name, qtype, this.timeoutMs);
+        const ans = await dohPost(this.dohUrl, name, qtype, this.timeoutMs, { pinnedIps: this.pinnedIps });
         this.pacer.onCleanResponse();
         this.pacer.finalQueries++;
         return ans;
@@ -292,11 +294,16 @@ export class FastEngine {
           throw e;
         }
 
-        if (!rescued) {
+        // JSON-GET rescue only when POST itself is unsupported (400/404/405/
+        // 415/501/parse). 429/5xx/timeout/network already had their retry
+        // path above; a second transport would double load on a sick host.
+        if (!rescued && shouldFallbackToJsonGet(e)) {
           rescued = true;
           try {
             await this.pacer.acquire();
-            const ans = await dohJsonGet(this.dohUrl, name, qtype, this.timeoutMs);
+            const ans = await dohJsonGet(this.dohUrl, name, qtype, this.timeoutMs, {
+              pinnedIps: this.pinnedIps,
+            });
             this.pacer.onCleanResponse();
             this.pacer.finalQueries++;
             return ans;

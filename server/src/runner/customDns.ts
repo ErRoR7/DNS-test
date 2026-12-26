@@ -1,12 +1,11 @@
-import { lookup } from "node:dns/promises";
 import type { CustomDnsTestResult } from "../../../shared/types";
 import { ADS_DOMAINS, DNSSEC_INVALID, DNSSEC_VALID, OVERBLOCK_TIER1, TRACKER_DOMAINS } from "../data/catalog";
 import { dohQuery, hasRealA } from "../dns/doh";
-import { framedDnsQuery } from "../dns/dot";
+import { framedDnsQuery, sanitizeDnsError } from "../dns/dot";
 import { QTYPE, type DnsAnswer } from "../dns/wire";
 import { pooled } from "../engine/pacer";
 import { checkRefusedCanary, classify } from "../scoring/score";
-import { assertSafeDohUrl, ipBlocked, isIpLiteral } from "../security/ssrf";
+import { ClientError, isIpLiteral, resolveSafeDohUrl, resolveSafeHost } from "../security/ssrf";
 import { latencyStats } from "./suites";
 
 const QUICK_ADS = ADS_DOMAINS.slice(0, 15);
@@ -31,7 +30,7 @@ export interface ParsedCustomTarget {
  */
 export function parseCustomDnsAddress(raw: string): ParsedCustomTarget {
   const input = raw.trim();
-  if (!input) throw new Error("Enter a DNS address (DoH URL, DoT hostname, or IP address).");
+  if (!input) throw new ClientError("Enter a DNS address (DoH URL, DoT hostname, or IP address).");
 
   if (/^https?:\/\//i.test(input)) {
     const u = new URL(input);
@@ -42,7 +41,7 @@ export function parseCustomDnsAddress(raw: string): ParsedCustomTarget {
     const rest = input.slice(6).replace(/\/.*$/, "");
     const [host = "", portStr] = rest.split(":");
     const port = portStr ? Number(portStr) : 853;
-    if (!host || port !== 853) throw new Error("DoT addresses must use port 853 (e.g. tls://dns.quad9.net).");
+    if (!host || port !== 853) throw new ClientError("DoT addresses must use port 853 (e.g. tls://dns.quad9.net).");
     return { protocol: "dot", target: `tls://${host}:853`, host, port: 853 };
   }
 
@@ -51,7 +50,7 @@ export function parseCustomDnsAddress(raw: string): ParsedCustomTarget {
   if (v6Match) {
     const host = v6Match[1]!;
     const port = v6Match[2] ? Number(v6Match[2]) : 53;
-    if (port !== 53 && port !== 853) throw new Error("Custom DNS ports must be 53 (DNS) or 853 (DoT).");
+    if (port !== 53 && port !== 853) throw new ClientError("Custom DNS ports must be 53 (DNS) or 853 (DoT).");
     return { protocol: port === 853 ? "dot" : "tcp53", target: `[${host}]:${port}`, host, port };
   }
 
@@ -63,13 +62,13 @@ export function parseCustomDnsAddress(raw: string): ParsedCustomTarget {
   // host:port or IPv4:port
   const [hostPart = "", portPart] = input.split(":");
   const host = hostPart.toLowerCase().replace(/\.$/, "");
-  if (!host) throw new Error("Invalid DNS host.");
+  if (!host) throw new ClientError("Invalid DNS host.");
 
   if (portPart) {
     const port = Number(portPart);
     if (port === 853) return { protocol: "dot", target: `tls://${host}:853`, host, port: 853 };
     if (port === 53) return { protocol: "tcp53", target: `${host}:53`, host, port: 53 };
-    throw new Error("Custom DNS ports must be 53 (TCP DNS) or 853 (DoT).");
+    throw new ClientError("Custom DNS ports must be 53 (TCP DNS) or 853 (DoT).");
   }
 
   if (isIpLiteral(host)) {
@@ -80,42 +79,34 @@ export function parseCustomDnsAddress(raw: string): ParsedCustomTarget {
   return { protocol: "dot", target: `tls://${host}:853`, host, port: 853 };
 }
 
-async function assertSafeHost(parsed: ParsedCustomTarget): Promise<void> {
+/**
+ * Validates a custom target using the shared SSRF rules (same blocked-suffix
+ * list as DoH) and returns validated IPs to pin connections to, so neither
+ * fetch nor the socket layer re-resolves the name after the check.
+ */
+export async function assertSafeHost(parsed: ParsedCustomTarget): Promise<string[]> {
   if (parsed.protocol === "doh" && parsed.dohUrl) {
-    await assertSafeDohUrl(parsed.dohUrl);
-    return;
+    return (await resolveSafeDohUrl(parsed.dohUrl)).pinnedIps;
   }
-  const host = parsed.host.toLowerCase();
-  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) {
-    throw new Error("Local or internal DNS hostnames are not allowed.");
-  }
-  if (isIpLiteral(host)) {
-    if (ipBlocked(host, true)) {
-      throw new Error("Private, loopback, link-local, or reserved IP addresses are not allowed.");
-    }
-    return;
-  }
-  const records = await lookup(host, { all: true }).catch(() => []);
-  if (records.length === 0) throw new Error(`Could not resolve DNS host ${host}.`);
-  if (records.some((r) => ipBlocked(r.address, false))) {
-    throw new Error("DNS host resolves to a private, loopback, or link-local address — not allowed.");
-  }
+  return resolveSafeHost(parsed.host);
 }
 
 export async function runCustomDnsQuickTest(rawAddress: string): Promise<CustomDnsTestResult> {
   const parsed = parseCustomDnsAddress(rawAddress);
-  await assertSafeHost(parsed);
+  const pinnedIps = await assertSafeHost(parsed);
 
   const queryOne = async (domain: string): Promise<{ ans: DnsAnswer; ms: number }> => {
     const t0 = performance.now();
     if (parsed.protocol === "doh" && parsed.dohUrl) {
-      const ans = await dohQuery(parsed.dohUrl, domain, "A", 4500);
+      const ans = await dohQuery(parsed.dohUrl, domain, "A", 4500, { pinnedIps });
       return { ans, ms: performance.now() - t0 };
     }
     const mode = parsed.protocol === "dot" ? "tls" : "tcp";
+    // Connect to the validated IP; SNI (servername arg) stays the hostname.
+    const connectHost = pinnedIps[0] ?? parsed.host;
     const { ans, latencyMs } = await framedDnsQuery(
       mode,
-      parsed.host,
+      connectHost,
       parsed.port,
       parsed.protocol === "dot" ? parsed.host : undefined,
       domain,
@@ -159,7 +150,7 @@ export async function runCustomDnsQuickTest(rawAddress: string): Promise<CustomD
       overblock_tested: 0,
       dnssec_level: "unknown",
       details: [],
-      error: e instanceof Error ? e.message : String(e),
+      error: sanitizeDnsError(e),
     };
   }
 
