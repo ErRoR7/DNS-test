@@ -1822,22 +1822,6 @@ label.btn:focus-within {
   gap: 8px;
 }
 
-/* Family subgroup: nested under Privacy & Ad Blocking */
-.lb-subgroup {
-  margin-left: 18px;
-  padding-left: 14px;
-  border-left: 2px solid var(--border);
-}
-.lb-subgroup-title {
-  font-size: 15px;
-}
-@media (max-width: 640px) {
-  .lb-subgroup {
-    margin-left: 6px;
-    padding-left: 8px;
-  }
-}
-
 .modal-job-banner {
   padding: 10px 12px;
   border-radius: var(--radius-sm);

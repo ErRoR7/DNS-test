@@ -20,16 +20,16 @@ export function groupHeader(key: string): string {
 }
 
 /**
- * Leaderboard sections. Family-scope resolvers get their own subgroup
- * (nested under Privacy & Ad Blocking in display order) instead of being
+ * Leaderboard sections. Family-scope resolvers get their own top-level
+ * group (after Privacy & Ad Blocking in display order) instead of being
  * ranked inside the main privacy table, so their adult-content filtering
  * isn't compared head-to-head with pure ads/trackers resolvers.
  */
 export const LEADERBOARD_GROUPS = [
-  { key: "privacy", header: "Privacy & Ad Blocking", subgroup: false },
-  { key: "family", header: "Family", subgroup: true },
-  { key: "threats", header: "Threat Blocking Only", subgroup: false },
-  { key: "unfiltered", header: "Unfiltered (No Blocking)", subgroup: false },
+  { key: "privacy", header: "Privacy & Ad Blocking" },
+  { key: "family", header: "Family" },
+  { key: "threats", header: "Threat Blocking Only" },
+  { key: "unfiltered", header: "Unfiltered (No Blocking)" },
 ] as const;
 
 /** Leaderboard section for a provider/run: Family scope wins over catalog group. */

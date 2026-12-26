@@ -456,9 +456,9 @@ export function LeaderboardView({
           const rows = filtered.filter((r) => groupOfRun(r) === g.key);
           if (rows.length === 0) return null;
           return (
-            <div key={g.key} className={g.subgroup ? "lb-subgroup" : undefined}>
+            <div key={g.key}>
               <div className="lb-group-head">
-                <h2 className={g.subgroup ? "section-title lb-subgroup-title" : "section-title"}>
+                <h2 className="section-title">
                   {g.header}
                   <span className="section-sub">
                     {rows.length} resolvers<span className="hide-mobile"> · click column headers to sort</span>
@@ -511,7 +511,7 @@ export function LeaderboardView({
 
         {filtered.some((r) => r.scope === "Family") && (
           <p className="dim" style={{ fontSize: 12, margin: 0 }}>
-            Family subgroup resolvers (labelled “Family (adult-content)”) also block adult content and enforce
+            Family group resolvers (labelled “Family (adult-content)”) also block adult content and enforce
             safe search, but are scored on the same privacy-track formula as Privacy &amp; Ad Blocking
             resolvers — the band does not measure family-filtering quality.
           </p>
