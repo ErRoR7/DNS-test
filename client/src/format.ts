@@ -218,68 +218,6 @@ export function rcodeName(rcode: number | null | undefined): string {
   }
 }
 
-export function downloadFile(filename: string, content: string, type: string): void {
-  const blob = new Blob([content], { type });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
-}
-
-function csvCell(v: unknown): string {
-  let s = v === null || v === undefined ? "" : String(v);
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-  return s.includes(",") || s.includes('"') || s.includes("\n") ? `"${s.replace(/"/g, '""')}"` : s;
-}
-
-/** Client-side CSV generator so Export works even in static snapshot mode. */
-export function buildRunsCsv(runs: Run[]): string {
-  const header =
-    "id,label,provider_key,score,band,scope,score_status,scoring_version,runner_config_version,throttle_retries,security,privacy,performance,latency_median_ms,latency_p95_ms,latency_connect_ms,latency_p90_ms,latency_warm_median_ms,latency_uncached_median_ms,latency_pop,latency_probe_failures,ads,trackers,malware,nrd,tier1_blocked,tier2_blocked,dnssec_pass,dnssec_level,error_rate,score_flags,sample_set_id,created_at";
-  const lines = runs.map((r) =>
-    [
-      r.id,
-      r.label,
-      r.provider_key,
-      r.score ?? "",
-      r.band ?? "",
-      r.scope,
-      r.score_status,
-      r.scoring_version,
-      r.runner_config_version,
-      r.throttle_retries,
-      r.security_score ?? "",
-      r.privacy_score ?? "",
-      r.performance_score ?? "",
-      r.latency_median_ms ?? "",
-      r.latency_p95_ms ?? "",
-      r.latency_connect_ms ?? "",
-      r.latency_p90_ms ?? "",
-      r.latency_warm_median_ms ?? "",
-      r.latency_uncached_median_ms ?? "",
-      r.latency_pop ?? "",
-      r.latency_probe_failures ?? "",
-      `${r.ads_blocked}/${r.ads_tested}`,
-      `${r.trackers_blocked}/${r.trackers_tested}`,
-      `${r.malware_blocked}/${r.malware_tested}`,
-      `${r.nrd_blocked}/${r.nrd_tested}`,
-      r.tier1_blocked,
-      r.tier2_blocked,
-      r.dnssec_pass ?? "",
-      r.dnssec_level ?? "",
-      r.error_rate ?? "",
-      (r.score_flags ?? []).join(";"),
-      r.sample_set_id,
-      r.created_at,
-    ]
-      .map(csvCell)
-      .join(","),
-  );
-  return [header, ...lines].join("\n");
-}
-
 /**
  * Scoring-era label for a run. The v3 formula changed at
  * 2026-12-08T04:04:18Z without a scoring_version bump, so v3 runs split into
