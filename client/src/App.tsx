@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { Job, Run } from "../../shared/types";
+import type { Run } from "../../shared/types";
 import {
   api,
   clearAccessToken,
@@ -10,7 +10,7 @@ import {
   subscribeStaticMode,
 } from "./api";
 import { SCORING_VERSION } from "../../shared/scoring";
-import { clearLocalRuns, getLocalRuns, importRunsLocally, retryFailedBrowserJobs, subscribeBrowserQueue } from "./browserRunner";
+import { clearLocalRuns, getLocalRuns, importRunsLocally } from "./browserRunner";
 import { buildRunsCsv, downloadFile } from "./format";
 const CompareView = lazy(() =>
   import("./components/CompareView").then((m) => ({ default: m.CompareView })),
@@ -22,19 +22,14 @@ import { LeaderboardView } from "./components/LeaderboardView";
 const MethodologyView = lazy(() =>
   import("./components/MethodologyView").then((m) => ({ default: m.MethodologyView })),
 );
-const MyDnsView = lazy(() =>
-  import("./components/MyDnsView").then((m) => ({ default: m.MyDnsView })),
-);
-import { QueuePanel } from "./components/QueuePanel";
 const SamplesView = lazy(() =>
   import("./components/SamplesView").then((m) => ({ default: m.SamplesView })),
 );
 
-type TabKey = "leaderboard" | "compare" | "my-dns" | "history" | "samples" | "methodology";
+type TabKey = "leaderboard" | "compare" | "history" | "samples" | "methodology";
 const VALID_TABS = new Set<TabKey>([
   "leaderboard",
   "compare",
-  "my-dns",
   "history",
   "samples",
   "methodology",
@@ -43,7 +38,6 @@ const VALID_TABS = new Set<TabKey>([
 const TAB_ORDER: TabKey[] = [
   "leaderboard",
   "compare",
-  "my-dns",
   "history",
   "samples",
   "methodology",
@@ -104,7 +98,6 @@ export function App() {
   const [detailRunId, setDetailRunId] = useState<number | null>(initial.detailRunId);
   const [diffPair, setDiffPair] = useState<[number, number] | null>(null);
   const [domainsRequested, setDomainsRequested] = useState(false);
-  const [nowMs, setNowMs] = useState(() => Date.now());
   const [tokenSaved, setTokenSaved] = useState(() => hasAccessToken());
 
   useEffect(() => {
@@ -139,14 +132,6 @@ export function App() {
     return subscribeAccessToken(() => setTokenSaved(hasAccessToken()));
   }, [actionError, staticMode]);
 
-  // In static/browser mode, push instant updates from the in-browser queue runner
-  useEffect(() => {
-    return subscribeBrowserQueue(() => {
-      void queryClient.invalidateQueries({ queryKey: ["queue"] });
-      void queryClient.invalidateQueries({ queryKey: ["runs"] });
-    });
-  }, [queryClient]);
-
   // In live server mode, subscribe to Server-Sent Events for real-time queue/run updates
   useEffect(() => {
     if (staticMode || typeof EventSource === "undefined") return;
@@ -156,7 +141,6 @@ export function App() {
       es.onmessage = (evt) => {
         try {
           const msg = JSON.parse(evt.data) as { type?: string };
-          if (msg.type === "queue") void queryClient.invalidateQueries({ queryKey: ["queue"] });
           if (msg.type === "runs") void queryClient.invalidateQueries({ queryKey: ["runs"] });
         } catch { /* ignore */ }
       };
@@ -171,29 +155,9 @@ export function App() {
     queryFn: () => api.getCatalog({}),
   });
 
-  const queueQ = useQuery({
-    queryKey: ["queue"],
-    queryFn: () => api.getQueueStatus({}),
-    refetchInterval: (q) => {
-      if (staticMode) return false;
-      const d = q.state.data;
-      const active = d ? d.jobs.some((j) => j.status === "queued" || j.status === "running") : false;
-      // SSE pushes updates immediately; slow fallback poll keeps state resilient
-      return active ? 8000 : 30000;
-    },
-  });
-
-  const queueJobs = useMemo(() => queueQ.data?.jobs ?? [], [queueQ.data]);
-  const queueActive = queueJobs.some((j) => j.status === "queued" || j.status === "running");
-  const anyRunning = queueJobs.some((j) => j.status === "running");
-  const baselineActive = queueJobs.some(
-    (j) => j.kind === "baseline" && (j.status === "queued" || j.status === "running"),
-  );
-
   const runsQ = useQuery({
     queryKey: ["runs"],
     queryFn: () => api.listRuns({ limit: 300 }),
-    refetchInterval: !staticMode && queueActive ? 10000 : false,
   });
 
   const samplesQ = useQuery({
@@ -218,12 +182,6 @@ export function App() {
     queryFn: () => api.getSampleDomains({}),
     enabled: domainsRequested,
   });
-
-  useEffect(() => {
-    if (!anyRunning) return;
-    const t = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [anyRunning]);
 
   const runs = useMemo(() => runsQ.data?.runs ?? [], [runsQ.data]);
   const providers = useMemo(() => catalogQ.data?.providers ?? [], [catalogQ.data]);
@@ -267,80 +225,10 @@ export function App() {
     });
   }, [latestByKey]);
 
-  const jobByKey = useMemo(() => {
-    const m = new Map<string, Job>();
-    for (const j of queueJobs) {
-      if ((j.status === "queued" || j.status === "running") && !m.has(j.provider_key)) {
-        m.set(j.provider_key, j);
-      }
-    }
-    return m;
-  }, [queueJobs]);
-
-  const queuePosition = useMemo(() => {
-    const m = new Map<number, number>();
-    let pos = 0;
-    for (const j of queueJobs) {
-      if (j.status === "queued" || j.status === "running") {
-        pos++;
-        m.set(j.id, pos);
-      }
-    }
-    return m;
-  }, [queueJobs]);
-
   const invalidateAll = () => {
     void queryClient.invalidateQueries({ queryKey: ["runs"] });
-    void queryClient.invalidateQueries({ queryKey: ["queue"] });
     void queryClient.invalidateQueries({ queryKey: ["samples"] });
   };
-
-  const enqueueMut = useMutation({
-    mutationFn: (vars: {
-      items: Array<{ providerKey?: string; dohUrl?: string; label?: string }>;
-      kind?: "single" | "baseline";
-    }) =>
-      api.enqueueTests({
-        items: vars.items,
-        kind: vars.kind ?? "single",
-      }),
-    onSuccess: () => {
-      setActionError(null);
-      void queryClient.invalidateQueries({ queryKey: ["queue"] });
-    },
-    onError: (e) => setActionError(e instanceof Error ? e.message : String(e)),
-  });
-
-  const rerunFromRun = (run: Run) => {
-    if (run.doh_url.startsWith("current-dns://") || run.provider_key === "custom:my-current-dns") {
-      setTab("my-dns");
-      return;
-    }
-    if (run.is_custom || run.provider_key.startsWith("custom:")) {
-      enqueueMut.mutate({ items: [{ dohUrl: run.doh_url, label: run.label }] });
-    } else {
-      enqueueMut.mutate({ items: [{ providerKey: run.provider_key }] });
-    }
-  };
-
-  const cancelJobMut = useMutation({
-    mutationFn: (jobId: number) => api.cancelJob({ jobId }),
-    onSuccess: (r) => {
-      void queryClient.invalidateQueries({ queryKey: ["queue"] });
-      if (!r.ok) setActionError(r.message);
-    },
-    onError: (e) => setActionError(e instanceof Error ? e.message : String(e)),
-  });
-
-  const refreshSamplesMut = useMutation({
-    mutationFn: () => api.refreshSamples({}),
-    onSuccess: (r) => {
-      setActionError(r.note);
-      void queryClient.invalidateQueries({ queryKey: ["samples"] });
-      if (domainsRequested) void queryClient.invalidateQueries({ queryKey: ["sample-domains"] });
-    },
-    onError: (e) => setActionError(e instanceof Error ? e.message : String(e)),
-  });
 
   const deleteRunMut = useMutation({
     mutationFn: (runId: number) => api.deleteRun({ runId }),
@@ -356,13 +244,6 @@ export function App() {
     }
   };
 
-  const enqueueAll = (kind: "single" | "baseline") => {
-    const items: Array<{ providerKey?: string; dohUrl?: string; label?: string }> = providers.map((p) => ({
-      providerKey: p.key,
-    }));
-    enqueueMut.mutate({ items, kind });
-  };
-
   return (
     <div className="app-shell">
       <header className="top-header">
@@ -373,23 +254,7 @@ export function App() {
               <span className="brand-sub">RFC 8484 DoH · Scoring v{SCORING_VERSION}</span>
             </div>
             <div className="header-actions">
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                disabled={providers.length === 0 || enqueueMut.isPending}
-                onClick={() => enqueueAll("single")}
-              >
-                Run all<span className="hide-xs"> ({providers.length})</span>
-              </button>
               <div className="header-secondary-desktop">
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  disabled={baselineActive || providers.length === 0}
-                  onClick={() => enqueueAll("baseline")}
-                >
-                  {baselineActive ? "Re-baselining…" : "Re-baseline all"}
-                </button>
                 <button
                   type="button"
                   className="btn btn-sm"
@@ -476,17 +341,6 @@ export function App() {
                   More ▾
                 </summary>
                 <div className="header-more-menu">
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    disabled={baselineActive || providers.length === 0}
-                    onClick={(e) => {
-                      enqueueAll("baseline");
-                      e.currentTarget.closest("details")?.removeAttribute("open");
-                    }}
-                  >
-                    {baselineActive ? "Re-baselining…" : "Re-baseline all"}
-                  </button>
                   <button
                     type="button"
                     className="btn btn-sm"
@@ -615,7 +469,6 @@ export function App() {
               [
                 { key: "leaderboard", label: "Leaderboard", count: leaderboard.length },
                 { key: "compare", label: "Compare" },
-                { key: "my-dns", label: "My DNS & Leak Test" },
                 { key: "history", label: "History & Trends", count: runs.length },
                 { key: "samples", label: "Sample Sets", count: samplesQ.data?.samples.length ?? 0 },
                 { key: "methodology", label: "Methodology" },
@@ -655,8 +508,7 @@ export function App() {
                   loaded.{" "}
                 </>
               ) : null}
-              28 of 30 resolvers run directly in your browser and auto-save locally (only OpenDNS requires the daily
-              GitHub Action or CORS proxy).
+              Tests run only via the daily GitHub snapshot workflow; this page is a viewer for the published results.
               {hasLocalBrowserRuns && (
                 <>
                   {" "}
@@ -700,34 +552,6 @@ export function App() {
           </div>
         )}
 
-        <QueuePanel
-          jobs={queueJobs}
-          running={queueQ.data?.running ?? 0}
-          queued={queueQ.data?.queued ?? 0}
-          nowMs={nowMs}
-          queuePosition={queuePosition}
-          onCancel={(id) => cancelJobMut.mutate(id)}
-          onRetryFailed={
-            staticMode
-              ? () => {
-                  retryFailedBrowserJobs();
-                  void queryClient.invalidateQueries({ queryKey: ["queue"] });
-                }
-              : () => {
-                  const failed = queueJobs.filter((j) => j.status === "failed");
-                  if (failed.length > 0) {
-                    enqueueMut.mutate({
-                      items: failed.map((j) =>
-                        j.provider_key.startsWith("custom:")
-                          ? { dohUrl: j.provider_key.slice("custom:".length), label: j.label }
-                          : { providerKey: j.provider_key },
-                      ),
-                    });
-                  }
-                }
-          }
-        />
-
         <div role="tabpanel" id={`tabpanel-${tab}`} aria-labelledby={`tab-${tab}`} tabIndex={0}>
         <Suspense fallback={<div className="empty-box" role="status">Loading…</div>}>
         {tab === "leaderboard" && (
@@ -736,20 +560,15 @@ export function App() {
             allRuns={runs}
             providers={providers}
             activeSetId={samplesQ.data?.sample_set_id ?? ""}
-            jobByKey={jobByKey}
-            queuePosition={queuePosition}
-            nowMs={nowMs}
             isLoading={runsQ.isPending}
             search={search}
             groupFilter={groupFilter}
             onSearchChange={setSearch}
             onGroupFilterChange={setGroupFilter}
-            onEnqueue={(items) => enqueueMut.mutate({ items })}
             onInspectRun={(runId) => {
               setDetailRunId(runId);
               setTab("history");
             }}
-            onRerun={rerunFromRun}
           />
         )}
 
@@ -759,16 +578,6 @@ export function App() {
             latestByKey={latestByKey}
             selectedKeys={compareKeys}
             onSelectKeys={setCompareKeys}
-            onRerunProvider={(provider) => enqueueMut.mutate({ items: [{ providerKey: provider.key }] })}
-          />
-        )}
-
-        {tab === "my-dns" && (
-          <MyDnsView
-            onSavedRun={() => {
-              invalidateAll();
-              setTab("leaderboard");
-            }}
           />
         )}
 
@@ -776,8 +585,6 @@ export function App() {
           <HistoryView
             runs={runs}
             providers={providers}
-            jobByKey={jobByKey}
-            queuePosition={queuePosition}
             staticMode={staticMode}
             isLoading={runsQ.isPending}
             compareIds={compareIds}
@@ -795,7 +602,6 @@ export function App() {
             detailPending={detailQ.isPending}
             detailError={detailQ.error instanceof Error ? detailQ.error : null}
             onDeleteRun={(id) => deleteRunMut.mutate(id)}
-            onRerun={rerunFromRun}
           />
         )}
 
@@ -804,9 +610,6 @@ export function App() {
             samples={samplesQ.data?.samples ?? []}
             sampleSetId={samplesQ.data?.sample_set_id ?? ""}
             sampleNote={samplesQ.data?.note ?? null}
-            staticMode={staticMode}
-            refreshing={refreshSamplesMut.isPending}
-            onRefresh={() => refreshSamplesMut.mutate()}
             domainsData={sampleDomainsQ.data}
             domainsPending={sampleDomainsQ.isPending}
             domainsError={sampleDomainsQ.error instanceof Error ? sampleDomainsQ.error : null}

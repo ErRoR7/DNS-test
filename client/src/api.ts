@@ -1,11 +1,8 @@
-import type { ActionMap, Provider, Run, SharedActionName } from "../../shared/types";
+import type { ActionMap, Run, SharedActionName } from "../../shared/types";
 import {
-  cancelBrowserJob,
   deleteLocalCustomProvider,
   deleteLocalRun,
   diffLocalRuns,
-  enqueueBrowserTests,
-  getBrowserQueueStatus,
   getBrowserSampleDomains,
   getLocalCustomProviders,
   getLocalRunDetail,
@@ -13,7 +10,6 @@ import {
   saveLocalCustomProvider,
   validateBrowserProvider,
 } from "./browserRunner";
-import { testCustomDnsInBrowser } from "./myDnsTest";
 
 export class ApiError extends Error {
   status: number;
@@ -88,7 +84,6 @@ async function browserFallback<K extends SharedActionName>(
   }
   markStaticMode();
 
-  const snapshotCatalog = ((data.getCatalog as { providers?: Provider[] } | undefined)?.providers ?? []) as Provider[];
   const snapshotRuns = ((data.listRuns as { runs?: Run[] } | undefined)?.runs ?? []) as Run[];
 
   switch (name) {
@@ -104,25 +99,6 @@ async function browserFallback<K extends SharedActionName>(
         (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
       );
       return { runs: merged } as ActionMap[K]["res"];
-    }
-    case "getQueueStatus":
-      return getBrowserQueueStatus() as ActionMap[K]["res"];
-    case "enqueueTests": {
-      const a = args as ActionMap["enqueueTests"]["req"];
-      return enqueueBrowserTests(a.items, snapshotCatalog, a.kind ?? "single", a.customDomains) as ActionMap[K]["res"];
-    }
-    case "baselineAll": {
-      const items = snapshotCatalog.map((p) => ({ providerKey: p.key }));
-      const r = enqueueBrowserTests(items, snapshotCatalog, "baseline");
-      return {
-        enqueued: r.enqueued.length,
-        skipped_duplicates: r.skipped_duplicates.length,
-        sample_set_id: "browser-live",
-      } as ActionMap[K]["res"];
-    }
-    case "cancelJob": {
-      const a = args as ActionMap["cancelJob"]["req"];
-      return cancelBrowserJob(a.jobId) as ActionMap[K]["res"];
     }
     case "validateProvider": {
       const a = args as ActionMap["validateProvider"]["req"];
@@ -155,17 +131,13 @@ async function browserFallback<K extends SharedActionName>(
       const merged = [...getLocalRuns(), ...snapshotRuns];
       return diffLocalRuns(a.runA, a.runB, merged) as ActionMap[K]["res"];
     }
-    case "testCustomDns": {
-      const a = args as ActionMap["testCustomDns"]["req"];
-      return (await testCustomDnsInBrowser(a.address)) as ActionMap[K]["res"];
-    }
     case "probeProtocols":
       throw new Error(
         "Raw TCP/53 and DoT/853 socket probes require the local server (`bun run start`); browsers only allow HTTPS (DoH).",
       );
     case "refreshSamples":
       throw new Error(
-        "Refreshing live phishing/NRD feeds requires the local server (`bun run start`). Browser re-runs use the built-in curated set.",
+        "Refreshing live phishing/NRD feeds happens in the daily GitHub snapshot workflow, not from the browser.",
       );
     default:
       throw originalError;
@@ -182,17 +154,12 @@ async function browserFallback<K extends SharedActionName>(
 const GUARDED_ACTIONS = new Set<string>([
   "refreshSamples",
   "validateProvider",
-  "runTest",
   "baselineAll",
-  "enqueueTests",
-  "processQueue",
-  "cancelJob",
   "deleteRun",
   "saveCustomProvider",
   "deleteCustomProvider",
   "importBaseline",
   "probeProtocols",
-  "testCustomDns",
 ]);
 
 const TOKEN_KEY = "dns-test-token";

@@ -179,25 +179,10 @@ export interface ActionMap {
     res: { samples: SampleInfo[]; sample_set_id: string; note: string | null };
   };
   validateProvider: { req: { dohUrl: string }; res: { ok: boolean; message: string } };
-  runTest: {
-    req: { providerKey?: string; dohUrl?: string; label?: string; customDomains?: string[] };
-    res: { run: Run };
-  };
   baselineAll: {
     req: Record<string, never>;
     res: { enqueued: number; skipped_duplicates: number; sample_set_id: string };
   };
-  enqueueTests: {
-    req: {
-      items: Array<{ providerKey?: string; dohUrl?: string; label?: string }>;
-      kind?: "single" | "baseline";
-      customDomains?: string[];
-    };
-    res: { job_ids: number[]; enqueued: string[]; skipped_duplicates: string[] };
-  };
-  processQueue: { req: Record<string, never>; res: { processed: number; busy: boolean } };
-  getQueueStatus: { req: Record<string, never>; res: { jobs: Job[]; queued: number; running: number } };
-  cancelJob: { req: { jobId: number }; res: { ok: boolean; message: string } };
   listRuns: { req: { limit?: number }; res: { runs: Run[] } };
   getRunDetail: { req: { runId: number }; res: { detail: RunDetail | null } };
   diffRuns: {
@@ -213,10 +198,6 @@ export interface ActionMap {
   probeProtocols: {
     req: { providerKey: string; domain?: string };
     res: { provider_key: string; label: string; domain: string; probes: ProtocolProbeResult[] };
-  };
-  testCustomDns: {
-    req: { address: string; label?: string };
-    res: CustomDnsTestResult;
   };
 }
 
@@ -234,27 +215,3 @@ export const protocolProbeResultSchema = z.object({
 
 export type ProtocolProbeResult = z.infer<typeof protocolProbeResultSchema>;
 
-export const customDnsTestResultSchema = z.object({
-  target: z.string(),
-  protocol: z.enum(["doh", "dot", "tcp53"]),
-  reachable: z.boolean(),
-  latency_median_ms: z.number().nullable(),
-  ads_blocked: z.number(),
-  ads_tested: z.number(),
-  trackers_blocked: z.number(),
-  trackers_tested: z.number(),
-  overblock_blocked: z.number(),
-  overblock_tested: z.number(),
-  dnssec_level: z.enum(["pass", "partial", "fail", "unknown"]),
-  details: z.array(
-    z.object({
-      category: z.string(),
-      domain: z.string(),
-      status: z.enum(["blocked", "allowed", "error"]),
-      rcode: z.number().nullable(),
-    }),
-  ),
-  error: z.string().nullable(),
-});
-
-export type CustomDnsTestResult = z.infer<typeof customDnsTestResultSchema>;

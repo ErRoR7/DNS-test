@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useState } from "react";
-import type { DiffCategory, Job, Provider, Run, RunDetail } from "../../../shared/types";
+import type { DiffCategory, Provider, Run, RunDetail } from "../../../shared/types";
 import {
   CATEGORIES,
   catScore,
@@ -17,7 +17,7 @@ import {
   sourceLabel,
   wilson,
 } from "../format";
-import { JobChip, LatencyBandChip, ScoreBadge, StatusBadges } from "./RunPrimitives";
+import { LatencyBandChip, ScoreBadge, StatusBadges } from "./RunPrimitives";
 import { TrendsChart } from "./TrendsChart";
 
 const BATCH_GAP_MS = 60 * 60 * 1000;
@@ -99,8 +99,6 @@ function buildRunBatches(runs: Run[]): RunBatch[] {
 interface HistoryViewProps {
   runs: Run[];
   providers: Provider[];
-  jobByKey: Map<string, Job>;
-  queuePosition: Map<number, number>;
   staticMode: boolean;
   isLoading: boolean;
   compareIds: number[];
@@ -116,14 +114,11 @@ interface HistoryViewProps {
   detailPending: boolean;
   detailError: Error | null;
   onDeleteRun: (runId: number) => void;
-  onRerun: (run: Run) => void;
 }
 
 export function HistoryView({
   runs,
   providers,
-  jobByKey,
-  queuePosition,
   staticMode,
   isLoading,
   compareIds,
@@ -139,7 +134,6 @@ export function HistoryView({
   detailPending,
   detailError,
   onDeleteRun,
-  onRerun,
 }: HistoryViewProps) {
   const [expandedBatches, setExpandedBatches] = useState<Record<string, boolean>>({});
   const groupOfRun = (r: Run): string => providers.find((p) => p.key === r.provider_key)?.group ?? "custom";
@@ -200,7 +194,7 @@ export function HistoryView({
           {compareSampleMismatch && (
             <div className="banner banner-amber" role="alert">
               These runs used different sample sets ({compareRuns.map((r) => r.sample_set_id || "—").join(" vs ")}).
-              Re-run on a shared snapshot for an exact like-for-like comparison.
+              Compare runs from a shared daily snapshot for an exact like-for-like comparison.
             </div>
           )}
           <div className="table-wrap">
@@ -614,7 +608,6 @@ export function HistoryView({
                                 </tr>
                                 {g.rows.map((r) => {
                                   const checked = compareIds.includes(r.id);
-                                  const job = jobByKey.get(r.provider_key);
                                   return (
                                     <tr key={r.id}>
                                       <td className="hb-check">
@@ -632,11 +625,6 @@ export function HistoryView({
                                       <td className="hb-provider">
                                         <div>
                                           <strong>{r.label}</strong>
-                                          {job && (
-                                            <span style={{ marginLeft: 8 }}>
-                                              <JobChip job={job} position={queuePosition.get(job.id)} />
-                                            </span>
-                                          )}
                                         </div>
                                         <div style={{ marginTop: 4 }}>
                                           <StatusBadges run={r} />
@@ -676,14 +664,6 @@ export function HistoryView({
                                       })}
                                       <td className="hb-actions">
                                         <div className="hb-actions-row">
-                                          <button
-                                            type="button"
-                                            className="btn btn-sm"
-                                            disabled={!!job}
-                                            onClick={() => onRerun(r)}
-                                          >
-                                            {job ? (job.status === "running" ? "Running…" : "Queued…") : "Re-run"}
-                                          </button>
                                           <button
                                             type="button"
                                             className="btn btn-sm"

@@ -23,7 +23,6 @@ interface CompareViewProps {
   latestByKey: Map<string, Run>;
   selectedKeys: string[];
   onSelectKeys: (keys: string[]) => void;
-  onRerunProvider: (provider: Provider) => void;
 }
 
 const PRESETS: Array<{ label: string; keys: string[] }> = [
@@ -38,7 +37,6 @@ export function CompareView({
   latestByKey,
   selectedKeys,
   onSelectKeys,
-  onRerunProvider,
 }: CompareViewProps) {
   const [copied, setCopied] = useState<string | null>(null);
 
@@ -201,13 +199,6 @@ export function CompareView({
                     >
                       {col.provider.scope === "Family" ? "Family (adult-content)" : col.provider.scope}
                     </span>
-                    <button
-                      className="btn btn-xs"
-                      onClick={() => onRerunProvider(col.provider)}
-                      title="Re-run benchmark for this resolver"
-                    >
-                      Re-run
-                    </button>
                   </div>
                 </th>
               ))}

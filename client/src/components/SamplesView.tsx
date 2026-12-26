@@ -6,9 +6,6 @@ interface SamplesViewProps {
   samples: SampleInfo[];
   sampleSetId: string;
   sampleNote: string | null;
-  staticMode: boolean;
-  refreshing: boolean;
-  onRefresh: () => void;
   domainsData?: {
     sample_set_id: string;
     categories: Array<{ category: string; domains: Array<{ domain: string; source: string | null }> }>;
@@ -23,9 +20,6 @@ export function SamplesView({
   samples,
   sampleSetId,
   sampleNote,
-  staticMode,
-  refreshing,
-  onRefresh,
   domainsData,
   domainsPending,
   domainsError,
@@ -44,14 +38,6 @@ export function SamplesView({
             <span className="section-sub">{sampleSetId || "not built yet"}</span>
           </h2>
           <div style={{ display: "flex", gap: 8 }}>
-            <button
-              type="button"
-              className="btn btn-sm"
-              disabled={staticMode || refreshing}
-              onClick={onRefresh}
-            >
-              {refreshing ? "Refreshing…" : "Refresh samples"}
-            </button>
             <button type="button" className="btn btn-sm" onClick={onRequestDomains}>
               {domainsRequested ? "Reload domains" : "Inspect domains"}
             </button>

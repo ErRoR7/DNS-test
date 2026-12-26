@@ -1,17 +1,14 @@
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import {
-  customDnsTestResultSchema,
   customProviderSchema,
   diffCategorySchema,
-  jobSchema,
   protocolProbeResultSchema,
   providerSchema,
   runDetailSchema,
   runSchema,
   sampleDomainCategorySchema,
   sampleInfoSchema,
-  type Job,
   type Run,
   type RunDetail,
 } from "../../shared/types";
@@ -20,19 +17,13 @@ import * as schema from "./schema";
 import { BASELINE, BASELINE_DATE, CATALOG, CONTROL_KEYS, scopeForKey } from "./data/catalog";
 import { dohQuery, hasRealA } from "./dns/doh";
 import { probeProviderProtocols, sanitizeDnsError } from "./dns/dot";
-import { fastRunnerFor } from "./engine/pacer";
-import { runCustomDnsQuickTest } from "./runner/customDns";
 import {
   ensureWorkersRunning,
-  getActiveWorkers,
   interleaveByHostGroup,
   MAX_PENDING_JOBS,
-  reapStaleJobs,
-  resolveQueueTarget,
-  type JobRow,
 } from "./queue/scheduler";
 import { emitEvent } from "./queue/events";
-import { executeRun, getActiveRunExecutions, normalizeDetail, type RunRow } from "./runner/execute";
+import { normalizeDetail, type RunRow } from "./runner/execute";
 import {
   EXPECTED_CATEGORIES,
   getCachedSamples,
@@ -42,7 +33,7 @@ import {
   type SampleSet,
 } from "./samples/store";
 import { computeScore, SCORING_VERSION, trackForScope } from "./scoring/score";
-import { ClientError, csvCell, hashString, normalizeDomain, normalizeDomainList, resolveSafeDohUrl } from "./security/ssrf";
+import { ClientError, csvCell, normalizeDomain, resolveSafeDohUrl } from "./security/ssrf";
 
 function parseScoreFlags(raw: string | null): string[] | null {
   if (!raw) return null;
@@ -118,26 +109,6 @@ function runToApi(r: RunRow): Run {
   };
 }
 
-function jobToApi(j: JobRow): Job {
-  return {
-    id: j.id,
-    provider_key: j.providerKey,
-    label: j.label,
-    status: j.status,
-    kind: j.kind,
-    phase: j.phase,
-    queries_done: j.queriesDone,
-    queries_total: j.queriesTotal,
-    run_id: j.runId,
-    error: j.error,
-    runner_config_version: j.runnerConfigVersion,
-    throttle_retries: j.throttleRetries,
-    sample_set_id: j.sampleSetId,
-    created_at: j.createdAt.toISOString(),
-    started_at: j.startedAt ? j.startedAt.toISOString() : null,
-    finished_at: j.finishedAt ? j.finishedAt.toISOString() : null,
-  };
-}
 
 function formatSampleInfo(sets: SampleSet[]) {
   const byCat = new Map(sets.map((s) => [s.category, s]));
@@ -286,33 +257,6 @@ export const Actions = {
     },
   }),
 
-  runTest: defineAction({
-    request: z.object({
-      providerKey: z.string().max(80).optional(),
-      dohUrl: z.string().trim().max(500).optional(),
-      label: z.string().trim().max(80).optional(),
-      customDomains: z.array(z.string().trim().min(3).max(253)).max(50).optional(),
-    }),
-    response: z.object({ run: runSchema }),
-    async handler(db, args) {
-      const active = await db
-        .select()
-        .from(schema.testJobs)
-        .where(inArray(schema.testJobs.status, ["queued", "running"]))
-        .limit(1);
-      if (active.length > 0 || getActiveWorkers() > 0 || getActiveRunExecutions() > 0) {
-        throw new ClientError(
-          "A test is already in progress — direct runs cannot overlap the queue. Use enqueueTests instead.",
-        );
-      }
-      const target = await resolveQueueTarget(args);
-      const customDomains = args.customDomains ? normalizeDomainList(args.customDomains) : undefined;
-      const sets = await getSamples(db, false);
-      const row = await executeRun(db, target, sets, customDomains, undefined, fastRunnerFor(target.hostGroup));
-      return { run: runToApi(row) };
-    },
-  }),
-
   baselineAll: defineAction({
     request: z.object({}).default({}),
     response: z.object({
@@ -375,172 +319,6 @@ export const Actions = {
       if (enqueued > 0) emitEvent("queue");
       ensureWorkersRunning(db);
       return { enqueued, skipped_duplicates: skipped, sample_set_id: setId };
-    },
-  }),
-
-  enqueueTests: defineAction({
-    request: z.object({
-      items: z
-        .array(
-          z.object({
-            providerKey: z.string().max(80).optional(),
-            dohUrl: z.string().trim().max(500).optional(),
-            label: z.string().trim().max(80).optional(),
-          }),
-        )
-        .min(1)
-        .max(40),
-      kind: z.enum(["single", "baseline"]).default("single"),
-      customDomains: z.array(z.string().trim().min(3).max(253)).max(50).optional(),
-    }),
-    response: z.object({
-      job_ids: z.array(z.number()),
-      enqueued: z.array(z.string()),
-      skipped_duplicates: z.array(z.string()),
-    }),
-    async handler(db, args) {
-      const customDomains = args.customDomains ? normalizeDomainList(args.customDomains) : undefined;
-      const customHash =
-        customDomains && customDomains.length > 0 ? hashString([...customDomains].sort().join(",")) : "";
-
-      const cached = await getCachedSamples(db);
-      const setId = sampleSetId(cached);
-
-      const resolved = [];
-      for (const item of args.items) {
-        resolved.push({ item, target: await resolveQueueTarget(item) });
-      }
-      const ordered =
-        args.kind === "baseline" ? interleaveByHostGroup(resolved, (r) => r.target.hostGroup) : resolved;
-
-      const { ids, enqueued, skipped } = db.transaction((tx) => {
-        const pending = tx
-          .select({ id: schema.testJobs.id })
-          .from(schema.testJobs)
-          .where(inArray(schema.testJobs.status, ["queued", "running"]))
-          .all();
-        if (pending.length + args.items.length > MAX_PENDING_JOBS) {
-          throw new ClientError(
-            `Enqueueing ${args.items.length} jobs would exceed the queue cap (${pending.length}/${MAX_PENDING_JOBS} pending).`,
-          );
-        }
-
-        const outIds: number[] = [];
-        const outEnqueued: string[] = [];
-        const outSkipped: string[] = [];
-
-        for (const { target } of ordered) {
-          const providerKey = target.def?.key ?? `custom:${target.dohUrl}`;
-          const existing = tx
-            .select({ id: schema.testJobs.id })
-            .from(schema.testJobs)
-            .where(
-              and(
-                eq(schema.testJobs.providerKey, providerKey),
-                eq(schema.testJobs.sampleSetId, setId),
-                eq(schema.testJobs.customHash, customHash),
-                eq(schema.testJobs.runnerConfigVersion, "fast"),
-                inArray(schema.testJobs.status, ["queued", "running"]),
-              ),
-            )
-            .limit(1)
-            .all();
-          const ex = existing[0];
-          if (ex) {
-            outIds.push(ex.id);
-            outSkipped.push(providerKey);
-            continue;
-          }
-          const inserted = tx
-            .insert(schema.testJobs)
-            .values({
-              providerKey,
-              label: target.label,
-              dohUrl: target.dohUrl,
-              isCustom: target.isCustom,
-              kind: args.kind,
-              status: "queued",
-              sampleSetId: setId,
-              customHash,
-              customDomainsJson: customDomains && customDomains.length > 0 ? JSON.stringify(customDomains) : null,
-              runnerConfigVersion: "fast",
-            })
-            .returning({ id: schema.testJobs.id })
-            .all();
-          const row = inserted[0];
-          if (row) {
-            outIds.push(row.id);
-            outEnqueued.push(providerKey);
-          }
-        }
-        return { ids: outIds, enqueued: outEnqueued, skipped: outSkipped };
-      });
-
-      ensureWorkersRunning(db);
-      emitEvent("queue");
-      return { job_ids: ids, enqueued, skipped_duplicates: skipped };
-    },
-  }),
-
-  processQueue: defineAction({
-    request: z.object({}).default({}),
-    response: z.object({ processed: z.number(), busy: z.boolean() }),
-    async handler(db) {
-      const { started, activeWorkers } = ensureWorkersRunning(db);
-      return { processed: started, busy: activeWorkers > 0 };
-    },
-  }),
-
-  getQueueStatus: defineAction({
-    request: z.object({}).default({}),
-    response: z.object({ jobs: z.array(jobSchema), queued: z.number(), running: z.number() }),
-    async handler(db) {
-      await reapStaleJobs(db);
-      const active = await db
-        .select()
-        .from(schema.testJobs)
-        .where(inArray(schema.testJobs.status, ["queued", "running"]))
-        .orderBy(asc(schema.testJobs.id));
-      const recent = await db
-        .select()
-        .from(schema.testJobs)
-        .where(inArray(schema.testJobs.status, ["complete", "failed", "cancelled"]))
-        .orderBy(desc(schema.testJobs.id))
-        .limit(10);
-      if (active.some((j) => j.status === "queued")) {
-        ensureWorkersRunning(db);
-      }
-      return {
-        jobs: [...active, ...recent].map(jobToApi),
-        queued: active.filter((j) => j.status === "queued").length,
-        running: active.filter((j) => j.status === "running").length,
-      };
-    },
-  }),
-
-  cancelJob: defineAction({
-    request: z.object({ jobId: z.number().int().positive() }),
-    response: z.object({ ok: z.boolean(), message: z.string() }),
-    async handler(db, args) {
-      const updated = await db
-        .update(schema.testJobs)
-        .set({ status: "cancelled", phase: "Cancelled", finishedAt: new Date() })
-        .where(and(eq(schema.testJobs.id, args.jobId), eq(schema.testJobs.status, "queued")))
-        .returning({ id: schema.testJobs.id });
-      if (updated.length > 0) {
-        emitEvent("queue");
-        return { ok: true, message: "Removed from the queue." };
-      }
-      const rows = await db.select().from(schema.testJobs).where(eq(schema.testJobs.id, args.jobId)).limit(1);
-      const job = rows[0];
-      if (!job) return { ok: false, message: "Job not found." };
-      return {
-        ok: false,
-        message:
-          job.status === "running"
-            ? "That job already started running — running jobs finish or fail on their own."
-            : "That job is no longer queued.",
-      };
     },
   }),
 
@@ -835,16 +613,6 @@ export const Actions = {
     },
   }),
 
-  testCustomDns: defineAction({
-    request: z.object({
-      address: z.string().trim().min(3).max(500),
-      label: z.string().trim().max(80).optional(),
-    }),
-    response: customDnsTestResultSchema,
-    async handler(_db, args) {
-      return runCustomDnsQuickTest(args.address);
-    },
-  }),
 };
 
 export type ActionName = keyof typeof Actions;
