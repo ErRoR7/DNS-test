@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { base64UrlEncode, encodeQuery, hasRealA, isSinkhole, parseResponse, QTYPE } from "../../../shared/dnsWire";
 import { bandFor, classify, computeScore, DNSSEC_INVALID, DNSSEC_VALID, trackForScope } from "../../../shared/scoring";
 import { CATALOG } from "../data/catalog";
+import { leaderboardGroupOf, LEADERBOARD_GROUPS } from "../../../client/src/format";
 import { ipv4Blocked } from "../security/ssrf";
 
 describe("Shared DNS wire & scoring parity (client/server)", () => {
@@ -76,4 +77,21 @@ describe("Shared DNS wire & scoring parity (client/server)", () => {
     expect(ipv4Blocked("1.1.1.1", false)).toBe(false);
   });
 
+  it("puts Family-scope providers in their own leaderboard subgroup", () => {
+    const family = CATALOG.filter((p) => p.scope === "Family");
+    expect(family.map((p) => p.key).sort()).toEqual([
+      "cleanbrowsing-family",
+      "cloudflare-family",
+      "controld-family",
+      "opendns-familyshield",
+    ]);
+    for (const p of family) expect(leaderboardGroupOf(p.scope, p.group)).toBe("family");
+    // Non-family providers keep their catalog group; no duplication.
+    for (const p of CATALOG.filter((x) => x.scope !== "Family")) {
+      expect(leaderboardGroupOf(p.scope, p.group)).toBe(p.group);
+    }
+    // Family subgroup sits directly under Privacy & Ad Blocking.
+    expect(LEADERBOARD_GROUPS.map((g) => g.key)).toEqual(["privacy", "family", "threats", "unfiltered"]);
+    expect(LEADERBOARD_GROUPS.find((g) => g.key === "family")?.subgroup).toBe(true);
+  });
 });
