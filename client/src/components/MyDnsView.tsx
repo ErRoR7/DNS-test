@@ -12,6 +12,12 @@ import {
   type DnsLeakReport,
 } from "../myDnsTest";
 import { ScoreBar } from "./RunPrimitives";
+import {
+  computeScore,
+  SCORE_GATES_QUICK,
+  SCORING_VERSION,
+  type DnssecProbeCounts,
+} from "../../../shared/scoring";
 
 interface MyDnsViewProps {
   onSaveAndBenchmarkDoh: (label: string, dohUrl: string) => void;
@@ -96,7 +102,8 @@ export function MyDnsView({ onSaveAndBenchmarkDoh, onSavedRun }: MyDnsViewProps)
           Detects your public IPv4/IPv6 addresses, runs a 6-probe DNS leak test to identify every recursive DNS resolver
           answering for your browser (ISP, ASN, country), checks DNSSEC signature validation on your active DNS, and
           measures ad/tracker/malware blocking directly through your current resolver (Pi-hole, AdGuard Home, NextDNS,
-          VPN, or ISP DNS).
+          VPN, or ISP DNS). Disclosure: this test contacts <strong>ipleak.net</strong>, which will see your public IP
+          address and the DNS resolver addresses that answer for your browser.
         </p>
 
         {runningAll && blockProgress && (
@@ -287,15 +294,42 @@ export function MyDnsView({ onSaveAndBenchmarkDoh, onSavedRun }: MyDnsViewProps)
                 type="button"
                 className="btn btn-primary btn-sm"
                 onClick={() => {
-                  const adsRate = blockingReport.adsTested > 0 ? blockingReport.adsBlocked / blockingReport.adsTested : 0;
-                  const trkRate =
-                    blockingReport.trackersTested > 0 ? blockingReport.trackersBlocked / blockingReport.trackersTested : 0;
-                  const malRate =
-                    blockingReport.malwareTested > 0 ? blockingReport.malwareBlocked / blockingReport.malwareTested : 0;
-                  const dnsPts = securityReport?.dnssecStatus === "pass" ? 10 : 0;
-                  const raw = 35 * malRate + 25 * adsRate + 25 * trkRate + dnsPts;
-                  const score = Math.round(Math.max(0, Math.min(100, (raw / 95) * 100 - 5 * blockingReport.overblockBlocked)));
-                  const band = score >= 85 ? "Excellent" : score >= 70 ? "Strong" : score >= 55 ? "Moderate" : score >= 40 ? "Limited" : "Minimal";
+                  // Single shared v4 formula with quick-test sample gates
+                  // (previously this view used its own 35/25/25 weights that
+                  // were not comparable to leaderboard scores). DNSSEC credit
+                  // comes from the actual probe counts, smoothed.
+                  const checks = securityReport?.dnssecChecks ?? [];
+                  const dnssecProbes: DnssecProbeCounts | null =
+                    checks.length > 0
+                      ? {
+                          validPassed: checks.filter((c) => c.expected === "resolve" && c.outcome === "resolved").length,
+                          validTotal: checks.filter((c) => c.expected === "resolve").length,
+                          invalidPassed: checks.filter((c) => c.expected === "fail" && c.outcome === "failed").length,
+                          invalidTotal: checks.filter((c) => c.expected === "fail").length,
+                        }
+                      : null;
+                  const scored = computeScore({
+                    isControl: false,
+                    track: "privacy",
+                    scope: "All-in-One",
+                    malwareBlocked: blockingReport.malwareBlocked,
+                    malwareTested: blockingReport.malwareTested,
+                    adsBlocked: blockingReport.adsBlocked,
+                    adsTested: blockingReport.adsTested,
+                    trackersBlocked: blockingReport.trackersBlocked,
+                    trackersTested: blockingReport.trackersTested,
+                    nrdBlocked: 0,
+                    nrdTested: 0,
+                    tier1Blocked: blockingReport.overblockBlocked,
+                    tier2Blocked: 0,
+                    overblockTested: blockingReport.overblockTested,
+                    dnssecProbes,
+                    dnssecPoints: null,
+                    errorRate: 0,
+                    gates: SCORE_GATES_QUICK,
+                  });
+                  const score = scored.score;
+                  const band = scored.band;
                   const resolverName = leakReport?.uniqueIsps[0] ? `My Current DNS (${leakReport.uniqueIsps[0]})` : "My Current DNS";
                   const run: Run = {
                     id: Date.now(),
@@ -331,23 +365,34 @@ export function MyDnsView({ onSaveAndBenchmarkDoh, onSavedRun }: MyDnsViewProps)
                     tier2_tested: 0,
                     tier1_errors: 0,
                     tier2_errors: 0,
-                    churn_note: "Measured directly through your active OS/browser DNS.",
+                    churn_note:
+                      "Measured directly through your active OS/browser DNS." +
+                      (scored.flags.length > 0 ? ` Scoring flags: ${scored.flags.join(", ")}.` : ""),
                     dnssec_pass: securityReport?.dnssecStatus === "pass",
-                    dnssec_level: securityReport?.dnssecStatus === "pass" ? "pass" : securityReport?.dnssecStatus === "fail" ? "fail" : null,
-                    scoring_version: 3,
+                    dnssec_level:
+                      securityReport?.dnssecStatus === "pass"
+                        ? "pass"
+                        : dnssecProbes &&
+                            dnssecProbes.validPassed === dnssecProbes.validTotal &&
+                            dnssecProbes.invalidPassed > 0
+                          ? "partial"
+                          : securityReport?.dnssecStatus === "fail"
+                            ? "fail"
+                            : null,
+                    scoring_version: SCORING_VERSION,
                     runner_config_version: "browser",
                     throttle_retries: 0,
                     cname_blocked: null,
                     cname_tested: null,
                     error_rate: 0,
                     score,
-                    security_score: Math.round((30 * malRate + dnsPts) * 10) / 10,
-                    privacy_score: Math.round((20 * adsRate + 20 * trkRate) * 10) / 10,
-                    performance_score: null,
+                    security_score: scored.security,
+                    privacy_score: scored.privacy,
+                    performance_score: scored.performance,
                     band,
                     scope: "All-in-One",
-                    score_status: "partial",
-                    degraded: false,
+                    score_status: scored.status,
+                    degraded: scored.degraded,
                     custom_blocked: null,
                     custom_tested: null,
                     sample_date: new Date().toISOString().slice(0, 10),
@@ -492,7 +537,7 @@ export function MyDnsView({ onSaveAndBenchmarkDoh, onSavedRun }: MyDnsViewProps)
             type="button"
             className="btn"
             disabled={!isCustomDoh || !customAddr.trim()}
-            title="Save DoH endpoint and enqueue full v3 benchmark"
+            title="Save DoH endpoint and enqueue full benchmark"
             onClick={() =>
               onSaveAndBenchmarkDoh(
                 customLabel.trim() || new URL(customAddr.trim()).hostname,
@@ -500,7 +545,7 @@ export function MyDnsView({ onSaveAndBenchmarkDoh, onSavedRun }: MyDnsViewProps)
               )
             }
           >
-            Save &amp; full v3 run
+            Save &amp; full run
           </button>
         </form>
 

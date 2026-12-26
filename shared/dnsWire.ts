@@ -4,6 +4,16 @@ export interface DnsAnswer {
   rcode: number;
   /** Authenticated Data (AD) flag from DNS header (RFC 4035). */
   ad?: boolean;
+  /**
+   * TC bit set, or the packet ended mid-record: the answer section is
+   * partial. Callers must not read a partial answer as "blocked" (classify()
+   * maps this to "error"); retry over TCP / a larger EDNS buffer instead.
+   */
+  truncated?: boolean;
+  /** Header transaction ID echoed by the responder. */
+  id?: number;
+  /** First question echoed by the responder, when present. */
+  question?: { name: string; qtype: number; qclass: number } | null;
   ips: string[];
   cnames: string[];
   txts?: string[];
@@ -12,26 +22,46 @@ export interface DnsAnswer {
   nsid: string | null;
 }
 
+/** What parseResponse should verify the response against (all optional). */
+export interface ExpectedResponse {
+  id?: number;
+  name?: string;
+  qtype?: number;
+  qclass?: number;
+}
+
 /**
  * Encodes a DNS query packet in wire format (RFC 1035 + RFC 6891 EDNS0 OPT
  * with DO=1, CD=0, optional RFC 5001 NSID option, and RFC 8484 ID=0).
  */
-export function encodeQuery(name: string, qtype: number, opts?: { nsid?: boolean }): Uint8Array {
+export function encodeQuery(
+  name: string,
+  qtype: number,
+  opts?: { nsid?: boolean; id?: number },
+): Uint8Array {
   const clean = name.trim().replace(/\.$/, "").toLowerCase();
-  const labels = clean.split(".").filter(Boolean);
+  // Empty labels (leading dot, "..", empty name) are rejected, not silently
+  // dropped — dropping them would query a different name than asked.
+  const labels = clean.split(".");
+  if (labels.some((l) => l.length === 0)) throw new Error(`DNS name has an empty label: ${name}`);
+  let wireLen = 1; // root terminator
   for (const l of labels) {
     if (l.length > 63) throw new Error(`DNS label exceeds 63 bytes: ${l}`);
+    wireLen += 1 + l.length;
     for (let i = 0; i < l.length; i++) {
       if (l.charCodeAt(i) > 0x7f) throw new Error(`Non-ASCII byte in DNS label: ${l}`);
     }
   }
+  if (wireLen > 255) throw new Error(`DNS name exceeds 255 bytes on the wire: ${name}`);
+  const id = opts?.id ?? 0;
+  if (!Number.isInteger(id) || id < 0 || id > 0xffff) throw new Error(`DNS transaction ID out of range: ${id}`);
 
   const optRdlen = opts?.nsid ? 4 : 0;
   let len = 12 + 1 + 4 + 11 + optRdlen;
   for (const l of labels) len += 1 + l.length;
   const buf = new Uint8Array(len);
   const dv = new DataView(buf.buffer);
-  dv.setUint16(0, 0); // RFC 8484 §4.1 recommends ID = 0
+  dv.setUint16(0, id); // RFC 8484 §4.1 recommends ID = 0 for DoH; callers may set one and verify the echo
   dv.setUint16(2, 0x0120); // RD=1, AD=1 (request AD bit), CD=0
   dv.setUint16(4, 1); // QDCOUNT
   dv.setUint16(10, 1); // ARCOUNT (OPT)
@@ -78,6 +108,7 @@ export function decodeNsid(buf: Uint8Array, start: number, len: number): string 
 }
 
 export function skipName(buf: Uint8Array, off: number): number {
+  let wireLen = 1; // root terminator
   for (let guard = 0; guard < 128; guard++) {
     if (off >= buf.length) throw new Error("truncated DNS name");
     const l = buf[off]!;
@@ -87,6 +118,8 @@ export function skipName(buf: Uint8Array, off: number): number {
       return off + 2;
     }
     if ((l & 0xc0) !== 0) throw new Error("invalid DNS label type");
+    wireLen += 1 + l;
+    if (wireLen > 255) throw new Error("DNS name exceeds 255 bytes on the wire");
     off += 1 + l;
     if (off > buf.length) throw new Error("DNS label exceeds buffer");
   }
@@ -97,6 +130,7 @@ export function decodeName(buf: Uint8Array, off: number): string {
   const parts: string[] = [];
   const visited = new Set<number>();
   let cur = off;
+  let wireLen = 1; // root terminator; expanded name must fit the 255-byte cap
   for (let guard = 0; guard < 128; guard++) {
     if (cur >= buf.length) throw new Error("truncated DNS name");
     const l = buf[cur]!;
@@ -110,6 +144,8 @@ export function decodeName(buf: Uint8Array, off: number): string {
       continue;
     }
     if ((l & 0xc0) !== 0) throw new Error("invalid DNS label type");
+    wireLen += 1 + l;
+    if (wireLen > 255) throw new Error("DNS name exceeds 255 bytes on the wire");
     if (cur + 1 + l > buf.length) throw new Error("truncated DNS label");
     let s = "";
     for (let i = 0; i < l; i++) s += String.fromCharCode(buf[cur + 1 + i]!);
@@ -136,11 +172,25 @@ function decodeTxt(buf: Uint8Array, start: number, len: number): string {
 /**
  * Parses a DNS wire-format response, including AD flag, RFC 6891 extended RCODE,
  * TXT records, RFC 8914 Extended DNS Errors (code 15), and RFC 5001 NSID (code 3).
+ *
+ * Verification: the QR bit must be set (a query packet is not a response).
+ * When `expected` is given, the header ID and the echoed question
+ * name/type/class must match it — pass `{ id: 0, name, qtype }` for DoH
+ * (RFC 8484 ID=0). Without `expected` those checks are skipped, so existing
+ * callers keep working but should migrate. A set TC bit (or a packet ending
+ * mid-record) yields `truncated: true` with whatever parsed cleanly;
+ * classify() treats that as an error, never as blocked.
  */
-export function parseResponse(buf: Uint8Array): DnsAnswer {
+export function parseResponse(buf: Uint8Array, expected?: ExpectedResponse): DnsAnswer {
   if (buf.length < 12) throw new Error("short DNS response");
   const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  const id = dv.getUint16(0);
   const flags = dv.getUint16(2);
+  if ((flags & 0x8000) === 0) throw new Error("DNS packet QR bit not set (not a response)");
+  if (expected?.id !== undefined && id !== expected.id) {
+    throw new Error(`DNS response ID mismatch: expected ${expected.id}, got ${id}`);
+  }
+  let truncated = (flags & 0x0200) !== 0; // TC
   const ad = (flags & 0x0020) !== 0;
   let rcode = flags & 0x000f;
   const qd = dv.getUint16(4);
@@ -149,10 +199,30 @@ export function parseResponse(buf: Uint8Array): DnsAnswer {
   const ar = dv.getUint16(10);
 
   let off = 12;
+  let question: DnsAnswer["question"] = null;
   for (let i = 0; i < qd; i++) {
+    const qname = decodeName(buf, off);
     off = skipName(buf, off);
     if (off + 4 > buf.length) throw new Error("truncated DNS question");
+    const qtype = dv.getUint16(off);
+    const qclass = dv.getUint16(off + 2);
+    if (i === 0) question = { name: qname, qtype, qclass };
     off += 4;
+  }
+  if (expected && (expected.name !== undefined || expected.qtype !== undefined || expected.qclass !== undefined)) {
+    if (!question) throw new Error("DNS response has no question section to verify");
+    if (expected.name !== undefined) {
+      const want = expected.name.trim().replace(/\.$/, "").toLowerCase();
+      if (question.name !== want) {
+        throw new Error(`DNS response question mismatch: expected ${want}, got ${question.name || "(root)"}`);
+      }
+    }
+    if (expected.qtype !== undefined && question.qtype !== expected.qtype) {
+      throw new Error(`DNS response qtype mismatch: expected ${expected.qtype}, got ${question.qtype}`);
+    }
+    if (expected.qclass !== undefined && question.qclass !== expected.qclass) {
+      throw new Error(`DNS response qclass mismatch: expected ${expected.qclass}, got ${question.qclass}`);
+    }
   }
 
   const ips: string[] = [];
@@ -164,12 +234,18 @@ export function parseResponse(buf: Uint8Array): DnsAnswer {
 
   for (let i = 0; i < total; i++) {
     off = skipName(buf, off);
-    if (off + 10 > buf.length) break;
+    if (off + 10 > buf.length) {
+      truncated = true; // packet ended mid-record: partial answer, not "blocked"
+      break;
+    }
     const type = dv.getUint16(off);
     const ttl = dv.getUint32(off + 4);
     const rdlen = dv.getUint16(off + 8);
     const rdata = off + 10;
-    if (rdata + rdlen > buf.length) break;
+    if (rdata + rdlen > buf.length) {
+      truncated = true;
+      break;
+    }
 
     if (i < an) {
       if (type === 1 && rdlen === 4) {
@@ -204,7 +280,7 @@ export function parseResponse(buf: Uint8Array): DnsAnswer {
     off = rdata + rdlen;
   }
 
-  return { rcode, ad, ips, cnames, txts, ede, nsid };
+  return { rcode, ad, truncated, id, question, ips, cnames, txts, ede, nsid };
 }
 
 export function base64UrlEncode(bytes: Uint8Array): string {
@@ -268,5 +344,6 @@ export function isSinkhole(ip: string): boolean {
 }
 
 export function hasRealA(ans: DnsAnswer): boolean {
-  return ans.rcode === 0 && ans.ips.some((ip) => !isSinkhole(ip));
+  // A truncated answer is partial evidence either way — never proof of resolution.
+  return !ans.truncated && ans.rcode === 0 && ans.ips.some((ip) => !isSinkhole(ip));
 }

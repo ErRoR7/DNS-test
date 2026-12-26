@@ -2,7 +2,7 @@ import type { DetailEntry, RunDetail } from "../../../shared/types";
 import type { AppDb } from "../db";
 import * as schema from "../schema";
 import { CONTROL_KEYS, scopeForKey, type ProviderDef } from "../data/catalog";
-import { dohQuery, hasRealA } from "../dns/doh";
+import { dohQuery, hasRealA, isQuad9DohUrl } from "../dns/doh";
 import {
   acquireLatencyLock,
   FastEngine,
@@ -14,8 +14,8 @@ import {
   type RunThrottleStats,
 } from "../engine/pacer";
 import { getSampleBuildsInFlight, sampleSetId, spreadSample, validateWithControls, type SampleSet } from "../samples/store";
-import { checkRefusedCanary, computeScore, trackForScope } from "../scoring/score";
-import { assertSafeDohUrl } from "../security/ssrf";
+import { checkRefusedCanary, computeScore, scoredErrorRate, SCORING_VERSION, trackForScope } from "../scoring/score";
+import { ClientError, resolveSafeDohUrl } from "../security/ssrf";
 import {
   aaaaSpotCheck,
   emptyCategoryResult,
@@ -36,6 +36,8 @@ export type RunRow = typeof schema.testRuns.$inferSelect;
 export interface RunTarget {
   def?: ProviderDef;
   dohUrl: string;
+  /** Validated IPs for custom endpoints; executeRun re-resolves fresh anyway. */
+  pinnedIps?: string[];
   label: string;
   groupName: string;
   isCustom: number;
@@ -128,7 +130,10 @@ async function executeRunInner(
 ): Promise<RunRow> {
   const { dohUrl } = target;
   const runStartedAt = Date.now();
-  if (target.isCustom === 1) await assertSafeDohUrl(dohUrl);
+  // Stored/queued custom providers are re-validated at use time and the
+  // connection is pinned to the validated IPs (no check-then-fetch rebinding).
+  const pinnedIps =
+    target.isCustom === 1 ? (await resolveSafeDohUrl(dohUrl)).pinnedIps : undefined;
 
   const byCat = new Map(sets.map((s) => [s.category, s]));
   const sampleDate = byCat.get("malware")?.sourceDate ?? byCat.get("nrd")?.sourceDate ?? "";
@@ -168,18 +173,18 @@ async function executeRunInner(
   };
 
   try {
-    const probe = await dohQuery(dohUrl, "example.com", "A", config.queryTimeoutMs);
+    const probe = await dohQuery(dohUrl, "example.com", "A", config.queryTimeoutMs, { pinnedIps });
     if (!hasRealA(probe)) {
-      throw new Error("Endpoint returned no real A record for example.com — treating it as unreachable or not a DoH resolver.");
+      throw new ClientError("Endpoint returned no real A record for example.com — treating it as unreachable or not a DoH resolver.");
     }
   } catch (e) {
     if (e instanceof Error && e.message.includes("no real A record")) throw e;
-    const hint = dohUrl.includes("quad9")
+    const hint = isQuad9DohUrl(dohUrl)
       ? " Quad9's DoH service requires HTTP/2 and may reject HTTP/1.1 requests (HTTP 505 / connection reset)."
       : dohUrl.includes("dns4eu")
         ? " DNS4EU did not complete a TLS handshake from this server's network."
         : "";
-    throw new Error(`Endpoint did not answer a DNS query: ${e instanceof Error ? e.message : String(e)}.${hint}`);
+    throw new ClientError(`Endpoint did not answer a DNS query: ${e instanceof Error ? e.message : String(e)}.${hint}`);
   }
   tick();
 
@@ -198,7 +203,7 @@ async function executeRunInner(
   let latencyLockHeld = true;
 
   if (config.version === "fast") {
-    engine = new FastEngine(dohUrl, config.bulk, config.queryTimeoutMs);
+    engine = new FastEngine(dohUrl, config.bulk, config.queryTimeoutMs, pinnedIps);
     const eng = engine;
     const engineQuery = (name: string) => eng.query(name);
 
@@ -262,28 +267,28 @@ async function executeRunInner(
     setPhase("Latency (connect · cached · warm · uncached)");
     latencyLockHeld = await acquireLatencyLock(eng.pacer.owner, 15000);
     try {
-      latency = await measureLatencySuite(dohUrl, config.queryTimeoutMs, tick);
+      latency = await measureLatencySuite(dohUrl, config.queryTimeoutMs, tick, pinnedIps);
     } finally {
       if (latencyLockHeld) releaseLatencyLock(eng.pacer.owner);
     }
   } else {
     setPhase("Ads");
-    ads = await testCategory(dohUrl, byCat.get("ads")?.domains ?? [], tick, byCat.get("ads")?.sources);
+    ads = await testCategory(dohUrl, byCat.get("ads")?.domains ?? [], tick, byCat.get("ads")?.sources, pinnedIps);
     setPhase("Trackers");
-    trackers = await testCategory(dohUrl, byCat.get("trackers")?.domains ?? [], tick, byCat.get("trackers")?.sources);
+    trackers = await testCategory(dohUrl, byCat.get("trackers")?.domains ?? [], tick, byCat.get("trackers")?.sources, pinnedIps);
     setPhase("Malware / phishing");
-    malware = await testCategory(dohUrl, byCat.get("malware")?.domains ?? [], tick, byCat.get("malware")?.sources);
+    malware = await testCategory(dohUrl, byCat.get("malware")?.domains ?? [], tick, byCat.get("malware")?.sources, pinnedIps);
     setPhase("Newly registered");
-    nrd = await testCategory(dohUrl, byCat.get("nrd")?.domains ?? [], tick, byCat.get("nrd")?.sources);
+    nrd = await testCategory(dohUrl, byCat.get("nrd")?.domains ?? [], tick, byCat.get("nrd")?.sources, pinnedIps);
     setPhase("Overblocking check");
-    tier1 = await testCategory(dohUrl, byCat.get("overblock1")?.domains ?? [], tick, byCat.get("overblock1")?.sources);
-    tier2 = await testCategory(dohUrl, byCat.get("overblock2")?.domains ?? [], tick, byCat.get("overblock2")?.sources);
+    tier1 = await testCategory(dohUrl, byCat.get("overblock1")?.domains ?? [], tick, byCat.get("overblock1")?.sources, pinnedIps);
+    tier2 = await testCategory(dohUrl, byCat.get("overblock2")?.domains ?? [], tick, byCat.get("overblock2")?.sources, pinnedIps);
     setPhase("CNAME cloaking");
-    cname = await testCategory(dohUrl, byCat.get("cname")?.domains ?? [], tick, byCat.get("cname")?.sources);
+    cname = await testCategory(dohUrl, byCat.get("cname")?.domains ?? [], tick, byCat.get("cname")?.sources, pinnedIps);
     setPhase("DNSSEC");
-    dnssec = await testDnssec(dohUrl, tick);
+    dnssec = await testDnssec(dohUrl, tick, { pinnedIps });
     setPhase("IPv6 spot-check");
-    aaaa = await aaaaSpotCheck(dohUrl, tick);
+    aaaa = await aaaaSpotCheck(dohUrl, tick, undefined, pinnedIps);
 
     if (customDomains && customDomains.length > 0) {
       setPhase("Custom domains");
@@ -291,11 +296,11 @@ async function executeRunInner(
       const valid = await validateWithControls(cleaned);
       total += valid.length;
       onProgress?.({ phase, done, total });
-      custom = await testCategory(dohUrl, valid, tick);
+      custom = await testCategory(dohUrl, valid, tick, undefined, pinnedIps);
     }
 
     setPhase("Latency (connect · cached · warm · uncached)");
-    latency = await measureLatencySuite(dohUrl, config.queryTimeoutMs, tick);
+    latency = await measureLatencySuite(dohUrl, config.queryTimeoutMs, tick, pinnedIps);
   }
 
   const loadReasons: string[] = [];
@@ -323,10 +328,10 @@ async function executeRunInner(
 
   const scoredCats = [ads, trackers, malware, nrd, tier1, tier2];
   const totalQueries = total;
-  const scoredQueries = scoredCats.reduce((s, c) => s + c.total, 0) + latency.probes + dnssec.total;
-  const scoredErrors = scoredCats.reduce((s, c) => s + c.errors, 0) + latency.errors + dnssec.errors;
-  const errorRate = scoredQueries > 0 ? scoredErrors / scoredQueries : 0;
-  const totalErrors = scoredErrors + cname.errors + (custom?.errors ?? 0);
+  // Scored error rate excludes latency/DNSSEC probes (they diluted blocking errors).
+  const errorRate = scoredErrorRate(scoredCats);
+  const totalErrors =
+    scoredCats.reduce((s, c) => s + c.errors, 0) + latency.errors + dnssec.errors + cname.errors + (custom?.errors ?? 0);
 
   if (engine) {
     const stats = engine.pacer.stats();
@@ -344,6 +349,7 @@ async function executeRunInner(
   const scored = computeScore({
     isControl,
     track: trackForScope(runScope),
+    scope: runScope,
     malwareBlocked: malware.blocked,
     malwareTested: malware.tested,
     adsBlocked: ads.blocked,
@@ -356,6 +362,7 @@ async function executeRunInner(
     tier2Blocked: tier2.blocked,
     overblockTested: tier1.tested + tier2.tested,
     dnssecPoints: dnssec.points,
+    dnssecProbes: dnssec.probes,
     errorRate,
   });
 
@@ -413,7 +420,7 @@ async function executeRunInner(
       tier2Errors: tier2.errors,
       dnssecPass: dnssec.pass ? 1 : 0,
       dnssecLevel: dnssec.level,
-      scoringVersion: 3,
+      scoringVersion: SCORING_VERSION,
       runnerConfigVersion: config.version,
       throttleRetries: engine?.pacer.throttleRetries ?? 0,
       cnameBlocked: cname.tested > 0 ? cname.blocked : null,

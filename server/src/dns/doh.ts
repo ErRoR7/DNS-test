@@ -23,6 +23,60 @@ export class DohError extends Error {
   }
 }
 
+export interface DohTransportOpts {
+  nsid?: boolean;
+  freshConnection?: boolean;
+  /**
+   * Validated IPs (from security/ssrf resolveSafeDohUrl) to pin the TCP/TLS
+   * connection to for user-supplied endpoints, closing the DNS-rebinding
+   * TOCTOU between validation and fetch. Catalog providers are intentionally
+   * NOT pinned: they are hardcoded trusted hosts, and pinning would break
+   * anycast selection and distort latency measurement. Residual risk: a
+   * catalog hostname rebinding to a private IP — accepted, since catalog
+   * entries are operator-controlled, not attacker-controlled.
+   */
+  pinnedIps?: string[];
+}
+
+/** Hostname-exact Quad9 check (a substring match would trust evilquad9.net). */
+export function isQuad9DohUrl(rawUrl: string): boolean {
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase().replace(/\.$/, "");
+    return host === "quad9.net" || host.endsWith(".quad9.net");
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Builds the pinned request target: connect to `ip`, but present the original
+ * hostname as Host header + TLS SNI/serverName so virtual hosting and
+ * certificate validation still bind to the validated name. Verified against
+ * Bun 1.4.4 fetch (tls.serverName + explicit Host header).
+ */
+export function buildPinnedRequest(
+  rawUrl: string,
+  ip: string,
+): { url: string; hostHeader: string; serverName: string } {
+  const u = new URL(rawUrl);
+  const serverName = u.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  const hostHeader = u.host;
+  u.hostname = ip.includes(":") ? `[${ip}]` : ip;
+  return { url: u.toString(), hostHeader, serverName };
+}
+
+/**
+ * POST->JSON-GET fallback is only for endpoints that don't speak RFC 8484
+ * POST (method/media-type rejection, or a 200 that isn't a DNS message).
+ * Never on 429/5xx/timeout/network: the endpoint is throttling or down, and
+ * an immediate second request doubles load and mixes latency paths.
+ */
+export function shouldFallbackToJsonGet(err: unknown): boolean {
+  if (!(err instanceof DohError)) return false;
+  if (err.kind === "parse") return true;
+  return err.kind === "http" && err.status !== undefined && [400, 404, 405, 415, 501].includes(err.status);
+}
+
 function parseRetryAfter(res: Response): number | undefined {
   const raw = res.headers.get("retry-after");
   if (!raw) return undefined;
@@ -82,7 +136,7 @@ async function readBoundedBytes(res: Response, maxBytes: number, status: number)
   return out;
 }
 
-async function fetchBounded(
+async function fetchBoundedOnce(
   url: string,
   init: RequestInit,
   timeoutMs: number,
@@ -110,6 +164,41 @@ async function fetchBounded(
 }
 
 /**
+ * fetchBounded with optional IP pinning. With pinnedIps, each validated IP is
+ * tried in order on network errors only; the hostname is never re-resolved,
+ * and HTTP/timeout/oversize outcomes are returned as-is (no silent retry).
+ */
+async function fetchBounded(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+  maxBytes: number,
+  pinnedIps?: string[],
+): Promise<{ status: number; bytes: Uint8Array }> {
+  if (!pinnedIps || pinnedIps.length === 0) {
+    return fetchBoundedOnce(url, init, timeoutMs, maxBytes);
+  }
+  let lastErr: unknown;
+  for (const ip of pinnedIps) {
+    const pinned = buildPinnedRequest(url, ip);
+    const headers = { ...(init.headers as Record<string, string> | undefined), host: pinned.hostHeader };
+    try {
+      return await fetchBoundedOnce(
+        pinned.url,
+        { ...init, headers, tls: { serverName: pinned.serverName } } as RequestInit,
+        timeoutMs,
+        maxBytes,
+      );
+    } catch (e) {
+      lastErr = e;
+      if (!(e instanceof DohError) || e.kind !== "network") throw e;
+      // network error on this validated IP: try the next validated IP
+    }
+  }
+  throw lastErr;
+}
+
+/**
  * HTTP/2 DoH POST fallback using `node:http2` — unlocks HTTP/2-only DoH
  * resolvers such as Quad9 (`dns.quad9.net`) that reject HTTP/1.1 with 505/reset.
  */
@@ -118,14 +207,22 @@ export async function dohPostHttp2(
   name: string,
   qtype: number,
   timeoutMs = QUERY_TIMEOUT_MS,
-  opts?: { nsid?: boolean },
+  opts?: DohTransportOpts,
 ): Promise<DnsAnswer> {
   const u = new URL(url);
+  const pinnedIp = opts?.pinnedIps?.[0];
   const body = Buffer.from(encodeQuery(name, qtype, { nsid: opts?.nsid }));
 
   const bytes = await new Promise<Uint8Array>((resolve, reject) => {
     let settled = false;
-    const client = http2.connect(`${u.protocol}//${u.host}`);
+    // Pinned: connect to the validated IP, SNI + :authority stay the hostname.
+    const connectTarget = pinnedIp
+      ? `${u.protocol}//${pinnedIp.includes(":") ? `[${pinnedIp}]` : pinnedIp}${u.port ? `:${u.port}` : ""}`
+      : `${u.protocol}//${u.host}`;
+    const client = http2.connect(
+      connectTarget,
+      pinnedIp ? { servername: u.hostname.replace(/^\[|\]$/g, "") } : undefined,
+    );
     const finish = (err?: Error, data?: Uint8Array) => {
       if (settled) return;
       settled = true;
@@ -146,6 +243,7 @@ export async function dohPostHttp2(
     });
 
     const req = client.request({
+      ...(pinnedIp ? { ":authority": u.host } : {}),
       ":method": "POST",
       ":path": `${u.pathname}${u.search}`,
       "content-type": "application/dns-message",
@@ -191,7 +289,7 @@ export async function dohPostHttp2(
   });
 
   try {
-    return parseResponse(bytes);
+    return parseResponse(bytes, { id: 0, name, qtype });
   } catch (e) {
     throw new DohError(e instanceof Error ? e.message : String(e), { kind: "parse" });
   }
@@ -202,10 +300,10 @@ export async function dohPost(
   name: string,
   qtype: number,
   timeoutMs = QUERY_TIMEOUT_MS,
-  opts?: { nsid?: boolean; freshConnection?: boolean },
+  opts?: DohTransportOpts,
 ): Promise<DnsAnswer> {
   // Known HTTP/2-only endpoints (Quad9) go straight to HTTP/2
-  if (url.includes("quad9.net")) {
+  if (isQuad9DohUrl(url)) {
     return dohPostHttp2(url, name, qtype, timeoutMs, opts);
   }
 
@@ -225,9 +323,10 @@ export async function dohPost(
       },
       timeoutMs,
       MAX_DOH_RESPONSE_BYTES,
+      opts?.pinnedIps,
     );
     try {
-      return parseResponse(bytes);
+      return parseResponse(bytes, { id: 0, name, qtype });
     } catch (e) {
       throw new DohError(e instanceof Error ? e.message : String(e), { kind: "parse", status });
     }
@@ -249,6 +348,7 @@ export async function dohJsonGet(
   name: string,
   qtype: number,
   timeoutMs = QUERY_TIMEOUT_MS,
+  opts?: DohTransportOpts,
 ): Promise<DnsAnswer> {
   const sep = url.includes("?") ? "&" : "?";
   const { status, bytes } = await fetchBounded(
@@ -256,6 +356,7 @@ export async function dohJsonGet(
     { headers: { accept: "application/dns-json" } },
     timeoutMs,
     MAX_DOH_RESPONSE_BYTES,
+    opts?.pinnedIps,
   );
   let data: { Status?: number; AD?: boolean; Answer?: Array<{ type: number; data: string }> };
   try {
@@ -280,14 +381,15 @@ export async function dohQuery(
   name: string,
   qtypeName: "A" | "AAAA" | "CNAME" | "TXT" = "A",
   timeoutMs = QUERY_TIMEOUT_MS,
-  opts?: { nsid?: boolean; freshConnection?: boolean },
+  opts?: DohTransportOpts,
 ): Promise<DnsAnswer> {
   const qtype = QTYPE[qtypeName] ?? 1;
   try {
     return await dohPost(url, name, qtype, timeoutMs, opts);
   } catch (postErr) {
+    if (!shouldFallbackToJsonGet(postErr)) throw postErr;
     try {
-      return await dohJsonGet(url, name, qtype, timeoutMs);
+      return await dohJsonGet(url, name, qtype, timeoutMs, opts);
     } catch {
       throw postErr;
     }

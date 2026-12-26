@@ -78,7 +78,7 @@ export async function framedDnsQuery(
   });
 
   const latencyMs = Math.round((performance.now() - t0) * 10) / 10;
-  return { ans: parseResponse(responseBytes), latencyMs };
+  return { ans: parseResponse(responseBytes, { id: 0, name: domain, qtype }), latencyMs };
 }
 
 /**

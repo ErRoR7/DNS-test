@@ -1,9 +1,9 @@
 import type { DetailEntry } from "../../../shared/types";
 import { DNSSEC_INVALID, DNSSEC_VALID } from "../data/catalog";
-import { dohJsonGet, dohPost, dohQuery, hasRealA, isSinkhole } from "../dns/doh";
+import { dohJsonGet, dohPost, dohQuery, hasRealA, isSinkhole, shouldFallbackToJsonGet } from "../dns/doh";
 import { QTYPE, type DnsAnswer } from "../dns/wire";
 import { FastEngine, pooled, pooledDynamic, shuffle, sleep } from "../engine/pacer";
-import { checkRefusedCanary, classify, type CanaryResult } from "../scoring/score";
+import { checkRefusedCanary, classify, dnssecLevelFromProbes, dnssecPointsFromProbes, type CanaryResult, type DnssecProbeCounts } from "../scoring/score";
 
 export interface CategoryResult {
   blocked: number;
@@ -22,13 +22,16 @@ export async function testCategory(
   domains: string[],
   onTick?: () => void,
   sources?: Record<string, string>,
+  pinnedIps?: string[],
 ): Promise<CategoryResult> {
   if (domains.length === 0) return emptyCategoryResult();
-  const canary = await checkRefusedCanary(dohUrl);
+  const canary = await checkRefusedCanary(dohUrl, (name) =>
+    dohQuery(dohUrl, name, "A", undefined, { pinnedIps }),
+  );
   const detail = await pooled(domains, 5, async (domain): Promise<DetailEntry> => {
     const src = sources?.[domain];
     try {
-      const ans = await dohQuery(dohUrl, domain);
+      const ans = await dohQuery(dohUrl, domain, "A", undefined, { pinnedIps });
       const status = classify(ans, canary.alive);
       return {
         domain,
@@ -235,17 +238,18 @@ async function timedLatencyProbe(
   dohUrl: string,
   name: string,
   timeoutMs: number,
-  opts?: { nsid?: boolean; freshConnection?: boolean },
+  opts?: { nsid?: boolean; freshConnection?: boolean; pinnedIps?: string[] },
 ): Promise<{ ans: DnsAnswer; ms: number }> {
   const t0 = performance.now();
   try {
     const ans = await dohPost(dohUrl, name, QTYPE.A, timeoutMs, opts);
     return { ans, ms: performance.now() - t0 };
   } catch (postErr) {
+    if (!shouldFallbackToJsonGet(postErr)) throw postErr;
     // Re-time JSON fallback independently so failed POST time doesn't inflate RTT
     const t1 = performance.now();
     try {
-      const ans = await dohJsonGet(dohUrl, name, QTYPE.A, timeoutMs);
+      const ans = await dohJsonGet(dohUrl, name, QTYPE.A, timeoutMs, { pinnedIps: opts?.pinnedIps });
       return { ans, ms: performance.now() - t1 };
     } catch {
       throw postErr;
@@ -257,6 +261,7 @@ export async function measureLatencySuite(
   dohUrl: string,
   timeoutMs: number,
   onTick?: () => void,
+  pinnedIps?: string[],
 ): Promise<LatencyResult> {
   let failures = 0;
   let pop: string | null = null;
@@ -273,6 +278,7 @@ export async function measureLatencySuite(
       const { ans, ms } = await timedLatencyProbe(dohUrl, "google.com", timeoutMs, {
         nsid: true,
         freshConnection: true,
+        pinnedIps,
       });
       connectMs = Math.round(ms * 10) / 10;
       notePop(ans);
@@ -287,7 +293,7 @@ export async function measureLatencySuite(
   const cachedTimes: number[] = [];
   for (const name of LATENCY_CACHED_NAMES) {
     try {
-      const { ans, ms } = await timedLatencyProbe(dohUrl, name, timeoutMs, { nsid: true });
+      const { ans, ms } = await timedLatencyProbe(dohUrl, name, timeoutMs, { nsid: true, pinnedIps });
       cachedTimes.push(ms);
       notePop(ans);
     } catch {
@@ -301,7 +307,7 @@ export async function measureLatencySuite(
   const warmTimes: number[] = [];
   for (const name of LATENCY_CACHED_NAMES) {
     try {
-      const { ans, ms } = await timedLatencyProbe(dohUrl, name, timeoutMs, { nsid: true });
+      const { ans, ms } = await timedLatencyProbe(dohUrl, name, timeoutMs, { nsid: true, pinnedIps });
       warmTimes.push(ms);
       notePop(ans);
     } catch {
@@ -317,7 +323,7 @@ export async function measureLatencySuite(
     const zone = LATENCY_UNCACHED_ZONES[i % LATENCY_UNCACHED_ZONES.length]!;
     const name = `${randomLabel()}.${zone}`;
     try {
-      const { ans, ms } = await timedLatencyProbe(dohUrl, name, timeoutMs, { nsid: true });
+      const { ans, ms } = await timedLatencyProbe(dohUrl, name, timeoutMs, { nsid: true, pinnedIps });
       uncachedTimes.push(ms);
       notePop(ans);
     } catch {
@@ -353,8 +359,9 @@ export async function measureLatencySuite(
 export interface DnssecResult {
   pass: boolean;
   level: "pass" | "partial" | "fail";
-  /** 10 / 5 / 0, or null when every DNSSEC probe errored (transport outage). */
+  /** Smoothed 0-10 (v4), or null when a probe side went unanswered. */
   points: number | null;
+  probes: DnssecProbeCounts;
   detail: DetailEntry[];
   errors: number;
   total: number;
@@ -367,13 +374,17 @@ export async function testDnssec(
     queryFn?: (name: string) => Promise<DnsAnswer>;
     poolFn?: (domains: string[], fn: (d: string) => Promise<void>) => Promise<void>;
     skipRetry?: boolean;
+    pinnedIps?: string[];
   },
 ): Promise<DnssecResult> {
-  const baseQuery = opts?.queryFn ?? ((d: string) => dohQuery(dohUrl, d));
+  const baseQuery =
+    opts?.queryFn ?? ((d: string) => dohQuery(dohUrl, d, "A", undefined, { pinnedIps: opts?.pinnedIps }));
   const detail: DetailEntry[] = [];
   let errors = 0;
   let validOk = 0;
   let invalidOk = 0;
+  let validAnswered = 0;
+  let invalidAnswered = 0;
 
   const queryOne = async (d: string): Promise<DnsAnswer> => {
     if (opts?.skipRetry) return baseQuery(d);
@@ -387,6 +398,7 @@ export async function testDnssec(
   const checkValid = async (d: string): Promise<void> => {
     try {
       const ans = await queryOne(d);
+      validAnswered++;
       const ok = ans.rcode === 0 && hasRealA(ans);
       if (ok) validOk++;
       detail.push({
@@ -404,6 +416,7 @@ export async function testDnssec(
   const checkInvalid = async (d: string): Promise<void> => {
     try {
       const ans = await queryOne(d);
+      invalidAnswered++;
       const ok = ans.rcode === 2;
       if (ok) invalidOk++;
       detail.push({
@@ -427,34 +440,25 @@ export async function testDnssec(
   }
 
   const total = DNSSEC_VALID.length + DNSSEC_INVALID.length;
-  if (errors >= total) {
-    return { pass: false, level: "fail", points: null, detail, errors, total };
-  }
-
-  const positivesOk = validOk === DNSSEC_VALID.length;
-  const level: DnssecResult["level"] =
-    positivesOk && invalidOk === DNSSEC_INVALID.length
-      ? "pass"
-      : positivesOk && invalidOk === DNSSEC_INVALID.length - 1
-        ? "partial"
-        : "fail";
-
-  return {
-    pass: level === "pass",
-    level,
-    points: level === "pass" ? 10 : level === "partial" ? 5 : 0,
-    detail,
-    errors,
-    total,
+  const probes: DnssecProbeCounts = {
+    validPassed: validOk,
+    validTotal: validAnswered,
+    invalidPassed: invalidOk,
+    invalidTotal: invalidAnswered,
   };
+  const points = dnssecPointsFromProbes(probes);
+  const level = dnssecLevelFromProbes(probes);
+  return { pass: level === "pass", level, points, probes, detail, errors, total };
 }
 
 export async function aaaaSpotCheck(
   dohUrl: string,
   onTick?: () => void,
   queryFn?: (name: string, qtype: "AAAA") => Promise<DnsAnswer>,
+  pinnedIps?: string[],
 ): Promise<DetailEntry[]> {
-  const q = queryFn ?? ((name: string, qtype: "AAAA") => dohQuery(dohUrl, name, qtype));
+  const q =
+    queryFn ?? ((name: string, qtype: "AAAA") => dohQuery(dohUrl, name, qtype, undefined, { pinnedIps }));
   const out: DetailEntry[] = [];
   // 3 legitimate domains (should resolve) + 3 ad/tracker domains (checks IPv6 filter parity)
   const targets = [

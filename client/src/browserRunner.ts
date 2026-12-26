@@ -1,13 +1,15 @@
-import type {
-  CustomProvider,
-  DetailEntry,
-  DiffCategory,
-  DomainLookupResult,
-  Job,
-  PrivacyCheckResult,
-  Provider,
-  Run,
-  RunDetail,
+import { z } from "zod";
+import {
+  runSchema,
+  type CustomProvider,
+  type DetailEntry,
+  type DiffCategory,
+  type DomainLookupResult,
+  type Job,
+  type PrivacyCheckResult,
+  type Provider,
+  type Run,
+  type RunDetail,
 } from "../../shared/types";
 import {
   base64UrlEncode,
@@ -16,7 +18,18 @@ import {
   parseResponse,
   type DnsAnswer,
 } from "../../shared/dnsWire";
-import { bandFor, classify, DNSSEC_INVALID, DNSSEC_VALID } from "../../shared/scoring";
+import {
+  classify,
+  computeScore,
+  dnssecLevelFromProbes,
+  DNSSEC_INVALID,
+  DNSSEC_VALID,
+  SCORE_GATES_BROWSER,
+  SCORING_VERSION,
+  scoredErrorRate,
+  trackForScope,
+  type DnssecProbeCounts,
+} from "../../shared/scoring";
 
 const LS_RUNS_KEY = "dns-test:browser-runs:v1";
 const LS_DETAILS_KEY = "dns-test:browser-details:v1";
@@ -146,7 +159,8 @@ async function attemptDohOnce(
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const buf = new Uint8Array(await res.arrayBuffer());
-    return parseResponse(buf);
+    // Verify QR + ID=0 echo + question match; TC surfaces as ans.truncated.
+    return parseResponse(buf, { id: 0, name: domain, qtype });
   }
 
   if (mode === "proxy-post") {
@@ -158,7 +172,7 @@ async function attemptDohOnce(
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const buf = new Uint8Array(await res.arrayBuffer());
-    return parseResponse(buf);
+    return parseResponse(buf, { id: 0, name: domain, qtype });
   }
 
   // json-get fallback (works on Cloudflare, Control D, etc.)
@@ -167,11 +181,20 @@ async function attemptDohOnce(
     headers: { accept: "application/dns-json" },
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const data = (await res.json()) as { Status?: number; Answer?: Array<{ type: number; data: string }> };
+  const data = (await res.json()) as {
+    Status?: number;
+    TC?: boolean;
+    Question?: Array<{ name: string; type: number }>;
+    Answer?: Array<{ type: number; data: string }>;
+  };
+  const q = data.Question?.[0];
+  if (q && (q.type !== qtype || q.name.replace(/\.$/, "").toLowerCase() !== domain.replace(/\.$/, "").toLowerCase())) {
+    throw new Error(`DNS JSON question mismatch: expected ${domain}/${qtype}, got ${q.name}/${q.type}`);
+  }
   const ips = (data.Answer ?? [])
     .filter((a) => a.type === qtype && (qtype === 1 || qtype === 28))
     .map((a) => a.data);
-  return { rcode: data.Status ?? 0, ips, cnames: [], ede: [], nsid: null };
+  return { rcode: data.Status ?? 0, truncated: data.TC === true, ips, cnames: [], ede: [], nsid: null };
 }
 
 export async function browserDohQuery(
@@ -290,24 +313,113 @@ export function saveRunLocally(run: Run, detail?: RunDetail): void {
   notifyQueue();
 }
 
+const countField = z.number().int().min(0).max(1_000_000);
+const nullableNonNegative = z.number().min(0).max(600_000).nullable();
+
+/**
+ * Strict schema for imported runs. Imported JSON is untrusted input that lands
+ * in localStorage and is rendered/sorted/averaged everywhere, so numerics must
+ * be finite and in range, counts integral with blocked ≤ tested, and enum-ish
+ * fields must be known values — a malformed file is rejected whole (no partial
+ * silent import) with the offending run/field named.
+ */
+const importedRunSchema = runSchema
+  .extend({
+    id: z.number().int().positive(),
+    provider_key: z.string().min(1).max(500),
+    label: z.string().min(1).max(500),
+    latency_median_ms: nullableNonNegative,
+    latency_min_ms: nullableNonNegative,
+    latency_p95_ms: nullableNonNegative,
+    latency_uncached_median_ms: nullableNonNegative,
+    latency_uncached_p95_ms: nullableNonNegative,
+    latency_connect_ms: nullableNonNegative,
+    latency_p90_ms: nullableNonNegative,
+    latency_warm_median_ms: nullableNonNegative,
+    latency_probe_failures: countField.nullable(),
+    ads_blocked: countField,
+    ads_tested: countField,
+    trackers_blocked: countField,
+    trackers_tested: countField,
+    malware_blocked: countField,
+    malware_tested: countField,
+    nrd_blocked: countField,
+    nrd_tested: countField,
+    tier1_blocked: countField,
+    tier1_tested: countField,
+    tier2_blocked: countField,
+    tier2_tested: countField,
+    tier1_errors: countField,
+    tier2_errors: countField,
+    dnssec_level: z.enum(["pass", "partial", "fail", "unknown"]).nullable(),
+    scoring_version: z.number().int().min(1).max(1000),
+    throttle_retries: countField,
+    cname_blocked: countField.nullable(),
+    cname_tested: countField.nullable(),
+    error_rate: z.number().min(0).max(1).nullable(),
+    score: z.number().min(0).max(100).nullable(),
+    security_score: z.number().min(0).max(100).nullable(),
+    privacy_score: z.number().min(0).max(100).nullable(),
+    performance_score: z.number().min(0).max(100).nullable(),
+    band: z.enum(["Excellent", "Strong", "Moderate", "Limited", "Minimal"]).nullable(),
+    scope: z.enum(["All-in-One", "Ads & Trackers", "Security-Only", "Family", "Control"]),
+    score_status: z.enum(["complete", "partial", "incomplete", "unreliable", "control", "high-overblock", "legacy"]),
+    custom_blocked: countField.nullable(),
+    custom_tested: countField.nullable(),
+    sample_date: z.string().refine((s) => !Number.isNaN(Date.parse(s)), "not a valid date"),
+    status: z.enum(["complete", "unreliable", "failed"]),
+    created_at: z.string().refine((s) => !Number.isNaN(Date.parse(s)), "not a valid date"),
+  })
+  .superRefine((r, ctx) => {
+    const pairs: Array<[string, number | null, number | null]> = [
+      ["ads", r.ads_blocked, r.ads_tested],
+      ["trackers", r.trackers_blocked, r.trackers_tested],
+      ["malware", r.malware_blocked, r.malware_tested],
+      ["nrd", r.nrd_blocked, r.nrd_tested],
+      ["tier1", r.tier1_blocked, r.tier1_tested],
+      ["tier2", r.tier2_blocked, r.tier2_tested],
+      ["cname", r.cname_blocked, r.cname_tested],
+      ["custom", r.custom_blocked, r.custom_tested],
+    ];
+    for (const [name, blocked, tested] of pairs) {
+      if (blocked !== null && tested !== null && blocked > tested) {
+        ctx.addIssue({ code: "custom", path: [`${name}_blocked`], message: `${name}_blocked (${blocked}) exceeds ${name}_tested (${tested})` });
+      }
+    }
+  });
+
 /** Imports runs from an exported dns-runs.json array or a full data.json snapshot. */
 export function importRunsLocally(rawText: string): number {
-  const parsed = JSON.parse(rawText) as unknown;
-  let incoming: Run[] = [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText) as unknown;
+  } catch {
+    throw new Error("Import failed: file is not valid JSON.");
+  }
+  let incoming: unknown[];
   if (Array.isArray(parsed)) {
-    incoming = parsed as Run[];
+    incoming = parsed;
   } else if (
     parsed &&
     typeof parsed === "object" &&
     Array.isArray((parsed as { listRuns?: { runs?: unknown[] } }).listRuns?.runs)
   ) {
-    incoming = (parsed as { listRuns: { runs: Run[] } }).listRuns.runs;
+    incoming = (parsed as { listRuns: { runs: unknown[] } }).listRuns.runs;
   } else {
     throw new Error("Expected a JSON array of runs or a data.json snapshot.");
   }
-  const valid = incoming.filter(
-    (r): r is Run => !!r && typeof r === "object" && typeof r.provider_key === "string" && typeof r.label === "string",
-  );
+  if (incoming.length === 0) throw new Error("Import failed: no runs found in file.");
+  if (incoming.length > 1000) throw new Error(`Import failed: ${incoming.length} runs exceeds the 1000-run import cap.`);
+  const valid: Run[] = [];
+  for (let i = 0; i < incoming.length; i++) {
+    const res = importedRunSchema.safeParse(incoming[i]);
+    if (!res.success) {
+      const first = res.error.issues[0];
+      const where = first?.path.length ? first.path.join(".") : "(run)";
+      throw new Error(`Import failed: run #${i + 1} is malformed — ${where}: ${first?.message ?? "invalid"}. Nothing was imported.`);
+    }
+    valid.push(res.data);
+  }
   const existing = getLocalRuns();
   const byId = new Map<number, Run>();
   for (const r of existing) byId.set(r.id, r);
@@ -902,17 +1014,18 @@ async function executeBrowserJob(item: BrowserJobInternal): Promise<void> {
     job.phase = "DNSSEC";
     notifyQueue();
     let validOk = 0;
+    let validAnswered = 0;
     let invalidOk = 0;
-    let dnssecErrors = 0;
+    let invalidAnswered = 0;
     const dnssecDetail: DetailEntry[] = [];
     for (const d of DNSSEC_VALID) {
       try {
         const ans = await browserDohQuery(dohUrl, d);
+        validAnswered++;
         const ok = hasRealA(ans);
         if (ok) validOk++;
         dnssecDetail.push({ domain: d, status: ok ? "resolved" : `rcode ${ans.rcode}` });
       } catch {
-        dnssecErrors++;
         dnssecDetail.push({ domain: d, status: "error" });
       }
       tick();
@@ -920,24 +1033,24 @@ async function executeBrowserJob(item: BrowserJobInternal): Promise<void> {
     for (const d of DNSSEC_INVALID) {
       try {
         const ans = await browserDohQuery(dohUrl, d);
-        const ok = ans.rcode === 2;
+        invalidAnswered++;
+        const ok = ans.rcode === 2 && !ans.truncated;
         if (ok) invalidOk++;
         dnssecDetail.push({ domain: d, status: ok ? "SERVFAIL" : `rcode ${ans.rcode}` });
       } catch {
-        dnssecErrors++;
         dnssecDetail.push({ domain: d, status: "error" });
       }
       tick();
     }
-    const dnssecTotal = DNSSEC_VALID.length + DNSSEC_INVALID.length;
-    const dnssecLevel: "pass" | "partial" | "fail" =
-      validOk === DNSSEC_VALID.length && invalidOk === DNSSEC_INVALID.length
-        ? "pass"
-        : validOk === DNSSEC_VALID.length && invalidOk === DNSSEC_INVALID.length - 1
-          ? "partial"
-          : "fail";
-    const dnssecPoints =
-      dnssecErrors >= dnssecTotal ? null : dnssecLevel === "pass" ? 10 : dnssecLevel === "partial" ? 5 : 0;
+    // v4 smoothed credit from probe counts (transport errors excluded from
+    // the denominators; a side with no answers makes DNSSEC unmeasured).
+    const dnssecProbes: DnssecProbeCounts = {
+      validPassed: validOk,
+      validTotal: validAnswered,
+      invalidPassed: invalidOk,
+      invalidTotal: invalidAnswered,
+    };
+    const dnssecLevel = dnssecLevelFromProbes(dnssecProbes);
 
     // 4. Latency (measured from the user's browser!)
     job.phase = "Latency (your connection)";
@@ -1016,56 +1129,47 @@ async function executeBrowserJob(item: BrowserJobInternal): Promise<void> {
     const warm = stats(warmTimes);
     const uncached = stats(uncachedTimes);
 
-    const nrdTotal = nrd?.total ?? 0;
-    const nrdErrors = nrd?.errors ?? 0;
     const nrdBlocked = nrd?.blocked ?? 0;
     const nrdTested = nrd?.tested ?? 0;
 
-    const scoredQueries =
-      ads.total + trackers.total + malware.total + nrdTotal + tier1.total + tier2.total + dnssecTotal + 23;
-    const scoredErrors =
-      ads.errors + trackers.errors + malware.errors + nrdErrors + tier1.errors + tier2.errors + dnssecErrors + latencyFailures;
-    const errorRate = scoredQueries > 0 ? scoredErrors / scoredQueries : 0;
+    // Error rate over scored blocking categories only — latency/DNSSEC probes
+    // no longer dilute it (v4).
+    const errorRate = scoredErrorRate([
+      ads,
+      trackers,
+      malware,
+      { errors: nrd?.errors ?? 0, total: nrd?.total ?? 0 },
+      tier1,
+      tier2,
+    ]);
 
-    const isControl = CONTROL_KEYS.has(job.provider_key);
-    const threatsOnly = item.scope === "Security-Only";
-    const adsRate = ads.tested > 0 ? ads.blocked / ads.tested : 0;
-    const trkRate = trackers.tested > 0 ? trackers.blocked / trackers.tested : 0;
-    const malRate = malware.tested > 0 ? malware.blocked / malware.tested : 0;
-    const nrdRate = nrdTested > 0 ? nrdBlocked / nrdTested : 0;
-    const nrdOk = nrdTested >= 8;
-    const dnsPts = dnssecPoints ?? 0;
-
-    const securityScore = Math.round((15 * malRate + (nrdOk ? 5 * nrdRate : 0) + dnsPts) * 10) / 10;
-    const privacyScore = threatsOnly ? null : Math.round((35 * adsRate + 35 * trkRate) * 10) / 10;
-
-    let score: number | null = null;
-    let band: string | null = null;
-    let scoreStatus = nrdOk && dnssecPoints !== null ? "complete" : "partial";
-
-    if (isControl) {
-      scoreStatus = "control";
-    } else if (errorRate > 0.15) {
-      scoreStatus = "unreliable";
-    } else if (tier1.blocked >= 4) {
-      scoreStatus = "high-overblock";
-    } else {
-      let raw = threatsOnly ? 75 * malRate : 35 * adsRate + 35 * trkRate + 15 * malRate;
-      let avail = threatsOnly ? 75 : 85;
-      if (nrdOk) {
-        raw += (threatsOnly ? 15 : 5) * nrdRate;
-        avail += threatsOnly ? 15 : 5;
-      }
-      if (dnssecPoints !== null) {
-        raw += dnsPts;
-        avail += 10;
-      }
-      const base = (raw / avail) * 100;
-      const overblockPenalty = Math.min(30, 5 * tier1.blocked + 1.5 * tier2.blocked);
-      const errorPenalty = errorRate <= 0.02 ? 0 : (10 * (errorRate - 0.02)) / 0.13;
-      score = Math.round(Math.max(0, Math.min(100, base - overblockPenalty - errorPenalty)));
-      band = bandFor(score);
-    }
+    // Single shared formula (v4) with explicit browser sample-size gates;
+    // status is capped at "partial" for the smaller browser sample.
+    const scored = computeScore({
+      isControl: CONTROL_KEYS.has(job.provider_key),
+      track: trackForScope(item.scope),
+      scope: item.scope,
+      malwareBlocked: malware.blocked,
+      malwareTested: malware.tested,
+      adsBlocked: ads.blocked,
+      adsTested: ads.tested,
+      trackersBlocked: trackers.blocked,
+      trackersTested: trackers.tested,
+      nrdBlocked,
+      nrdTested,
+      tier1Blocked: tier1.blocked,
+      tier2Blocked: tier2.blocked,
+      overblockTested: tier1.tested + tier2.tested,
+      dnssecProbes,
+      dnssecPoints: null,
+      errorRate,
+      gates: SCORE_GATES_BROWSER,
+    });
+    const score = scored.score;
+    const band = scored.band;
+    const scoreStatus = scored.status;
+    const securityScore = scored.security;
+    const privacyScore = scored.privacy;
 
     const runId = Date.now();
     const today = new Date().toISOString().slice(0, 10);
@@ -1104,12 +1208,13 @@ async function executeBrowserJob(item: BrowserJobInternal): Promise<void> {
       tier1_errors: tier1.errors,
       tier2_errors: tier2.errors,
       churn_note:
-        batch.liveCount > 0
+        (batch.liveCount > 0
           ? `Measured live from your browser (${batch.liveCount} randomly sampled live-feed domains + randomized curated set).`
-          : "Measured live from your browser (randomized curated set; live GitHub feeds unreachable).",
+          : "Measured live from your browser (randomized curated set; live GitHub feeds unreachable).") +
+        (scored.flags.length > 0 ? ` Scoring flags: ${scored.flags.join(", ")}.` : ""),
       dnssec_pass: dnssecLevel === "pass",
       dnssec_level: dnssecLevel,
-      scoring_version: 3,
+      scoring_version: SCORING_VERSION,
       runner_config_version: "browser",
       throttle_retries: 0,
       cname_blocked: null,
@@ -1122,7 +1227,7 @@ async function executeBrowserJob(item: BrowserJobInternal): Promise<void> {
       band,
       scope: item.scope,
       score_status: scoreStatus,
-      degraded: errorRate > 0.02 && errorRate <= 0.15,
+      degraded: scored.degraded,
       custom_blocked: custom ? custom.blocked : null,
       custom_tested: custom ? custom.tested : null,
       sample_date: today,
