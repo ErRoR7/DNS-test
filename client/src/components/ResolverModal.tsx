@@ -96,7 +96,7 @@ export function ResolverModal({
 
   const dohUrl = provider?.dohUrl || latestRun.doh_url || "";
   const dotHost = provider?.dot || "";
-  const { primary: primaryIp, secondary: secondaryIp } = providerIps(provider);
+  const { primary: primaryIp, secondary: secondaryIp, primaryIpv6, secondaryIpv6 } = providerIps(provider);
   const groupKey = provider?.group ?? (latestRun.is_custom ? "custom" : latestRun.group_name);
   const hasRealValue = (v: string) => {
     const t = v.trim();
@@ -107,8 +107,10 @@ export function ResolverModal({
     { label: "DoT hostname", value: dotHost },
   ].filter((e) => hasRealValue(e.value));
   const ipRows = [
-    { label: "Primary", value: primaryIp ?? "" },
-    { label: "Secondary", value: secondaryIp ?? "" },
+    { label: "IPv4 Primary", value: primaryIp ?? "" },
+    { label: "IPv4 Secondary", value: secondaryIp ?? "" },
+    { label: "IPv6 Primary", value: primaryIpv6 ?? "" },
+    { label: "IPv6 Secondary", value: secondaryIpv6 ?? "" },
   ].filter((e) => hasRealValue(e.value));
 
   const isOlderSnapshot =
