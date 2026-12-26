@@ -30,6 +30,11 @@ export function MethodologyView() {
             formula change, not a resolver change.
           </li>
           <li>
+            <strong>Retention:</strong> Historical runs are kept for the <strong>last 30 days</strong> only;
+            older runs drop off the published snapshot (each provider's newest run is always kept, so a stalled
+            daily pipeline never empties the leaderboard). Locally imported runs in your browser are not pruned.
+          </li>
+          <li>
             <strong>Why NRD shrank in v4:</strong> Across all measured runs the best NRD block rate ever observed was
             4.5% (mean 0.57%) — at v3 weights (5 pts privacy / 15 pts threats) NRD was dead weight that capped the
             threats track near 85 and kept every Security-Only resolver under 60. v4 cuts NRD to 2 / 5 pts and moves

@@ -1,4 +1,5 @@
 import type { ActionMap, Run, SharedActionName } from "../../shared/types";
+import { pruneRunsToRetention } from "../../shared/retention";
 import {
   deleteLocalRun,
   diffLocalRuns,
@@ -95,8 +96,10 @@ async function staticFallback<K extends SharedActionName>(
       return (exported ?? { sample_set_id: "", categories: [] }) as ActionMap[K]["res"];
     }
     case "listRuns": {
+      // Published snapshot obeys 30-day retention; the user's own local
+      // imported/saved runs are theirs and are never pruned here.
       const local = getLocalRuns();
-      const merged = [...local, ...snapshotRuns].sort(
+      const merged = [...local, ...pruneRunsToRetention(snapshotRuns, Date.now())].sort(
         (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
       );
       return { runs: merged } as ActionMap[K]["res"];

@@ -500,7 +500,7 @@ export function HistoryView({
           <h2>
             Run history
             <span className="section-sub">
-              {batches.length} batch{batches.length === 1 ? "" : "es"} · {runs.length} total runs · tick 2–4 to compare
+              {batches.length} batch{batches.length === 1 ? "" : "es"} · {runs.length} runs · last 30 days · tick 2–4 to compare
             </span>
           </h2>
           {batches.length > 1 && (

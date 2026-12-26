@@ -1,0 +1,44 @@
+/**
+ * Historical-run retention: only the last 30 days are kept/served.
+ *
+ * Safeguard: the newest run per provider is always retained, even if it is
+ * older than 30 days, so a stalled snapshot pipeline can never empty the
+ * leaderboard. Everything else older than the window drops off.
+ */
+export const RETENTION_DAYS = 30;
+export const RETENTION_MS = RETENTION_DAYS * 24 * 60 * 60 * 1000;
+
+export interface RetainableRun {
+  provider_key: string;
+  created_at: string;
+}
+
+/** Cutoff epoch ms: runs created before this are outside the window. */
+export function retentionCutoffMs(nowMs: number): number {
+  return nowMs - RETENTION_MS;
+}
+
+/**
+ * Filter runs to the 30-day window, always keeping the newest run per
+ * provider. Input order is preserved (callers pass newest-first).
+ * A run exactly 30 days old is kept; older than 30 days is dropped
+ * (unless it is its provider's newest).
+ */
+export function pruneRunsToRetention<T extends RetainableRun>(runs: T[], nowMs: number): T[] {
+  const cutoff = retentionCutoffMs(nowMs);
+  const newestIdxByProvider = new Map<string, number>();
+  runs.forEach((r, i) => {
+    const t = Date.parse(r.created_at);
+    if (!Number.isFinite(t)) return;
+    const cur = newestIdxByProvider.get(r.provider_key);
+    if (cur === undefined || t > Date.parse(runs[cur]!.created_at)) {
+      newestIdxByProvider.set(r.provider_key, i);
+    }
+  });
+  const safeguard = new Set(newestIdxByProvider.values());
+  return runs.filter((r, i) => {
+    const t = Date.parse(r.created_at);
+    if (!Number.isFinite(t)) return false;
+    return t >= cutoff || safeguard.has(i);
+  });
+}

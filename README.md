@@ -37,6 +37,7 @@ Open `http://localhost:3000`. On first run, the server automatically creates `ap
 - **Sortable Leaderboard & HaGeZi Tier Escalation**: Click any column to sort by Score, Ads %, Trackers %, Malware %, Latency, or timestamp, plus a dedicated Light → Normal → Pro → Pro++ → Ultimate → TIF escalation matrix.
 - **Historical Trends, Comparison & Per-Domain Diff**: Interactive SVG trend charts per provider, side-by-side multi-run comparison, per-domain diffs, and shareable URL query state (`?tab=`, `?q=`, `?group=`, `?compare=`, `?run=`).
 - **Static Viewer**: Leaderboard, compare, history & trends, sample sets, and methodology over the published snapshot; import/export of saved runs still works locally.
+- **30-Day Retention**: Historical runs drop off after 30 days — the snapshot pipeline prunes older runs from the database and `data.json`, and history/trends show only the last 30 days. Safeguard: each provider's newest run is always kept, so a stalled daily pipeline never empties the leaderboard. Locally imported/saved runs in your browser are never pruned.
 
 ## Scoring (v4)
 
