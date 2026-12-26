@@ -2,8 +2,14 @@ import { describe, expect, it } from "bun:test";
 import { base64UrlEncode, encodeQuery, hasRealA, isSinkhole, parseResponse, QTYPE } from "../../../shared/dnsWire";
 import { bandFor, classify, computeScore, DNSSEC_INVALID, DNSSEC_VALID, trackForScope } from "../../../shared/scoring";
 import { CATALOG } from "../data/catalog";
-import { leaderboardGroupOf, LEADERBOARD_GROUPS, selectLatestRuns } from "../../../client/src/format";
-import type { Run } from "../../../shared/types";
+import {
+  defaultCompareKeys,
+  groupedProvidersForCompare,
+  leaderboardGroupOf,
+  LEADERBOARD_GROUPS,
+  selectLatestRuns,
+} from "../../../client/src/format";
+import type { Provider, Run } from "../../../shared/types";
 import { ipv4Blocked } from "../security/ssrf";
 
 describe("Shared DNS wire & scoring parity (client/server)", () => {
@@ -134,5 +140,37 @@ describe("Shared DNS wire & scoring parity (client/server)", () => {
     // snapshot) still surfaces its v3 score rather than vanishing.
     const onlyV3 = selectLatestRuns([mk({ provider_key: "dns4eu-noads" })]);
     expect(onlyV3.get("dns4eu-noads")?.score).toBe(40);
+  });
+
+  it("compare picker groups by leaderboard group (incl. Family), ranked by score; default is top Privacy", () => {
+    const mkP = (key: string, group: string, scope: string): Provider =>
+      ({ key, label: key, group, scope }) as Provider;
+    const providers = [
+      mkP("priv-low", "privacy", "All-in-One"),
+      mkP("fam-a", "privacy", "Family"),
+      mkP("priv-top", "privacy", "All-in-One"),
+      mkP("threat-a", "threats", "Security-Only"),
+      mkP("unf-a", "unfiltered", "Control"),
+      mkP("priv-mid", "privacy", "Ads & Trackers"),
+      mkP("fam-b", "privacy", "Family"),
+    ];
+    const latest = new Map<string, Run>(
+      [
+        ["priv-low", 50],
+        ["priv-top", 81],
+        ["priv-mid", 73],
+        ["fam-a", 87],
+        ["fam-b", 32],
+        ["threat-a", 40],
+        ["unf-a", 98],
+      ].map(([k, score]) => [k as string, { provider_key: k, score } as Run]),
+    );
+    const sections = groupedProvidersForCompare(providers, latest);
+    expect(sections.map((s) => s.key)).toEqual(["privacy", "family", "threats", "unfiltered"]);
+    expect(sections[0]!.providers.map((p) => p.key)).toEqual(["priv-top", "priv-mid", "priv-low"]);
+    // Family scope wins over the privacy catalog group, ranked within Family.
+    expect(sections[1]!.providers.map((p) => p.key)).toEqual(["fam-a", "fam-b"]);
+    // Default load: top 2 Privacy (not the higher-scoring Family/Unfiltered).
+    expect(defaultCompareKeys(providers, latest)).toEqual(["priv-top", "priv-mid"]);
   });
 });
