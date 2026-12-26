@@ -157,7 +157,7 @@ export function App() {
 
   const runsQ = useQuery({
     queryKey: ["runs"],
-    queryFn: () => api.listRuns({ limit: 300 }),
+    queryFn: () => api.listRuns({ limit: 1000 }),
   });
 
   const samplesQ = useQuery({

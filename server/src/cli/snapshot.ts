@@ -6,6 +6,7 @@ import * as schema from "../schema";
 import { sleep } from "../engine/pacer";
 import { ensureWorkersRunning, getActiveWorkers, reapStaleJobs } from "../queue/scheduler";
 import { countCompletedProviders, evaluateSnapshotGate, writeFileAtomic } from "./snapshotGate";
+import { pruneRunsToRetention, RETENTION_DAYS } from "../../../shared/retention";
 
 export const MAX_WAIT_MS = 35 * 60 * 1000;
 
@@ -140,16 +141,13 @@ async function main(): Promise<number> {
     };
     const rawRuns = await Actions.listRuns.handler(db, { limit: 2000 });
 
-    // Retain up to 30 most recent snapshots per provider (plus custom runs) so
-    // daily GitHub Actions refreshes preserve 30-day trends without unbounded growth.
-    const MAX_PER_PROVIDER = 30;
-    const perProviderCount = new Map<string, number>();
-    const prunedRuns = rawRuns.runs.filter((r) => {
-      const count = perProviderCount.get(r.provider_key) ?? 0;
-      if (count >= MAX_PER_PROVIDER) return false;
-      perProviderCount.set(r.provider_key, count + 1);
-      return true;
-    });
+    // 30-day retention: historical runs drop off after 30 days; only the
+    // last 30 days are published. Safeguard: newest run per provider is
+    // always kept so a stalled pipeline never empties the leaderboard.
+    const prunedRuns = pruneRunsToRetention(rawRuns.runs, Date.now());
+    console.log(
+      `[snapshot] Retention (${RETENTION_DAYS}d): kept ${prunedRuns.length}/${rawRuns.runs.length} runs`,
+    );
     const listRuns = { ...rawRuns, runs: prunedRuns };
 
     const catalogKeys = new Set(catalog.providers.map((p) => p.key));
@@ -163,6 +161,14 @@ async function main(): Promise<number> {
       // Fail closed: previous data.json stays published, workflow goes red.
       console.error(`[snapshot] GATE FAILED: ${gate.reason}. NOT writing data.json.`);
       return 1;
+    }
+
+    // Prune the DB to match the published window (same safeguard).
+    const retainedIds = new Set(prunedRuns.map((r) => r.id));
+    const staleIds = rawRuns.runs.filter((r) => !retainedIds.has(r.id)).map((r) => r.id);
+    if (staleIds.length > 0) {
+      await db.delete(schema.testRuns).where(inArray(schema.testRuns.id, staleIds));
+      console.log(`[snapshot] Pruned ${staleIds.length} runs older than ${RETENTION_DAYS} days from DB`);
     }
 
     const outPath = resolve(process.cwd(), "data.json");

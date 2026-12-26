@@ -33,6 +33,7 @@ import {
   type SampleSet,
 } from "./samples/store";
 import { computeScore, SCORING_VERSION, trackForScope } from "./scoring/score";
+import { pruneRunsToRetention } from "../../shared/retention";
 import { ClientError, csvCell, normalizeDomain, resolveSafeDohUrl } from "./security/ssrf";
 
 function parseScoreFlags(raw: string | null): string[] | null {
@@ -328,12 +329,14 @@ export const Actions = {
     request: z.object({ limit: z.number().int().positive().max(2000).default(200) }).default({ limit: 200 }),
     response: z.object({ runs: z.array(runSchema) }),
     async handler(db, args) {
+      // 30-day retention enforced server-side (newest-per-provider kept).
       const rows = await db
         .select()
         .from(schema.testRuns)
         .orderBy(desc(schema.testRuns.createdAt), desc(schema.testRuns.id))
-        .limit(args.limit);
-      return { runs: rows.map(runToApi) };
+        .limit(2000);
+      const retained = pruneRunsToRetention(rows.map(runToApi), Date.now());
+      return { runs: retained.slice(0, args.limit) };
     },
   }),
 
@@ -410,8 +413,8 @@ export const Actions = {
         .select()
         .from(schema.testRuns)
         .orderBy(desc(schema.testRuns.createdAt), desc(schema.testRuns.id))
-        .limit(300);
-      const api = rows.map(runToApi);
+        .limit(2000);
+      const api = pruneRunsToRetention(rows.map(runToApi), Date.now()).slice(0, 1000);
       const header =
         "id,label,provider_key,score,band,scope,score_status,scoring_version,runner_config_version,throttle_retries,security,privacy,performance,latency_median_ms,latency_p95_ms,latency_connect_ms,latency_p90_ms,latency_warm_median_ms,latency_uncached_median_ms,latency_pop,latency_probe_failures,ads,trackers,malware,nrd,tier1_blocked,tier2_blocked,dnssec_pass,dnssec_level,error_rate,score_flags,sample_set_id,created_at";
       const lines = api.map((r) =>
