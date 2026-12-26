@@ -1,6 +1,17 @@
 import { useMemo, useState } from "react";
 import type { Provider, Run } from "../../../shared/types";
-import { fmtTime, leaderboardGroupOf, LEADERBOARD_GROUPS, pct } from "../format";
+import {
+  adultCounts,
+  correctnessCounts,
+  fmtTime,
+  leaderboardGroupOf,
+  LEADERBOARD_GROUPS,
+  pct,
+  phishingCounts,
+  protocolPoints,
+  TRACK_WEIGHTS,
+  type GroupTrack,
+} from "../format";
 import { ResolverModal } from "./ResolverModal";
 import { LatencyBandChip, ScoreBadge, StatusBadges, SubPills } from "./RunPrimitives";
 
@@ -109,14 +120,19 @@ export function LeaderboardView({
     });
   }, [leaderboard, search, groupFilter, providers]);
 
-  const topPrivacy = useMemo(
-    () => leaderboard.find((r) => groupOfRun(r) === "privacy" && r.score !== null),
-    [leaderboard, providers],
-  );
-  const topThreats = useMemo(
-    () => leaderboard.find((r) => groupOfRun(r) === "threats" && r.score !== null),
-    [leaderboard, providers],
-  );
+  // Top score per group, preferring current-era (v5) runs: a stale pre-v5
+  // score must not headline a group once v5 runs exist, since the formulas
+  // (and, for Family/Unfiltered, what is measured at all) changed.
+  const topOfGroup = (group: string): Run | undefined => {
+    const scored = leaderboard.filter((r) => groupOfRun(r) === group && r.score !== null);
+    const current = scored.filter((r) => r.scoring_version >= 5);
+    const pool = current.length > 0 ? current : scored;
+    return pool.sort((a, b) => (b.score ?? -1) - (a.score ?? -1))[0];
+  };
+  const topPrivacy = useMemo(() => topOfGroup("privacy"), [leaderboard, providers]);
+  const topFamily = useMemo(() => topOfGroup("family"), [leaderboard, providers]);
+  const topThreats = useMemo(() => topOfGroup("threats"), [leaderboard, providers]);
+  const topUnfiltered = useMemo(() => topOfGroup("unfiltered"), [leaderboard, providers]);
   const latencyRows = useMemo(
     () =>
       filtered
@@ -146,7 +162,39 @@ export function LeaderboardView({
     whiteSpace: "nowrap" as const,
   };
 
-  const renderTable = (rows: Run[]) => {
+  const renderTable = (rows: Run[], groupKey?: string) => {
+    // The fourth rate shown is the one that defines the group in v5:
+    // Adult for Family, Phishing for Threats, Correctness for Unfiltered.
+    const extraRate = (r: Run): { label: string; text: string } | null => {
+      if (groupKey === "family") {
+        const c = adultCounts(r);
+        const p = c ? pct(c.blocked, c.tested) : null;
+        return { label: "Adult", text: p === null ? "—" : `${p}%` };
+      }
+      if (groupKey === "threats") {
+        const c = phishingCounts(r);
+        const p = c ? pct(c.blocked, c.tested) : null;
+        return { label: "Phish", text: p === null ? "—" : `${p}%` };
+      }
+      if (groupKey === "unfiltered") {
+        const c = correctnessCounts(r);
+        const p = c ? pct(c.blocked, c.tested) : null;
+        const proto = protocolPoints(r);
+        return {
+          label: "Correct",
+          text: `${p === null ? "—" : `${p}%`}${proto !== null ? ` · proto ${proto}/10` : ""}`,
+        };
+      }
+      return null;
+    };
+    const extraLabel =
+      groupKey === "family"
+        ? "Adult"
+        : groupKey === "threats"
+          ? "Phish"
+          : groupKey === "unfiltered"
+            ? "Correct / Protocol"
+            : null;
     const sorted = sortRows(rows);
     return (
       <div className="table-wrap leaderboard-table-wrap" style={{ marginTop: 8 }}>
@@ -173,6 +221,7 @@ export function LeaderboardView({
                 <button type="button" style={thSortStyle} aria-label="Sort by malware blocked" onClick={() => toggleSort("malware")}>
                   Mal{sortIndicator("malware")}
                 </button>
+                {extraLabel && <span className="dim"> / {extraLabel}</span>}
               </th>
               <th aria-sort={ariaSort(["latency"])}>
                 <button type="button" style={thSortStyle} aria-label="Sort by latency" onClick={() => toggleSort("latency")}>
@@ -230,12 +279,25 @@ export function LeaderboardView({
                   <td className="lb-subs" data-label="Subscores">
                     <SubPills run={r} />
                   </td>
-                  <td className="mono lb-rates" data-label="Ads / Trk / Mal" style={{ fontSize: 12 }}>
+                  <td
+                    className="mono lb-rates"
+                    data-label={extraLabel ? `Ads / Trk / Mal / ${extraLabel}` : "Ads / Trk / Mal"}
+                    style={{ fontSize: 12 }}
+                  >
                     <span>{adsP === null ? "—" : `${adsP}%`}</span>
                     <span className="dim"> / </span>
                     <span>{trkP === null ? "—" : `${trkP}%`}</span>
                     <span className="dim"> / </span>
                     <span>{malP === null ? "—" : `${malP}%`}</span>
+                    {(() => {
+                      const extra = extraRate(r);
+                      return extra ? (
+                        <>
+                          <span className="dim"> / </span>
+                          <span title={`${extra.label}: ${extra.text}`}>{extra.text}</span>
+                        </>
+                      ) : null;
+                    })()}
                   </td>
                   <td className="mono lb-latency" data-label="Latency" style={{ fontSize: 12 }}>
                     {r.latency_median_ms !== null ? (
@@ -295,11 +357,27 @@ export function LeaderboardView({
           <div className="kpi-sub">{topPrivacy ? topPrivacy.label : "No scored runs yet"}</div>
         </div>
         <div className="kpi-card">
+          <div className="kpi-label">Top Family Track</div>
+          <div className="kpi-value" style={{ color: "var(--accent)" }}>
+            {topFamily ? `${topFamily.score}` : "—"}
+          </div>
+          <div className="kpi-sub">{topFamily ? topFamily.label : "No scored runs yet"}</div>
+        </div>
+        <div className="kpi-card">
           <div className="kpi-label">Top Threats Track</div>
           <div className="kpi-value" style={{ color: "var(--mint)" }}>
             {topThreats ? `${topThreats.score}` : "—"}
           </div>
           <div className="kpi-sub">{topThreats ? topThreats.label : "No scored runs yet"}</div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label">Top Unfiltered Track</div>
+          <div className="kpi-value" style={{ color: "var(--mint)" }}>
+            {topUnfiltered ? `${topUnfiltered.score}` : "—"}
+          </div>
+          <div className="kpi-sub">
+            {topUnfiltered ? topUnfiltered.label : "No scored runs yet (scored from v5)"}
+          </div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Fastest Cached Median</div>
@@ -325,7 +403,10 @@ export function LeaderboardView({
           <div className="panel-header">
             <h2>
               HaGeZi tier escalation
-              <span className="section-sub">Light → Normal → Pro → Pro++ → Ultimate · plus TIF threats-only</span>
+              <span className="section-sub">
+                Light → Normal → Pro → Pro++ → Ultimate (privacy track) · plus TIF (threats track — its score
+                is not comparable to the privacy-track tiers)
+              </span>
             </h2>
           </div>
           <div className="table-wrap">
@@ -464,8 +545,13 @@ export function LeaderboardView({
                     {rows.length} resolvers<span className="hide-mobile"> · click column headers to sort</span>
                   </span>
                 </h2>
+                <p className="dim" style={{ fontSize: 12, margin: "2px 0 0" }}>
+                  v5 {g.key} track:{" "}
+                  {TRACK_WEIGHTS[g.key as GroupTrack].map((w) => `${w.label} ${w.points}`).join(" · ")}.
+                  Scores rank within this group only — they are not comparable across groups.
+                </p>
               </div>
-              {renderTable(rows)}
+              {renderTable(rows, g.key)}
             </div>
           );
         })}
@@ -505,17 +591,23 @@ export function LeaderboardView({
         {filtered.some((r) => groupOfRun(r) === "custom") && (
           <div>
             <h2 className="section-title">Custom Providers</h2>
-            {renderTable(filtered.filter((r) => groupOfRun(r) === "custom"))}
+            {renderTable(filtered.filter((r) => groupOfRun(r) === "custom"), "custom")}
           </div>
         )}
 
-        {filtered.some((r) => r.scope === "Family") && (
+        {filtered.some((r) => r.scope === "Family" && r.scoring_version < 5) && (
           <p className="dim" style={{ fontSize: 12, margin: 0 }}>
-            Family group resolvers (labelled “Family (adult-content)”) also block adult content and enforce
-            safe search, but are scored on the same privacy-track formula as Privacy &amp; Ad Blocking
-            resolvers — the band does not measure family-filtering quality.
+            Family runs scored before v5 used the privacy-track formula — their bands do not measure
+            family-filtering quality. From v5, Family resolvers are scored on the family track with
+            adult-content blocking measured (25 of 100 points).
           </p>
         )}
+        <p className="dim" style={{ fontSize: 12, margin: 0 }}>
+          Each group is scored on its own v5 track with its own weights (see group headers and Methodology):
+          a Privacy 80, a Family 80, a Threats 80 and an Unfiltered 80 measure different things and must not
+          be compared across groups. Unfiltered resolvers are scored from v5 (latency, reliability, DNSSEC,
+          correctness, protocol support); before v5 they were unscored controls.
+        </p>
         <p className="mono" style={{ fontSize: 12, color: "var(--amber)", margin: 0 }}>
           Differences under ~7 points are within measurement noise (daily resampling swings scores by about ±7) at current sample sizes. Click any row for
           details and history &amp; trends. Catalog tests run only via the daily GitHub snapshot.
@@ -527,7 +619,11 @@ export function LeaderboardView({
         <div className="panel-header">
           <h2>
             Latency comparison
-            <span className="section-sub">cached median · solid = median, faint = p95 · informational (0 pts)</span>
+            <span className="section-sub">
+              cached median · solid = median, faint = p95 · scored on the unfiltered track (30 pts),
+              informational for the blocking tracks · measured from the GitHub Actions runner, so treat
+              absolute values as vantage-specific
+            </span>
           </h2>
         </div>
 

@@ -1,26 +1,58 @@
 import { Fragment, useMemo, useState } from "react";
 import type { DiffCategory, Provider, Run, RunDetail } from "../../../shared/types";
 import {
+  adultCounts,
   CATEGORIES,
+  categoryLabel,
   catScore,
+  correctnessCounts,
   DETAIL_LABELS,
   dnssecLabel,
   fmtTime,
   GROUP_ORDER,
   groupHeader,
+  groupTrackFor,
   latencyBand,
+  leaderboardGroupOf,
   pct,
+  phishingCounts,
+  protocolPoints,
   rcodeName,
   runBandLabel,
   scoreLabel,
   scoringEra,
   sourceLabel,
+  subscoreMaxima,
+  trackLabel,
   wilson,
 } from "../format";
 import { LatencyBandChip, ScoreBadge, StatusBadges } from "./RunPrimitives";
 import { TrendsChart } from "./TrendsChart";
 
 const BATCH_GAP_MS = 60 * 60 * 1000;
+
+/**
+ * Per-domain detail categories. v5 adds adult / phishing / correctness
+ * sections; they are read defensively (absent on pre-v5 runs, and possibly
+ * absent from the shared RunDetail type until the backend slice lands), so
+ * sections render only when the run actually carries them.
+ */
+type DetailEntryLike = { domain: string; status: string; source?: string; rcode?: number; canaryRcode?: number | null };
+
+function detailEntries(detail: RunDetail, cat: string): DetailEntryLike[] {
+  const rec = detail as unknown as Record<string, DetailEntryLike[] | undefined>;
+  return rec[cat] ?? [];
+}
+
+function detailLabelFor(cat: string, run: Run | undefined): string {
+  if (cat === "malware" && run && run.scoring_version < 5) return "Malware / phishing (combined)";
+  return DETAIL_LABELS[cat] ?? cat;
+}
+
+/** Correctness probes pass/fail rather than block/allow. */
+function isCorrectnessPass(status: string): boolean {
+  return status === "nxdomain" || status === "nxdomain" || status === "passed" || status === "correct" || status === "allowed";
+}
 
 interface RunBatch {
   id: string;
@@ -136,14 +168,17 @@ export function HistoryView({
   onDeleteRun,
 }: HistoryViewProps) {
   const [expandedBatches, setExpandedBatches] = useState<Record<string, boolean>>({});
-  const groupOfRun = (r: Run): string => providers.find((p) => p.key === r.provider_key)?.group ?? "custom";
+  const groupOfRun = (r: Run): string => {
+    const provider = providers.find((p) => p.key === r.provider_key);
+    return leaderboardGroupOf(provider?.scope ?? r.scope, provider?.group ?? r.group_name ?? "custom");
+  };
 
   const compareRuns = useMemo(
     () =>
       compareIds
         .map((id) => runs.find((r) => r.id === id))
         .filter((r): r is Run => !!r)
-        .sort((a, b) => (GROUP_ORDER[groupOfRun(a)] ?? 3) - (GROUP_ORDER[groupOfRun(b)] ?? 3)),
+        .sort((a, b) => (GROUP_ORDER[groupOfRun(a)] ?? 4) - (GROUP_ORDER[groupOfRun(b)] ?? 4)),
     [compareIds, runs, providers],
   );
   const compareSampleMismatch =
@@ -162,7 +197,7 @@ export function HistoryView({
       else byGroup.set(g, [r]);
     }
     return [...byGroup.entries()]
-      .sort((a, b) => (GROUP_ORDER[a[0]] ?? 3) - (GROUP_ORDER[b[0]] ?? 3))
+      .sort((a, b) => (GROUP_ORDER[a[0]] ?? 4) - (GROUP_ORDER[b[0]] ?? 4))
       .map(([key, items]) => ({ key, header: groupHeader(key), rows: items }));
   };
 
@@ -189,6 +224,13 @@ export function HistoryView({
             <div className="banner banner-amber" role="alert">
               These runs were scored under different formula eras ({compareRuns.map(scoringEra).join(" vs ")}).
               Composite scores are not directly comparable across an era break.
+            </div>
+          )}
+          {new Set(compareRuns.map((r) => groupTrackFor(r.scope, r.group_name))).size > 1 && (
+            <div className="banner banner-amber" role="alert">
+              These runs are on different scoring tracks (
+              {compareRuns.map((r) => `${trackLabel(groupTrackFor(r.scope, r.group_name))} track`).join(" vs ")}).
+              From v5 each group has its own weights, so composite scores are not comparable across tracks.
             </div>
           )}
           {compareSampleMismatch && (
@@ -255,7 +297,11 @@ export function HistoryView({
                 </tr>
                 {CATEGORIES.map((c) => (
                   <tr key={c.key}>
-                    <td style={{ fontFamily: "var(--font-sans)" }}>{c.label}</td>
+                    <td style={{ fontFamily: "var(--font-sans)" }}>
+                      {c.key === "malware" && compareRuns.some((r) => r.scoring_version < 5)
+                        ? "Malware (pre-v5 incl. phishing)"
+                        : categoryLabel(c.key, compareRuns[0])}
+                    </td>
                     {compareRuns.map((r) => {
                       const s = catScore(r, c.key);
                       const p = pct(s.blocked, s.tested);
@@ -263,6 +309,50 @@ export function HistoryView({
                     })}
                   </tr>
                 ))}
+                {(
+                  [
+                    { label: "Adult content", get: adultCounts, preV5: "not scored (pre-v5)" },
+                    { label: "Phishing", get: phishingCounts, preV5: "in malware (pre-v5)" },
+                    { label: "Correctness passed", get: correctnessCounts, preV5: "—" },
+                  ] as const
+                ).map((row) => (
+                  <tr key={row.label}>
+                    <td style={{ fontFamily: "var(--font-sans)" }}>{row.label}</td>
+                    {compareRuns.map((r) => {
+                      const counts = row.get(r);
+                      const p = counts ? pct(counts.blocked, counts.tested) : null;
+                      return (
+                        <td key={r.id}>
+                          {counts && p !== null
+                            ? `${p}% (${counts.blocked}/${counts.tested})`
+                            : r.scoring_version < 5
+                              ? row.preV5
+                              : "—"}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+                <tr>
+                  <td style={{ fontFamily: "var(--font-sans)" }}>Protocol support</td>
+                  {compareRuns.map((r) => {
+                    const proto = protocolPoints(r);
+                    return <td key={r.id}>{proto !== null ? `${proto}/10 (DoH + DoT)` : "—"}</td>;
+                  })}
+                </tr>
+                <tr>
+                  <td style={{ fontFamily: "var(--font-sans)" }}>Sub-scores (Sec / Priv / Perf)</td>
+                  {compareRuns.map((r) => {
+                    const max = subscoreMaxima(r);
+                    const part = (v: number | null, m: number | null) => (m === null ? "n/a" : `${v ?? "—"}/${m}`);
+                    return (
+                      <td key={r.id}>
+                        {part(r.security_score, max.security)} / {part(r.privacy_score, max.privacy)} /{" "}
+                        {part(r.performance_score, max.performance)}
+                      </td>
+                    );
+                  })}
+                </tr>
                 <tr>
                   <td style={{ fontFamily: "var(--font-sans)" }}>Overblocked (T1 / T2)</td>
                   {compareRuns.map((r) => (
@@ -311,13 +401,15 @@ export function HistoryView({
                 .map((c) => (
                   <div key={c.category}>
                     <div className="mono dim" style={{ fontSize: 11, textTransform: "uppercase" }}>
-                      {DETAIL_LABELS[c.category] ?? c.category} · both blocked {c.both_blocked} · both allowed{" "}
+                      {DETAIL_LABELS[c.category] ?? c.category} · both{" "}
+                      {c.category === "correctness" ? "passed" : "blocked"} {c.both_blocked} · both{" "}
+                      {c.category === "correctness" ? "failed" : "allowed"}{" "}
                       {c.both_allowed}
                     </div>
                     {c.only_a.length > 0 && (
                       <div style={{ marginTop: 6 }}>
                         <div className="mono" style={{ fontSize: 11, color: "var(--accent)" }}>
-                          Blocked by A only ({c.only_a.length})
+                          {c.category === "correctness" ? "Passed" : "Blocked"} by A only ({c.only_a.length})
                         </div>
                         <ul className="detail-list">
                           {c.only_a.map((d) => (
@@ -329,7 +421,7 @@ export function HistoryView({
                     {c.only_b.length > 0 && (
                       <div style={{ marginTop: 6 }}>
                         <div className="mono" style={{ fontSize: 11, color: "var(--amber)" }}>
-                          Blocked by B only ({c.only_b.length})
+                          {c.category === "correctness" ? "Passed" : "Blocked"} by B only ({c.only_b.length})
                         </div>
                         <ul className="detail-list">
                           {c.only_b.map((d) => (
@@ -372,25 +464,33 @@ export function HistoryView({
           {detailData?.detail && (
             <>
               <div className="chip-row" style={{ gap: 8 }}>
-                {(Object.keys(detailData.detail) as Array<keyof RunDetail>).map((cat) => {
-                  const entries = detailData.detail?.[cat] ?? [];
+                {Object.keys(detailData.detail).map((cat) => {
+                  const entries = detailEntries(detailData.detail!, cat);
                   if (entries.length === 0 || cat === "dnssec" || cat === "aaaa") return null;
                   const tested = entries.filter((e) => e.status !== "error").length;
-                  const blocked = entries.filter((e) => e.status === "blocked").length;
-                  const p = pct(blocked, tested);
-                  const ci = wilson(blocked, tested);
+                  const hits = entries.filter((e) =>
+                    cat === "correctness" ? isCorrectnessPass(e.status) : e.status === "blocked",
+                  ).length;
+                  const p = pct(hits, tested);
+                  const ci = wilson(hits, tested);
                   return (
                     <span key={cat} className="chip chip-bg">
-                      {DETAIL_LABELS[cat] ?? cat}: <strong style={{ color: "var(--text)", marginLeft: 4 }}>{p === null ? "—" : `${p}%`}</strong>{" "}
+                      {detailLabelFor(cat, runs.find((r) => r.id === detailRunId))}:{" "}
+                      <strong style={{ color: "var(--text)", marginLeft: 4 }}>{p === null ? "—" : `${p}%`}</strong>{" "}
+                      <span className="dim">
+                        {hits}/{tested} {cat === "correctness" ? "passed" : "blocked"}
+                      </span>{" "}
                       {ci ? `(${ci})` : ""}
                     </span>
                   );
                 })}
               </div>
 
-              {detailData.detail.malware.length > 0 && (() => {
+              {(["malware", "phishing"] as const).map((cat) => {
+                const entries = detailEntries(detailData.detail!, cat);
+                if (entries.length === 0) return null;
                 const bySource = new Map<string, { blocked: number; tested: number; errors: number }>();
-                for (const e of detailData.detail.malware) {
+                for (const e of entries) {
                   const key = e.source ?? "__unknown";
                   const cur = bySource.get(key) ?? { blocked: 0, tested: 0, errors: 0 };
                   if (e.status === "error") cur.errors++;
@@ -401,12 +501,13 @@ export function HistoryView({
                   bySource.set(key, cur);
                 }
                 const rows = [...bySource.entries()].sort((a, b) => b[1].tested - a[1].tested);
+                if (rows.length <= 1 && rows[0]?.[0] === "__unknown") return null;
                 return (
-                  <div className="table-wrap" style={{ marginTop: 14 }}>
+                  <div key={cat} className="table-wrap" style={{ marginTop: 14 }}>
                     <table className="data-table" style={{ minWidth: 460 }}>
                       <thead>
                         <tr>
-                          <th>Malware source feed</th>
+                          <th>{cat === "phishing" ? "Phishing" : "Malware"} source feed</th>
                           <th>Blocked</th>
                           <th>Rate</th>
                           <th>95% CI</th>
@@ -433,16 +534,16 @@ export function HistoryView({
                     </table>
                   </div>
                 );
-              })()}
+              })}
 
               <div className="detail-grid">
-                {(Object.keys(detailData.detail) as Array<keyof RunDetail>).map((cat) => {
-                  const entries = detailData.detail?.[cat] ?? [];
+                {Object.keys(detailData.detail).map((cat) => {
+                  const entries = detailEntries(detailData.detail!, cat);
                   if (entries.length === 0) return null;
                   return (
                     <div key={cat}>
                       <div className="mono dim" style={{ fontSize: 11, textTransform: "uppercase" }}>
-                        {DETAIL_LABELS[cat] ?? cat} ({entries.length})
+                        {detailLabelFor(cat, runs.find((r) => r.id === detailRunId))} ({entries.length})
                       </div>
                       <ul className="detail-list">
                         {entries.map((e) => (
@@ -458,9 +559,9 @@ export function HistoryView({
                             <span
                               style={{
                                 color:
-                                  e.status === "blocked"
+                                  e.status === "blocked" || (cat === "correctness" && isCorrectnessPass(e.status))
                                     ? "var(--accent)"
-                                    : e.status === "error"
+                                    : e.status === "error" || e.status === "failed" || e.status === "hijacked"
                                       ? "var(--red)"
                                       : "var(--dim)",
                               }}
@@ -483,14 +584,17 @@ export function HistoryView({
         <div className="banner banner-amber" role="note">
           Scores below span multiple scoring-formula eras (
           {[...new Set(runs.filter((r) => r.score !== null).map(scoringEra))].join(" · ")}). The v3 formula
-          changed on Dec 8, 2026 without a version bump, and v4 changes weights again — scores are not
-          directly comparable across an era break. Each run is labelled with its era.
+          changed on Dec 8, 2026 without a version bump, v4 reweighted the blocking tracks, and v5 splits
+          scoring into four per-group tracks (privacy / family / threats / unfiltered) — scores are not
+          directly comparable across an era break or across tracks. Each run is labelled with its era.
         </div>
       )}
-      {runs.some((r) => r.scope === "Family") && (
+      {runs.some((r) => r.scope === "Family" && r.scoring_version < 5) && (
         <p className="dim" style={{ fontSize: 12, margin: 0 }}>
-          Family-scope resolvers also block adult content and enforce safe search, but are scored on the
-          privacy-track formula — the band does not measure family-filtering quality.
+          Family runs scored before v5 used the privacy-track formula — their bands do not measure
+          family-filtering quality. From v5, Family resolvers are scored on the family track with
+          adult-content blocking measured (25 of 100 points), and unfiltered resolvers are scored on the
+          unfiltered track instead of being unscored controls.
         </p>
       )}
 
@@ -593,8 +697,10 @@ export function HistoryView({
                               <th>When</th>
                               <th>Latency</th>
                               {CATEGORIES.map((c) => (
-                                <th key={c.key}>{c.label}</th>
+                                <th key={c.key}>{c.key === "malware" ? "Malware" : c.label}</th>
                               ))}
+                              <th>Adult</th>
+                              <th>Phishing</th>
                               <th>
                                 <span className="sr-only">Actions</span>
                               </th>
@@ -604,7 +710,7 @@ export function HistoryView({
                             {batchGroups.map((g) => (
                               <Fragment key={g.key}>
                                 <tr className="group-row">
-                                  <td colSpan={10}>{g.header}</td>
+                                  <td colSpan={12}>{g.header}</td>
                                 </tr>
                                 {g.rows.map((r) => {
                                   const checked = compareIds.includes(r.id);
@@ -654,11 +760,43 @@ export function HistoryView({
                                         const s = catScore(r, c.key);
                                         const p = pct(s.blocked, s.tested);
                                         return (
-                                          <td key={c.key} className="mono hb-cat" data-label={c.label} style={{ fontSize: 12 }}>
+                                          <td
+                                            key={c.key}
+                                            className="mono hb-cat"
+                                            data-label={categoryLabel(c.key, r)}
+                                            style={{ fontSize: 12 }}
+                                          >
                                             {p === null ? "—" : `${p}%`}{" "}
                                             <span className="dim">
                                               {s.blocked}/{s.tested}
                                             </span>
+                                          </td>
+                                        );
+                                      })}
+                                      {(
+                                        [
+                                          { label: "Adult", counts: adultCounts(r) },
+                                          { label: "Phishing", counts: phishingCounts(r) },
+                                        ] as const
+                                      ).map(({ label, counts }) => {
+                                        const p = counts ? pct(counts.blocked, counts.tested) : null;
+                                        return (
+                                          <td
+                                            key={label}
+                                            className="mono hb-cat"
+                                            data-label={label}
+                                            style={{ fontSize: 12 }}
+                                          >
+                                            {counts && p !== null ? (
+                                              <>
+                                                {p}%{" "}
+                                                <span className="dim">
+                                                  {counts.blocked}/{counts.tested}
+                                                </span>
+                                              </>
+                                            ) : (
+                                              "—"
+                                            )}
                                           </td>
                                         );
                                       })}

@@ -1,6 +1,16 @@
 import { useMemo, useState } from "react";
 import type { Run } from "../../../shared/types";
-import { fmtTime, pct, runBandLabel, scoreLabel, scoringEra } from "../format";
+import {
+  adultCounts,
+  correctnessCounts,
+  fmtTime,
+  pct,
+  phishingCounts,
+  protocolPoints,
+  runBandLabel,
+  scoreLabel,
+  scoringEra,
+} from "../format";
 
 interface TrendsChartProps {
   runs: Run[];
@@ -74,7 +84,8 @@ export function TrendsChart({ runs, fixedProviderKey, embedded }: TrendsChartPro
   };
 
   // Break the composite-score line at scoring-era changes (v3 pre/post the
-  // 2026-12-08T04:04:18Z formula change, baseline imports, and v4): joining
+  // 2026-12-08T04:04:18Z formula change, baseline imports, v4, and the v5
+  // per-group tracks): joining
   // across a break would draw a fake jump. Raw ads/malware rates stay
   // continuous — they are measurements, not formula outputs.
   const scoreSegments: string[] = [];
@@ -370,6 +381,43 @@ export function TrendsChart({ runs, fixedProviderKey, embedded }: TrendsChartPro
                 </>
               )}
 
+              {(() => {
+                const adult = adultCounts(activeRun);
+                return adult && adult.tested > 0 ? (
+                  <>
+                    <span className="muted">Adult</span>
+                    <span>{fmtStat(adult.blocked, adult.tested)}</span>
+                  </>
+                ) : null;
+              })()}
+
+              {(() => {
+                const phish = phishingCounts(activeRun);
+                return phish && phish.tested > 0 ? (
+                  <>
+                    <span className="muted">Phishing</span>
+                    <span>{fmtStat(phish.blocked, phish.tested)}</span>
+                  </>
+                ) : null;
+              })()}
+
+              {(() => {
+                const correct = correctnessCounts(activeRun);
+                return correct && correct.tested > 0 ? (
+                  <>
+                    <span className="muted">Correctness</span>
+                    <span>{fmtStat(correct.blocked, correct.tested)} passed</span>
+                  </>
+                ) : null;
+              })()}
+
+              {protocolPoints(activeRun) !== null && (
+                <>
+                  <span className="muted">Protocol</span>
+                  <span>{protocolPoints(activeRun)}/10 (DoH + DoT)</span>
+                </>
+              )}
+
               <span className="muted">Latency</span>
               <span>
                 {activeRun.latency_median_ms !== null ? `${activeRun.latency_median_ms.toFixed(1)} ms` : "—"}
@@ -393,7 +441,8 @@ export function TrendsChart({ runs, fixedProviderKey, embedded }: TrendsChartPro
         <p className="dim" style={{ fontSize: 12, margin: "8px 0 0" }}>
           Score line breaks where the scoring formula changed ({erasPresent.join(" → ")}; the v3 formula
           changed 2026-12-08 04:04:18 UTC without a version bump, so earlier Dec 8 runs are still the old
-          formula). Do not read a jump across a break as a resolver getting better or worse.
+          formula, and v5 scores each group on its own track). Do not read a jump across a break as a
+          resolver getting better or worse.
         </p>
       )}
       <div className="chip-row" style={{ marginTop: 8, gap: 12 }}>

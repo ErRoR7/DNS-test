@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { SampleInfo } from "../../../shared/types";
-import { fmtTime, SAMPLE_CAT_LABELS, sourceLabel } from "../format";
+import { fmtTime, SAMPLE_CAT_DESCRIPTIONS, SAMPLE_CAT_LABELS, sourceLabel } from "../format";
 
 interface SamplesViewProps {
   samples: SampleInfo[];
@@ -66,6 +66,11 @@ export function SamplesView({
                 <tr key={s.category}>
                   <td style={{ fontFamily: "var(--font-sans)", fontWeight: 500 }}>
                     {SAMPLE_CAT_LABELS[s.category] ?? s.category}
+                    {SAMPLE_CAT_DESCRIPTIONS[s.category] && (
+                      <div className="dim" style={{ fontSize: 11, fontWeight: 400, maxWidth: 520 }}>
+                        {SAMPLE_CAT_DESCRIPTIONS[s.category]}
+                      </div>
+                    )}
                   </td>
                   <td>{s.valid_domains}</td>
                   <td className="dim">{s.raw_count.toLocaleString()}</td>
@@ -76,6 +81,13 @@ export function SamplesView({
             </tbody>
           </table>
         </div>
+        <p className="dim" style={{ fontSize: 12, margin: "10px 0 0" }}>
+          From scoring v5 the sample set carries separate <strong>Adult content</strong> (HaGeZi NSFW, scored on
+          the family track) and <strong>Phishing</strong> (Phishing.Database / OpenPhish / URLhaus mirror,
+          repartitioned out of the pre-v5 combined malware sample, scored on the threats track) categories.
+          Every test domain — phishing included — is control-validated against the unfiltered controls at
+          sample-build time, so dead domains never inflate a score.
+        </p>
       </section>
 
       {domainsRequested && (
@@ -111,6 +123,11 @@ export function SamplesView({
                         {matching.length} domains
                       </span>
                     </h3>
+                    {SAMPLE_CAT_DESCRIPTIONS[c.category] && (
+                      <p className="dim" style={{ fontSize: 12, margin: "4px 0 0" }}>
+                        {SAMPLE_CAT_DESCRIPTIONS[c.category]}
+                      </p>
+                    )}
                     {matching.length === 0 ? (
                       <p className="dim" style={{ fontSize: 12, margin: "6px 0 0" }}>
                         No matching domains.
