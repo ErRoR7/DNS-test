@@ -1,13 +1,16 @@
 import { describe, expect, it } from "bun:test";
 import { base64UrlEncode, encodeQuery, hasRealA, isSinkhole, parseResponse, QTYPE } from "../../../shared/dnsWire";
-import { bandFor, classify, computeScore, DNSSEC_INVALID, DNSSEC_VALID, trackForScope } from "../../../shared/scoring";
+import { bandFor, classify, computeScore, DNSSEC_INVALID, DNSSEC_VALID, gradeFor, SCORE_BANDS, trackForScope } from "../../../shared/scoring";
 import { CATALOG } from "../data/catalog";
 import {
   activeCompareGroup,
   defaultCompareKeys,
   groupedProvidersForCompare,
   groupedProvidersForTrends,
+  gradeColor,
   leaderboardGroupOf,
+  letterGrade,
+  scoreColor,
   LEADERBOARD_GROUPS,
   selectLatestRuns,
   topGroupCompareKeys,
@@ -64,6 +67,32 @@ describe("Shared DNS wire & scoring parity (client/server)", () => {
     expect(hasRealA({ rcode: 0, ips: ["0.0.0.0"], cnames: [], ede: [], nsid: null })).toBe(false);
     expect(classify({ rcode: 0, ips: ["0.0.0.0"], cnames: [], ede: [], nsid: null }, true)).toBe("blocked");
     expect(bandFor(90)).toBe("Excellent");
+  });
+
+  it("band, grade, and color agree at every threshold edge (68 = Moderate C+, not B)", () => {
+    const cases: Array<[number, string, string]> = [
+      [100, "Excellent", "A+"], [93, "Excellent", "A+"], [92, "Excellent", "A"],
+      [85, "Excellent", "A"], [84, "Strong", "B+"], [78, "Strong", "B+"],
+      [77, "Strong", "B"], [70, "Strong", "B"], [69, "Moderate", "C+"],
+      [68, "Moderate", "C+"], [67, "Moderate", "C+"], [63, "Moderate", "C+"],
+      [62, "Moderate", "C"], [55, "Moderate", "C"], [54, "Limited", "D+"],
+      [48, "Limited", "D+"], [47, "Limited", "D"], [40, "Limited", "D"],
+      [39, "Minimal", "F"], [0, "Minimal", "F"],
+    ];
+    for (const [score, band, grade] of cases) {
+      expect(bandFor(score)).toBe(band);
+      expect(gradeFor(score)).toBe(grade);
+      expect(letterGrade(score)).toBe(grade);
+      // Grade color is the band color — never a different band's color.
+      expect(gradeColor(grade)).toBe(scoreColor(score));
+    }
+    expect(letterGrade(null)).toBeNull();
+    // Table is contiguous and descending, grade letter unique per band.
+    expect(SCORE_BANDS.map((b) => b.min)).toEqual([85, 70, 55, 40, 0]);
+    expect(new Set(SCORE_BANDS.map((b) => b.grade)).size).toBe(SCORE_BANDS.length);
+    for (const b of SCORE_BANDS) {
+      if (b.plusMin !== null) expect(b.plusMin).toBeGreaterThan(b.min);
+    }
   });
 
   it("rejects short DNS wire responses cleanly", () => {

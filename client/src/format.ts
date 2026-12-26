@@ -2,6 +2,7 @@ export { providerIps } from "../../shared/providerIps";
 import {
   bandFor,
   bandLabelFor,
+  gradeFor,
   groupTrackFor as sharedGroupTrackFor,
   SCORING_VERSION,
   scoringEraFor,
@@ -478,7 +479,9 @@ export function runBandLabel(
   // Pre-v5 caveats are era-specific and no longer what shared bandLabelFor
   // produces (it is v5 track-aware), so they are spelled out here: Family
   // was scored on the privacy track with adult filtering unmeasured.
-  const band = run.band ?? bandFor(run.score);
+  // Derive from the score, never the stored band, so label/grade/color
+  // cannot disagree even if a stored band is stale.
+  const band = bandFor(run.score);
   if (run.scope === "Family") {
     return `${band} (Family scope, privacy track — adult-content filtering not scored)`;
   }
@@ -486,23 +489,14 @@ export function runBandLabel(
   return band;
 }
 
+/**
+ * Grade, band, and color all derive from shared SCORE_BANDS — the grade
+ * letter IS the band (Excellent=A … Minimal=F, "+" = upper half), so a
+ * score can never show e.g. Moderate with a B.
+ */
 export function letterGrade(score: number | null): string | null {
   if (score === null) return null;
-  if (score >= 90) return "A+";
-  if (score >= 82) return "A";
-  if (score >= 74) return "B+";
-  if (score >= 66) return "B";
-  if (score >= 55) return "C";
-  if (score >= 40) return "D";
-  return "F";
-}
-
-export function gradeColor(grade: string): string {
-  if (grade.startsWith("A")) return "var(--accent)";
-  if (grade.startsWith("B")) return "var(--mint)";
-  if (grade === "C") return "var(--amber)";
-  if (grade === "D") return "var(--coral)";
-  return "var(--red)";
+  return gradeFor(score);
 }
 
 export function bandColor(band: string | null): string {
@@ -518,6 +512,26 @@ export function bandColor(band: string | null): string {
     default:
       return "var(--red)";
   }
+}
+
+export function gradeColor(grade: string): string {
+  switch (grade.charAt(0)) {
+    case "A":
+      return bandColor("Excellent");
+    case "B":
+      return bandColor("Strong");
+    case "C":
+      return bandColor("Moderate");
+    case "D":
+      return bandColor("Limited");
+    default:
+      return bandColor("Minimal");
+  }
+}
+
+/** Color for a composite score, from its band — use instead of stored band. */
+export function scoreColor(score: number | null): string {
+  return score === null ? "var(--red)" : bandColor(bandFor(score));
 }
 
 export function dnssecLabel(run: Run): string {

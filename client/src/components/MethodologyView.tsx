@@ -243,9 +243,10 @@ export function MethodologyView() {
             informational for the blocking tracks. The Fast/Fair/Slow chips elsewhere are display bands only.
           </li>
           <li>
-            <strong>Bands &amp; grades:</strong> 85–100 Excellent · 70–84 Strong · 55–69 Moderate · 40–54
-            Limited · 0–39 Minimal, on every track. Letter grades (A+ ≥90, A ≥82, B+ ≥74, B ≥66, C ≥55, D ≥40,
-            F &lt;40) are display-only. Wherever a band is shown it carries its track qualifier (e.g.
+            <strong>Bands &amp; grades:</strong> 85–100 Excellent (A) · 70–84 Strong (B) · 55–69 Moderate (C) ·
+            40–54 Limited (D) · 0–39 Minimal (F), on every track. The letter grade is the band — one table
+            drives band, grade, and color — and &ldquo;+&rdquo; marks the upper half of a band (A+ ≥93, B+ ≥78,
+            C+ ≥63, D+ ≥48). Wherever a band is shown it carries its track qualifier (e.g.
             &ldquo;Strong (family track)&rdquo;) because bands are not comparable across groups; pre-v5 runs
             keep their era&apos;s caveats (Family: privacy track, adult-content filtering not scored).
           </li>

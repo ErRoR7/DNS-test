@@ -293,12 +293,38 @@ export interface ScoreResult {
   flags: string[];
 }
 
+/**
+ * Single source of truth for score bands AND letter grades. The grade
+ * letter is the band (Excellent=A, Strong=B, Moderate=C, Limited=D,
+ * Minimal=F); "+" marks the upper half of a band. Band label, grade,
+ * and their colors must all derive from this table — they were once
+ * defined separately (bands 85/70/55/40, grades 90/82/74/66/55/40),
+ * which made 66–69 display as "Moderate" with a green "B".
+ */
+export const SCORE_BANDS = [
+  { min: 85, band: "Excellent", grade: "A", plusMin: 93 },
+  { min: 70, band: "Strong", grade: "B", plusMin: 78 },
+  { min: 55, band: "Moderate", grade: "C", plusMin: 63 },
+  { min: 40, band: "Limited", grade: "D", plusMin: 48 },
+  { min: 0, band: "Minimal", grade: "F", plusMin: null },
+] as const;
+
+export type ScoreBand = (typeof SCORE_BANDS)[number];
+
+export function scoreBandFor(score: number): ScoreBand {
+  for (const b of SCORE_BANDS) {
+    if (score >= b.min) return b;
+  }
+  return SCORE_BANDS[4];
+}
+
 export function bandFor(score: number): string {
-  if (score >= 85) return "Excellent";
-  if (score >= 70) return "Strong";
-  if (score >= 55) return "Moderate";
-  if (score >= 40) return "Limited";
-  return "Minimal";
+  return scoreBandFor(score).band;
+}
+
+export function gradeFor(score: number): string {
+  const b = scoreBandFor(score);
+  return b.plusMin !== null && score >= b.plusMin ? `${b.grade}+` : b.grade;
 }
 
 export function bandLabelFor(score: number, scope?: string, track?: ScoreTrack): string {
