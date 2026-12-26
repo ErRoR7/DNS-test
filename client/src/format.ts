@@ -307,6 +307,44 @@ export function defaultCompareKeys(providers: Provider[], latestByKey: Map<strin
 }
 
 /**
+ * Auto-apply selection for a Compare group heading: the group's top 2
+ * resolvers by latest score (scored first; unscored fill in only when the
+ * group has fewer than 2 scored entries, so the click always yields a
+ * valid 2-column comparison when the group has at least 2 members).
+ */
+export function topGroupCompareKeys(
+  providers: Provider[],
+  latestByKey: Map<string, Run>,
+  groupKey: string,
+): string[] {
+  const section = groupedProvidersForCompare(providers, latestByKey).find((s) => s.key === groupKey);
+  if (!section) return [];
+  const scored = section.providers.filter((p) => latestByKey.get(p.key)?.score != null);
+  const picked = scored.length >= 2 ? scored.slice(0, 2) : section.providers.slice(0, 2);
+  return picked.map((p) => p.key);
+}
+
+/**
+ * Which group (if any) the current Compare selection exactly matches as an
+ * auto-applied top-2. Derived from the selection itself, so manual chip
+ * toggles clear the active-group highlight automatically (or move it, if
+ * the toggles happen to land on another group's top 2).
+ */
+export function activeCompareGroup(
+  providers: Provider[],
+  latestByKey: Map<string, Run>,
+  selectedKeys: string[],
+): string | null {
+  if (selectedKeys.length !== 2) return null;
+  const selected = new Set(selectedKeys);
+  for (const section of groupedProvidersForCompare(providers, latestByKey)) {
+    const top = topGroupCompareKeys(providers, latestByKey, section.key);
+    if (top.length === 2 && top.every((k) => selected.has(k))) return section.key;
+  }
+  return null;
+}
+
+/**
  * Base blocking categories shown for every run. Adult (family) and
  * phishing (threats) are v5 additions rendered where measured — see
  * adultCounts/phishingCounts. Pre-v5, the malware sample combined malware
