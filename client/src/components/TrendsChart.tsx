@@ -149,6 +149,7 @@ export function TrendsChart({ runs, fixedProviderKey, embedded }: TrendsChartPro
       )}
 
       <div className="trends-chart-wrap" onMouseLeave={() => setHoveredIdx(null)}>
+        <div className="trends-svg-scroll">
         <svg viewBox={`0 0 ${width} ${height}`} role="group" aria-label={chartLabel} className="trends-svg">
           {[0, 25, 50, 75, 100].map((tick) => (
             <g key={tick}>
@@ -165,7 +166,7 @@ export function TrendsChart({ runs, fixedProviderKey, embedded }: TrendsChartPro
                 y={yAt(tick) + 4}
                 textAnchor="end"
                 fill="var(--dim)"
-                fontSize="10"
+                fontSize="11"
                 fontFamily="var(--font-mono)"
               >
                 {tick}
@@ -189,7 +190,7 @@ export function TrendsChart({ runs, fixedProviderKey, embedded }: TrendsChartPro
                 strokeDasharray="4 3"
                 strokeOpacity="0.8"
               />
-              <text x={xAt(i) + 4} y={padT + 10} fill="var(--amber)" fontSize="10" fontFamily="var(--font-mono)">
+              <text x={xAt(i) + 4} y={padT + 10} fill="var(--amber)" fontSize="10.5" fontFamily="var(--font-mono)">
                 {era} →
               </text>
             </g>
@@ -225,7 +226,7 @@ export function TrendsChart({ runs, fixedProviderKey, embedded }: TrendsChartPro
                   <circle
                     cx={x}
                     cy={yAt(adsP)}
-                    r={isHovered ? 5 : 2.5}
+                    r={isHovered ? 5.5 : 2.8}
                     fill="var(--amber)"
                     stroke={isHovered ? "var(--bg)" : "none"}
                     strokeWidth={isHovered ? 1.5 : 0}
@@ -236,7 +237,7 @@ export function TrendsChart({ runs, fixedProviderKey, embedded }: TrendsChartPro
                   <circle
                     cx={x}
                     cy={yAt(malP)}
-                    r={isHovered ? 5 : 2.5}
+                    r={isHovered ? 5.5 : 2.8}
                     fill="var(--coral)"
                     stroke={isHovered ? "var(--bg)" : "none"}
                     strokeWidth={isHovered ? 1.5 : 0}
@@ -247,7 +248,7 @@ export function TrendsChart({ runs, fixedProviderKey, embedded }: TrendsChartPro
                   <circle
                     cx={x}
                     cy={yAt(r.score)}
-                    r={isHovered ? 6 : 3.5}
+                    r={isHovered ? 6.5 : 3.8}
                     fill="var(--accent)"
                     stroke={isHovered ? "var(--bg)" : "none"}
                     strokeWidth={isHovered ? 2 : 0}
@@ -260,7 +261,7 @@ export function TrendsChart({ runs, fixedProviderKey, embedded }: TrendsChartPro
                     y={height - 6}
                     textAnchor={i === 0 ? "start" : i === series.length - 1 ? "end" : "middle"}
                     fill="var(--dim)"
-                    fontSize="10"
+                    fontSize="11"
                     fontFamily="var(--font-mono)"
                     pointerEvents="none"
                   >
@@ -286,6 +287,7 @@ export function TrendsChart({ runs, fixedProviderKey, embedded }: TrendsChartPro
             );
           })}
         </svg>
+        </div>
 
         {activeRun && (
           <div

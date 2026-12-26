@@ -1211,6 +1211,12 @@ label.btn:focus-within {
   max-width: 680px;
 }
 
+.trends-svg-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
 .trends-svg {
   width: 100%;
   height: auto;
@@ -1232,7 +1238,10 @@ label.btn:focus-within {
   line-height: 1.45;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 680px) {
+  .trends-svg-scroll .trends-svg {
+    min-width: 460px;
+  }
   .trends-tooltip {
     position: static;
     width: 100%;
@@ -1314,19 +1323,29 @@ label.btn:focus-within {
 
 .modal-header {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
+  flex-direction: column;
+  gap: 8px;
   padding: 16px 20px;
   background: var(--bg-elevated);
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
 }
 
+.modal-grab {
+  display: none;
+}
+
+.modal-header-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas: "title actions close";
+  align-items: start;
+  gap: 12px;
+}
+
 .modal-title-group {
+  grid-area: title;
   min-width: 0;
-  flex: 1 1 240px;
 }
 
 .modal-title {
@@ -1335,9 +1354,11 @@ label.btn:focus-within {
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 .modal-actions {
+  grid-area: actions;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1345,15 +1366,19 @@ label.btn:focus-within {
 }
 
 .modal-close {
-  width: 30px;
+  grid-area: close;
+  width: 32px;
+  height: 32px;
   padding: 0;
-  font-size: 18px;
+  font-size: 19px;
   line-height: 1;
+  flex-shrink: 0;
 }
 
 .modal-body {
   padding: 18px 20px 24px;
   overflow-y: auto;
+  overflow-x: hidden;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   display: flex;
@@ -1364,6 +1389,7 @@ label.btn:focus-within {
 .modal-section {
   padding-bottom: 18px;
   border-bottom: 1px solid var(--border);
+  min-width: 0;
 }
 
 .modal-section:last-child {
@@ -1443,30 +1469,161 @@ label.btn:focus-within {
     max-width: none;
     max-height: 92vh;
     max-height: 92dvh;
-    border-radius: var(--radius) var(--radius) 0 0;
+    border-radius: 16px 16px 0 0;
     border-left: none;
     border-right: none;
     border-bottom: none;
   }
   .modal-header {
-    padding: 14px 14px 12px;
+    padding: 8px 14px 12px;
+    gap: 8px;
+  }
+  .modal-grab {
+    display: block;
+    width: 38px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--border-strong);
+    margin: 0 auto 2px;
+  }
+  .modal-header-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "title close"
+      "actions actions";
     gap: 10px;
   }
   .modal-title {
     font-size: 17px;
   }
+  .modal-close {
+    width: 38px;
+    height: 38px;
+    min-height: 38px;
+    font-size: 20px;
+  }
   .modal-actions {
     width: 100%;
-    justify-content: flex-end;
+    gap: 8px;
   }
-  .modal-actions .btn-primary {
-    margin-right: auto;
+  .modal-actions .btn {
+    flex: 1 1 0;
+    min-height: 40px;
+    font-size: 13px;
   }
   .modal-body {
     padding: 14px 14px max(24px, env(safe-area-inset-bottom));
     gap: 16px;
   }
+  /* Wrap long band labels (e.g. Family scope caveat) and long chips cleanly on phones */
+  .modal-dialog .score-inline,
+  .leaderboard-table .score-inline {
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+  .modal-dialog .score-band-label,
+  .leaderboard-table .score-band-label {
+    white-space: normal;
+  }
+  .modal-body .chip {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   .resolver-endpoints {
+    grid-template-columns: 1fr;
+  }
+  .modal-copy-btn {
+    min-height: 32px;
+    padding: 4px 10px;
+    font-size: 12px;
+  }
+  /* Zero-side-scroll cards for historical runs inside the mobile modal */
+  .modal-history-wrap {
+    border: none;
+    background: transparent;
+    overflow-x: visible;
+  }
+  .modal-history-table {
+    min-width: 0 !important;
+    display: block;
+  }
+  .modal-history-table thead {
+    display: none;
+  }
+  .modal-history-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .modal-history-table tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 12px;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg-elevated);
+  }
+  .modal-history-table td {
+    display: block;
+    border: none;
+    padding: 0;
+    min-width: 0;
+  }
+  .modal-history-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    margin-bottom: 2px;
+  }
+  .modal-history-table .mh-when {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px !important;
+    color: var(--text);
+  }
+  .modal-history-table .mh-when::before {
+    display: none;
+  }
+  .modal-history-table .mh-era {
+    grid-column: 1 / -1;
+  }
+  .modal-history-table .mh-era::before {
+    display: none;
+  }
+  .modal-history-table .mh-score {
+    grid-column: 1 / -1;
+  }
+  .modal-history-table .mh-rates {
+    grid-column: 1 / -1;
+  }
+  .modal-history-table .mh-latency {
+    grid-column: 1;
+  }
+  .modal-history-table .mh-dnssec {
+    grid-column: 2;
+  }
+  .modal-history-table .mh-action {
+    grid-column: 1 / -1;
+    text-align: left !important;
+    padding-top: 2px;
+  }
+  .modal-history-table .mh-action .btn {
+    width: 100%;
+    min-height: 36px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 420px) {
+  .modal-body .stats-grid-4 {
     grid-template-columns: 1fr;
   }
 }

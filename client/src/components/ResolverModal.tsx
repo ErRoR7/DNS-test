@@ -46,7 +46,7 @@ function CopyButton({ value, label }: { value: string; label: string }) {
   return (
     <button
       type="button"
-      className="btn btn-xs"
+      className="btn btn-xs modal-copy-btn"
       aria-label={`Copy ${label}`}
       onClick={() => void handleCopy()}
       style={{ flexShrink: 0 }}
@@ -125,38 +125,42 @@ export function ResolverModal({
     >
       <div className="modal-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <div className="modal-header">
-          <div className="modal-title-group">
-            <h2 id={titleId} className="modal-title">
-              {provider?.label || latestRun.label}
-            </h2>
-            <div className="chip-row" style={{ marginTop: 4 }}>
-              <span className="chip">{groupHeader(groupKey)}</span>
-              {provider?.tier && <span className="chip">Tier: {provider.tier}</span>}
-              {latestRun.runner_config_version === "browser" && (
-                <span className="chip chip-accent">LIVE BROWSER</span>
-              )}
-              {job && <JobChip job={job} position={queuePosition} />}
-              {isOlderSnapshot && <span className="chip chip-amber">Older snapshot</span>}
+          <div className="modal-grab" aria-hidden="true" />
+          <div className="modal-header-row">
+            <div className="modal-title-group">
+              <h2 id={titleId} className="modal-title">
+                {provider?.label || latestRun.label}
+              </h2>
+              <div className="chip-row" style={{ marginTop: 4 }}>
+                <span className="chip">{groupHeader(groupKey)}</span>
+                {provider?.tier && <span className="chip">Tier: {provider.tier}</span>}
+                {latestRun.runner_config_version === "browser" && (
+                  <span className="chip chip-accent">LIVE BROWSER</span>
+                )}
+                {job && <JobChip job={job} position={queuePosition} />}
+                {isOlderSnapshot && <span className="chip chip-amber">Older snapshot</span>}
+              </div>
             </div>
-          </div>
 
-          <div className="modal-actions">
-            <button
-              type="button"
-              className="btn btn-sm btn-primary"
-              disabled={!!job}
-              onClick={() => onRerun(latestRun)}
-            >
-              {job ? (job.status === "running" ? "Running…" : "Queued…") : "Re-run"}
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => onInspectRun(latestRun.id)}
-              title="Open per-domain breakdown in History & Trends"
-            >
-              Full detail
-            </button>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                disabled={!!job}
+                onClick={() => onRerun(latestRun)}
+              >
+                {job ? (job.status === "running" ? "Running…" : "Queued…") : "Re-run"}
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => onInspectRun(latestRun.id)}
+                title="Open per-domain breakdown in History & Trends"
+              >
+                Full detail
+              </button>
+            </div>
+
             <button
               ref={closeBtnRef}
               type="button"
@@ -227,8 +231,8 @@ export function ResolverModal({
             <TrendsChart runs={sortedRuns} fixedProviderKey={providerKey} embedded />
 
             {sortedRuns.length > 0 && (
-              <div className="table-wrap" style={{ marginTop: 14 }}>
-                <table className="data-table" style={{ minWidth: 620 }}>
+              <div className="table-wrap modal-history-wrap" style={{ marginTop: 14 }}>
+                <table className="data-table modal-history-table" style={{ minWidth: 620 }}>
                   <thead>
                     <tr>
                       <th>When</th>
@@ -254,41 +258,41 @@ export function ResolverModal({
                           : "Server";
                       return (
                         <tr key={r.id}>
-                          <td className="mono dim" style={{ fontSize: 11, whiteSpace: "nowrap" }}>
-                            {fmtTime(r.created_at)}
+                          <td className="mono dim mh-when" data-label="When" style={{ fontSize: 11 }}>
+                            <span>{fmtTime(r.created_at)}</span>
                             {r.id === latestRun.id && (
                               <span className="chip chip-accent" style={{ marginLeft: 6 }}>
                                 LATEST
                               </span>
                             )}
                           </td>
-                          <td>
+                          <td className="mh-era" data-label="Era / Source">
                             <span className="chip-row">
                               <span className="chip">{scoringEra(r)}</span>
                               <span className="chip chip-bg">{src}</span>
                             </span>
                           </td>
-                          <td>
+                          <td className="mh-score" data-label="Score">
                             {r.score !== null ? (
                               <ScoreBadge run={r} />
                             ) : (
                               <span className="chip">{scoreLabel(r)}</span>
                             )}
                           </td>
-                          <td className="mono" style={{ fontSize: 12, whiteSpace: "nowrap" }}>
+                          <td className="mono mh-rates" data-label="Ads / Trk / Mal" style={{ fontSize: 12 }}>
                             <span>{adsP === null ? "—" : `${adsP}%`}</span>
                             <span className="dim"> / </span>
                             <span>{trkP === null ? "—" : `${trkP}%`}</span>
                             <span className="dim"> / </span>
                             <span>{malP === null ? "—" : `${malP}%`}</span>
                           </td>
-                          <td className="mono" style={{ fontSize: 12, whiteSpace: "nowrap" }}>
+                          <td className="mono mh-latency" data-label="Latency" style={{ fontSize: 12 }}>
                             {r.latency_median_ms !== null ? `${r.latency_median_ms} ms` : "—"}
                           </td>
-                          <td className="mono" style={{ fontSize: 11, whiteSpace: "nowrap" }}>
+                          <td className="mono mh-dnssec" data-label="DNSSEC" style={{ fontSize: 11 }}>
                             {dnssecLabel(r)}
                           </td>
-                          <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                          <td className="mh-action" style={{ textAlign: "right" }}>
                             <button
                               type="button"
                               className="btn btn-xs"
