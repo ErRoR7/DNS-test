@@ -20,6 +20,7 @@ export function TrendsChart({ runs }: TrendsChartProps) {
   }, [runs]);
 
   const [selectedKey, setSelectedKey] = useState<string>("");
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const activeKey = selectedKey || providersWithHistory[0]?.key || "";
 
   const series = useMemo(() => {
@@ -31,7 +32,7 @@ export function TrendsChart({ runs }: TrendsChartProps) {
   if (providersWithHistory.length === 0) return null;
 
   const width = 680;
-  const height = 180;
+  const height = 200;
   const padL = 36;
   const padR = 16;
   const padT = 16;
@@ -56,8 +57,7 @@ export function TrendsChart({ runs }: TrendsChartProps) {
   // Break the composite-score line at scoring-era changes (v3 pre/post the
   // 2026-12-08T04:04:18Z formula change, baseline imports, and v4): joining
   // across a break would draw a fake jump. Raw ads/malware rates stay
-  // continuous — they are measurements,
-  // not formula outputs.
+  // continuous — they are measurements, not formula outputs.
   const scoreSegments: string[] = [];
   {
     let pts: string[] = [];
@@ -91,18 +91,32 @@ export function TrendsChart({ runs }: TrendsChartProps) {
   const adsPath = buildPath((r) => pct(r.ads_blocked, r.ads_tested));
   const malPath = buildPath((r) => pct(r.malware_blocked, r.malware_tested));
 
+  const safeIdx = hoveredIdx !== null && hoveredIdx >= 0 && hoveredIdx < series.length ? hoveredIdx : null;
+  const activeRun = safeIdx !== null ? series[safeIdx]! : null;
+  const activeX = safeIdx !== null ? xAt(safeIdx) : 0;
+  const activePctX = (activeX / width) * 100;
+  const tooltipAlignRight = activePctX > 62;
+
+  const fmtStat = (blocked: number, tested: number) => {
+    const p = pct(blocked, tested);
+    return p === null ? "—" : `${p}% (${blocked}/${tested})`;
+  };
+
   return (
     <section aria-label="Historical trend chart" className="panel">
       <div className="panel-header">
         <h2>
           Historical trends
-          <span className="section-sub">{series.length} runs plotted (0–100 scale)</span>
+          <span className="section-sub">{series.length} runs plotted (0–100 scale) · hover points for details</span>
         </h2>
         <select
           aria-label="Select provider for trend chart"
           className="input"
           value={activeKey}
-          onChange={(e) => setSelectedKey(e.target.value)}
+          onChange={(e) => {
+            setSelectedKey(e.target.value);
+            setHoveredIdx(null);
+          }}
         >
           {providersWithHistory.map((p) => (
             <option key={p.key} value={p.key}>
@@ -112,8 +126,8 @@ export function TrendsChart({ runs }: TrendsChartProps) {
         </select>
       </div>
 
-      <div style={{ overflowX: "auto" }}>
-        <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={chartLabel} style={{ width: "100%", maxWidth: width, height: "auto", display: "block" }}>
+      <div className="trends-chart-wrap" onMouseLeave={() => setHoveredIdx(null)}>
+        <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={chartLabel} className="trends-svg">
           {[0, 25, 50, 75, 100].map((tick) => (
             <g key={tick}>
               <line
@@ -124,7 +138,14 @@ export function TrendsChart({ runs }: TrendsChartProps) {
                 stroke="var(--border)"
                 strokeDasharray={tick === 0 || tick === 100 ? undefined : "3 3"}
               />
-              <text x={padL - 6} y={yAt(tick) + 4} textAnchor="end" fill="var(--dim)" fontSize="10" fontFamily="var(--font-mono)">
+              <text
+                x={padL - 6}
+                y={yAt(tick) + 4}
+                textAnchor="end"
+                fill="var(--dim)"
+                fontSize="10"
+                fontFamily="var(--font-mono)"
+              >
                 {tick}
               </text>
             </g>
@@ -136,7 +157,7 @@ export function TrendsChart({ runs }: TrendsChartProps) {
             <path key={i} d={d} fill="none" stroke="var(--accent)" strokeWidth="2.4" />
           ))}
           {eraBreaks.map(({ r, i, era }) => (
-            <g key={`era-${r.id}`}>
+            <g key={`era-${r.id}`} pointerEvents="none">
               <line
                 x1={xAt(i)}
                 x2={xAt(i)}
@@ -152,28 +173,157 @@ export function TrendsChart({ runs }: TrendsChartProps) {
             </g>
           ))}
 
-          {series.map((r, i) => (
-            <g key={r.id}>
-              {r.score !== null && (
-                <circle cx={xAt(i)} cy={yAt(r.score)} r="3.5" fill="var(--accent)">
-                  <title>{`${fmtTime(r.created_at)} · Score ${r.score} · ${scoringEra(r)}`}</title>
-                </circle>
-              )}
-              {(i === 0 || i === series.length - 1 || i === Math.floor(series.length / 2)) && (
-                <text
-                  x={xAt(i)}
-                  y={height - 6}
-                  textAnchor={i === 0 ? "start" : i === series.length - 1 ? "end" : "middle"}
-                  fill="var(--dim)"
-                  fontSize="10"
-                  fontFamily="var(--font-mono)"
-                >
-                  {fmtTime(r.created_at)}
-                </text>
-              )}
-            </g>
-          ))}
+          {/* Vertical crosshair for the hovered run */}
+          {safeIdx !== null && (
+            <line
+              x1={activeX}
+              x2={activeX}
+              y1={padT}
+              y2={padT + innerH}
+              stroke="var(--border-strong)"
+              strokeWidth="1.2"
+              strokeDasharray="3 3"
+              pointerEvents="none"
+            />
+          )}
+
+          {series.map((r, i) => {
+            const x = xAt(i);
+            const isHovered = i === safeIdx;
+            const adsP = pct(r.ads_blocked, r.ads_tested);
+            const malP = pct(r.malware_blocked, r.malware_tested);
+
+            // Wide invisible hit column spanning halfway to adjacent points
+            const leftX = i === 0 ? padL : (xAt(i - 1) + x) / 2;
+            const rightX = i === series.length - 1 ? width - padR : (x + xAt(i + 1)) / 2;
+
+            return (
+              <g key={r.id}>
+                {adsP !== null && (
+                  <circle
+                    cx={x}
+                    cy={yAt(adsP)}
+                    r={isHovered ? 5 : 2.5}
+                    fill="var(--amber)"
+                    stroke={isHovered ? "var(--bg)" : "none"}
+                    strokeWidth={isHovered ? 1.5 : 0}
+                    pointerEvents="none"
+                  />
+                )}
+                {malP !== null && (
+                  <circle
+                    cx={x}
+                    cy={yAt(malP)}
+                    r={isHovered ? 5 : 2.5}
+                    fill="var(--coral)"
+                    stroke={isHovered ? "var(--bg)" : "none"}
+                    strokeWidth={isHovered ? 1.5 : 0}
+                    pointerEvents="none"
+                  />
+                )}
+                {r.score !== null && (
+                  <circle
+                    cx={x}
+                    cy={yAt(r.score)}
+                    r={isHovered ? 6 : 3.5}
+                    fill="var(--accent)"
+                    stroke={isHovered ? "var(--bg)" : "none"}
+                    strokeWidth={isHovered ? 2 : 0}
+                    pointerEvents="none"
+                  />
+                )}
+                {(i === 0 || i === series.length - 1 || i === Math.floor(series.length / 2)) && (
+                  <text
+                    x={x}
+                    y={height - 6}
+                    textAnchor={i === 0 ? "start" : i === series.length - 1 ? "end" : "middle"}
+                    fill="var(--dim)"
+                    fontSize="10"
+                    fontFamily="var(--font-mono)"
+                    pointerEvents="none"
+                  >
+                    {fmtTime(r.created_at)}
+                  </text>
+                )}
+
+                <rect
+                  x={leftX}
+                  y={padT}
+                  width={Math.max(8, rightX - leftX)}
+                  height={innerH}
+                  fill="transparent"
+                  style={{ cursor: "crosshair" }}
+                  tabIndex={0}
+                  aria-label={`${fmtTime(r.created_at)} · Score ${r.score ?? "N/A"} · ${scoringEra(r)}`}
+                  onMouseEnter={() => setHoveredIdx(i)}
+                  onFocus={() => setHoveredIdx(i)}
+                  onClick={() => setHoveredIdx(i)}
+                />
+              </g>
+            );
+          })}
         </svg>
+
+        {activeRun && (
+          <div
+            className="trends-tooltip"
+            style={{
+              left: tooltipAlignRight
+                ? undefined
+                : `clamp(8px, calc(${activePctX.toFixed(1)}% + 12px), calc(100% - 250px))`,
+              right: tooltipAlignRight
+                ? `clamp(8px, calc(${(100 - activePctX).toFixed(1)}% + 12px), calc(100% - 250px))`
+                : undefined,
+            }}
+            role="status"
+          >
+            <div className="trends-tooltip-head">
+              <strong>{fmtTime(activeRun.created_at)}</strong>
+              <span className="muted small">
+                {scoringEra(activeRun)} · {activeRun.runner_config_version === "browser" ? "Browser" : "Server"}
+              </span>
+            </div>
+            <div className="trends-tooltip-grid">
+              <span style={{ color: "var(--accent)" }}>Score</span>
+              <strong>
+                {activeRun.score !== null
+                  ? `${activeRun.score}${activeRun.band ? ` (${activeRun.band})` : ""}`
+                  : activeRun.score_status}
+              </strong>
+
+              <span style={{ color: "var(--amber)" }}>Ads</span>
+              <span>{fmtStat(activeRun.ads_blocked, activeRun.ads_tested)}</span>
+
+              <span className="muted">Trackers</span>
+              <span>{fmtStat(activeRun.trackers_blocked, activeRun.trackers_tested)}</span>
+
+              <span style={{ color: "var(--coral)" }}>Malware</span>
+              <span>{fmtStat(activeRun.malware_blocked, activeRun.malware_tested)}</span>
+
+              {activeRun.nrd_tested > 0 && (
+                <>
+                  <span className="muted">NRD</span>
+                  <span>{fmtStat(activeRun.nrd_blocked, activeRun.nrd_tested)}</span>
+                </>
+              )}
+
+              <span className="muted">Latency</span>
+              <span>
+                {activeRun.latency_median_ms !== null ? `${activeRun.latency_median_ms.toFixed(1)} ms` : "—"}
+                {activeRun.latency_p95_ms !== null ? ` (p95 ${activeRun.latency_p95_ms.toFixed(1)})` : ""}
+              </span>
+
+              <span className="muted">DNSSEC</span>
+              <span>{activeRun.dnssec_level ?? "—"}</span>
+
+              <span className="muted">Overblock</span>
+              <span>
+                T1 {activeRun.tier1_blocked}/{activeRun.tier1_tested} · T2 {activeRun.tier2_blocked}/
+                {activeRun.tier2_tested}
+              </span>
+            </div>
+          </div>
+        )}
       </div>
 
       {erasPresent.length > 1 && (

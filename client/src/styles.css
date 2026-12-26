@@ -876,3 +876,55 @@ select:focus-visible {
   }
 }
 
+/* Historical trends interactive hover tooltip */
+.trends-chart-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 680px;
+}
+
+.trends-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.trends-tooltip {
+  position: absolute;
+  top: 10px;
+  width: 236px;
+  pointer-events: none;
+  z-index: 10;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.trends-tooltip-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.trends-tooltip-grid {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 10px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.trends-tooltip-grid > :nth-child(even) {
+  text-align: right;
+  color: var(--text);
+}
+
+
