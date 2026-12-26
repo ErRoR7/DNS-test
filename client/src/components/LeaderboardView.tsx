@@ -471,7 +471,9 @@ export function LeaderboardView({
               <div className="lb-group-head">
                 <h2 className="section-title">
                   {g.header}
-                  <span className="section-sub">{rows.length} resolvers · click column headers to sort</span>
+                  <span className="section-sub">
+                    {rows.length} resolvers<span className="hide-mobile"> · click column headers to sort</span>
+                  </span>
                 </h2>
                 {groupProviders.length > 0 && (
                   <button

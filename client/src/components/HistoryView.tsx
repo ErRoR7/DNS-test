@@ -587,8 +587,8 @@ export function HistoryView({
 
                   {isOpen && (
                     <div id={bodyId} className="history-batch-body">
-                      <div className="table-wrap">
-                        <table className="data-table">
+                      <div className="table-wrap history-batch-table-wrap">
+                        <table className="data-table history-batch-table">
                           <thead>
                             <tr>
                               <th>
@@ -617,16 +617,19 @@ export function HistoryView({
                                   const job = jobByKey.get(r.provider_key);
                                   return (
                                     <tr key={r.id}>
-                                      <td>
-                                        <input
-                                          type="checkbox"
-                                          aria-label={`Compare run of ${r.label} from ${fmtTime(r.created_at)}`}
-                                          checked={checked}
-                                          onChange={(e) => onToggleCompare(r.id, e.target.checked)}
-                                          style={{ width: 16, height: 16, accentColor: "var(--accent)" }}
-                                        />
+                                      <td className="hb-check">
+                                        <label className="hb-check-label">
+                                          <input
+                                            type="checkbox"
+                                            aria-label={`Compare run of ${r.label} from ${fmtTime(r.created_at)}`}
+                                            checked={checked}
+                                            onChange={(e) => onToggleCompare(r.id, e.target.checked)}
+                                            style={{ width: 16, height: 16, accentColor: "var(--accent)" }}
+                                          />
+                                          <span className="hb-check-text">Compare</span>
+                                        </label>
                                       </td>
-                                      <td>
+                                      <td className="hb-provider">
                                         <div>
                                           <strong>{r.label}</strong>
                                           {job && (
@@ -639,13 +642,13 @@ export function HistoryView({
                                           <StatusBadges run={r} />
                                         </div>
                                       </td>
-                                      <td>
+                                      <td className="hb-score" data-label="Score">
                                         <ScoreBadge run={r} />
                                       </td>
-                                      <td className="mono dim" style={{ fontSize: 11, whiteSpace: "nowrap" }}>
+                                      <td className="mono dim hb-when" data-label="When" style={{ fontSize: 11, whiteSpace: "nowrap" }}>
                                         {fmtTime(r.created_at)}
                                       </td>
-                                      <td className="mono" style={{ fontSize: 12 }}>
+                                      <td className="mono hb-latency" data-label="Latency" style={{ fontSize: 12 }}>
                                         {r.latency_median_ms !== null ? (
                                           <>
                                             {r.latency_median_ms} ms <LatencyBandChip ms={r.latency_median_ms} />
@@ -663,7 +666,7 @@ export function HistoryView({
                                         const s = catScore(r, c.key);
                                         const p = pct(s.blocked, s.tested);
                                         return (
-                                          <td key={c.key} className="mono" style={{ fontSize: 12 }}>
+                                          <td key={c.key} className="mono hb-cat" data-label={c.label} style={{ fontSize: 12 }}>
                                             {p === null ? "—" : `${p}%`}{" "}
                                             <span className="dim">
                                               {s.blocked}/{s.tested}
@@ -671,8 +674,8 @@ export function HistoryView({
                                           </td>
                                         );
                                       })}
-                                      <td>
-                                        <div style={{ display: "flex", gap: 6 }}>
+                                      <td className="hb-actions">
+                                        <div className="hb-actions-row">
                                           <button
                                             type="button"
                                             className="btn btn-sm"

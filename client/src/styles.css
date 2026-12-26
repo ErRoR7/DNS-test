@@ -376,6 +376,8 @@ select:focus-visible {
 
 .input {
   min-height: 34px;
+  max-width: 100%;
+  min-width: 0;
   padding: 6px 10px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
@@ -1293,11 +1295,13 @@ label.btn:focus-within {
 .modal-backdrop {
   position: fixed;
   inset: 0;
+  margin: 0;
   z-index: 100;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 20px;
+  overscroll-behavior: contain;
   background: rgba(5, 8, 10, 0.72);
   backdrop-filter: blur(4px);
 }
@@ -1780,6 +1784,135 @@ label.btn:focus-within {
   .batch-group-card .btn,
   .untested-row .btn {
     width: 100%;
+  }
+}
+
+/* History batch table desktop helpers & mobile stacked cards */
+.hb-check-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.hb-check-text {
+  display: none;
+}
+
+.hb-actions-row {
+  display: flex;
+  gap: 6px;
+}
+
+@media (max-width: 680px) {
+  .hide-mobile {
+    display: none;
+  }
+  .panel-header > select.input {
+    width: 100%;
+  }
+  .history-batch-table-wrap {
+    overflow-x: visible;
+    background: transparent;
+  }
+  .history-batch-table {
+    min-width: 0;
+    display: block;
+  }
+  .history-batch-table thead {
+    display: none;
+  }
+  .history-batch-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 10px;
+  }
+  .history-batch-table tr.group-row {
+    display: block;
+    border: none;
+    background: transparent;
+    padding: 4px 2px 0;
+  }
+  .history-batch-table tr.group-row td {
+    display: block;
+    background: transparent;
+    padding: 0;
+  }
+  .history-batch-table tr:not(.group-row) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 12px;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg-elevated);
+  }
+  .history-batch-table tr:not(.group-row) td {
+    display: block;
+    border: none;
+    padding: 0;
+    min-width: 0;
+  }
+  .history-batch-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    margin-bottom: 2px;
+  }
+  .history-batch-table .hb-provider {
+    grid-column: 1 / -1;
+    order: 1;
+  }
+  .history-batch-table .hb-check {
+    grid-column: 1 / -1;
+    order: 2;
+  }
+  .history-batch-table .hb-check-text {
+    display: inline;
+    font-size: 12px;
+    color: var(--dim);
+  }
+  .history-batch-table .hb-score {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+  .history-batch-table .score-inline {
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+  .history-batch-table .score-band-label {
+    white-space: normal;
+  }
+  .history-batch-table .hb-when {
+    grid-column: 1;
+    order: 4;
+    white-space: normal !important;
+  }
+  .history-batch-table .hb-latency {
+    grid-column: 2;
+    order: 5;
+  }
+  .history-batch-table .hb-cat {
+    order: 6;
+  }
+  .history-batch-table .hb-actions {
+    grid-column: 1 / -1;
+    order: 7;
+    padding-top: 2px;
+  }
+  .history-batch-table .hb-actions-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .history-batch-table .hb-actions-row .btn {
+    flex: 1 1 0;
+    min-height: 36px;
   }
 }
 

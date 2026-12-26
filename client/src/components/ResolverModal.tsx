@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { Job, Provider, Run } from "../../../shared/types";
 import { dnssecLabel, fmtElapsed, fmtTime, groupHeader, pct, scoreLabel, scoringEra } from "../format";
 import { JobChip, RunStatsBlock, ScoreBadge } from "./RunPrimitives";
@@ -117,7 +118,7 @@ export function ResolverModal({
     latestRun.sample_set_id !== activeSetId &&
     !latestRun.sample_set_id.startsWith("browser-live");
 
-  return (
+  return createPortal(
     <div
       className="modal-backdrop"
       role="presentation"
@@ -349,6 +350,7 @@ export function ResolverModal({
           </section>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
