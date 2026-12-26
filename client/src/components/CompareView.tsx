@@ -3,7 +3,10 @@ import type { Provider, Run } from "../../../shared/types";
 import {
   adultCounts,
   correctnessCounts,
+  defaultCompareKeys,
   groupTrackFor,
+  groupedProvidersForCompare,
+  LEADERBOARD_GROUPS,
   pct as calcPct,
   phishingCounts,
   protocolPoints,
@@ -39,6 +42,7 @@ interface CompareViewProps {
 
 const PRESETS: Array<{ label: string; keys: string[] }> = [
   { label: "Top Privacy", keys: ["controld-p2", "hagezi-pro", "hagezi-ultimate", "x-adguard"] },
+  { label: "Family", keys: ["controld-family", "cloudflare-family", "cleanbrowsing-family", "opendns-familyshield"] },
   { label: "HaGeZi Tiers", keys: ["hagezi-light", "hagezi-normal", "hagezi-pro", "hagezi-ultimate"] },
   { label: "Security-Only", keys: ["quad9", "cloudflare-security", "opendns", "dns4eu"] },
   { label: "Unfiltered", keys: ["cloudflare", "google", "quad9-unfiltered", "controld-p0"] },
@@ -51,15 +55,22 @@ export function CompareView({
   onSelectKeys,
 }: CompareViewProps) {
   const [copied, setCopied] = useState<string | null>(null);
+  const [groupFilter, setGroupFilter] = useState<string>("all");
 
   const effectiveKeys = useMemo(() => {
     const valid = selectedKeys.filter((k) => providers.some((p) => p.key === k));
     if (valid.length >= 2) return valid.slice(0, 4);
-    const defaults = ["controld-p2", "hagezi-pro", "quad9", "cloudflare"].filter((k) =>
-      providers.some((p) => p.key === k),
-    );
-    return defaults.length >= 2 ? defaults : providers.slice(0, 3).map((p) => p.key);
-  }, [selectedKeys, providers]);
+    // No (valid) URL selection: load the top Privacy resolvers by default.
+    return defaultCompareKeys(providers, latestByKey);
+  }, [selectedKeys, providers, latestByKey]);
+
+  const pickerSections = useMemo(
+    () =>
+      groupedProvidersForCompare(providers, latestByKey).filter(
+        (s) => groupFilter === "all" || s.key === groupFilter,
+      ),
+    [providers, latestByKey, groupFilter],
+  );
 
   const cols = useMemo(
     () =>
@@ -108,8 +119,6 @@ export function CompareView({
     c.run ? `${scoringEra(c.run)}|${trackOf(c)}` : null;
   const eraLabel = (c: (typeof cols)[number]): string =>
     c.run ? `Scoring ${scoringEra(c.run)} · ${trackLabel(trackOf(c))} track` : "Not tested";
-  const distinctGroups = new Set(cols.map(groupOf).filter((g) => g !== null));
-  const mixedErasOrTracks = distinctGroups.size > 1;
 
   /**
    * Provider keys holding the best value within their own era+track group.
@@ -183,34 +192,43 @@ export function CompareView({
           </div>
         </div>
 
-        <div className="compare-picker" role="group" aria-label="Resolvers to compare (pick 2 to 4)">
-          {providers.map((p) => {
-            const active = effectiveKeys.includes(p.key);
-            return (
-              <button
-                key={p.key}
-                aria-pressed={active}
-                aria-label={`${active ? "Remove" : "Add"} ${p.label} ${active ? "from" : "to"} comparison`}
-                className={`chip ${active ? "chip-active" : ""}`}
-                onClick={() => toggleKey(p.key)}
-                title={active ? "Remove from comparison" : "Add to comparison (max 4)"}
-              >
-                {p.label}
-              </button>
-            );
-          })}
+        <div className="preset-row" role="group" aria-label="Filter resolvers by group" style={{ marginBottom: 10 }}>
+          {[{ key: "all", header: "All" }, ...LEADERBOARD_GROUPS].map((g) => (
+            <button
+              key={g.key}
+              aria-pressed={groupFilter === g.key}
+              className={`btn btn-sm ${groupFilter === g.key ? "chip-active" : ""}`}
+              onClick={() => setGroupFilter(g.key)}
+            >
+              {g.header}
+            </button>
+          ))}
         </div>
-      </div>
 
-      {mixedErasOrTracks && (
-        <div className="banner banner-amber" role="status">
-          <span>
-            These columns span different scoring eras and/or tracks (see each column header) — scores are not
-            directly comparable across an era or track change. “Best” highlighting is shown only within the same
-            era + track.
-          </span>
-        </div>
-      )}
+        {pickerSections.map((section) => (
+          <div key={section.key} className="compare-picker-group">
+            <h3 className="compare-picker-group-title">{section.header}</h3>
+            <div className="compare-picker" role="group" aria-label={`${section.header} resolvers to compare (pick 2 to 4)`}>
+              {section.providers.map((p) => {
+                const active = effectiveKeys.includes(p.key);
+                const score = latestByKey.get(p.key)?.score;
+                return (
+                  <button
+                    key={p.key}
+                    aria-pressed={active}
+                    aria-label={`${active ? "Remove" : "Add"} ${p.label} ${active ? "from" : "to"} comparison`}
+                    className={`chip ${active ? "chip-active" : ""}`}
+                    onClick={() => toggleKey(p.key)}
+                    title={active ? "Remove from comparison" : "Add to comparison (max 4)"}
+                  >
+                    {p.label}{score != null ? ` \u00b7 ${score}` : ""}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
 
       <div className="card table-wrap">
         <table className="data-table compare-table">

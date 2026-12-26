@@ -7,7 +7,7 @@ import {
   scoringEraFor,
   type ScoreTrack,
 } from "../../shared/scoring";
-import type { Run } from "../../shared/types";
+import type { Provider, Run } from "../../shared/types";
 
 /**
  * Scoring v5 (per-group methodology): four tracks, one per leaderboard
@@ -207,6 +207,60 @@ export const LEADERBOARD_GROUPS = [
 /** Leaderboard section for a provider/run: Family scope wins over catalog group. */
 export function leaderboardGroupOf(scope: string | undefined, group: string): string {
   return scope === "Family" ? "family" : group;
+}
+
+/**
+ * Providers organized for the Compare picker: leaderboard group order
+ * (Privacy, Family, Threat, Unfiltered), ranked within each group by
+ * latest score descending (unscored last, label as tiebreak). Providers
+ * in an unknown catalog group are appended as their own section so none
+ * silently disappear from the picker.
+ */
+export function groupedProvidersForCompare(
+  providers: Provider[],
+  latestByKey: Map<string, Run>,
+): Array<{ key: string; header: string; providers: Provider[] }> {
+  const rank = (a: Provider, b: Provider) => {
+    const sa = latestByKey.get(a.key)?.score ?? null;
+    const sb = latestByKey.get(b.key)?.score ?? null;
+    if (sa !== sb) {
+      if (sa === null) return 1;
+      if (sb === null) return -1;
+      return sb - sa;
+    }
+    return a.label.localeCompare(b.label);
+  };
+  const sections: Array<{ key: string; header: string; providers: Provider[] }> =
+    LEADERBOARD_GROUPS.map((g) => ({
+      key: g.key,
+      header: g.header,
+      providers: providers
+        .filter((p) => leaderboardGroupOf(p.scope, p.group) === g.key)
+        .sort(rank),
+    })).filter((s) => s.providers.length > 0);
+  const known = new Set<string>(LEADERBOARD_GROUPS.map((g) => g.key));
+  const extra = new Map<string, Provider[]>();
+  for (const p of providers) {
+    const g = leaderboardGroupOf(p.scope, p.group);
+    if (!known.has(g)) extra.set(g, [...(extra.get(g) ?? []), p]);
+  }
+  for (const [key, list] of extra) sections.push({ key, header: key, providers: list.sort(rank) });
+  return sections;
+}
+
+/**
+ * Default Compare selection when no URL selection is present: the top
+ * Privacy & Ad Blocking resolvers by latest score (Compare needs at
+ * least 2 columns). Falls back to the top providers overall if Privacy
+ * has fewer than 2 scored entries.
+ */
+export function defaultCompareKeys(providers: Provider[], latestByKey: Map<string, Run>): string[] {
+  const sections = groupedProvidersForCompare(providers, latestByKey);
+  const privacy = sections.find((s) => s.key === "privacy")?.providers ?? [];
+  const scoredPrivacy = privacy.filter((p) => latestByKey.get(p.key)?.score != null);
+  if (scoredPrivacy.length >= 2) return scoredPrivacy.slice(0, 2).map((p) => p.key);
+  const all = sections.flatMap((s) => s.providers);
+  return all.slice(0, Math.min(2, all.length)).map((p) => p.key);
 }
 
 /**

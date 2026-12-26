@@ -825,6 +825,16 @@ select:focus-visible {
   gap: 6px;
 }
 
+.compare-picker-group {
+  margin-top: 12px;
+}
+
+.compare-picker-group-title {
+  font-size: 13px;
+  margin: 0 0 6px;
+  color: var(--muted, inherit);
+}
+
 /* Compare-picker chips are buttons, so they get the larger pill sizing;
    plain .chip (defined with Badges & Chips above) stays a small label. */
 .compare-picker .chip {
