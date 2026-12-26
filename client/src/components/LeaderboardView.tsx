@@ -213,7 +213,7 @@ export function LeaderboardView({
                       </button>
                       {r.runner_config_version === "browser" && (
                         <span className="chip chip-accent" style={{ marginLeft: 6 }}>
-                          LIVE BROWSER
+                          LOCAL
                         </span>
                       )}
                     </div>

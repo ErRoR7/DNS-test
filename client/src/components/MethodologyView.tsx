@@ -76,9 +76,7 @@ export function MethodologyView() {
             shortfall stays visible. A core category below its minimum withholds the score (incomplete). Historical
             browser/My-DNS quick runs (imported or previously saved locally) use the same v4 formula with smaller
             explicit sample gates and are always flagged partial (small sample); catalog tests run only via the daily
-            GitHub snapshot. “Test my current DNS” is a browser probe-through: no-cors fetch outcomes via your
-            current resolver, inferred as allowed/likely-blocked (timeouts inconclusive), DNSSEC unmeasured —
-            same v4 formula, partial, not directly comparable. Imported Dec 3 baseline runs are partial historical counts with no composite
+            GitHub snapshot. Imported Dec 3 baseline runs are partial historical counts with no composite
             score and are labeled as their own era.
           </li>
           <li>

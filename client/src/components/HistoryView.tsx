@@ -561,7 +561,7 @@ export function HistoryView({
                       <span className="chip chip-bg">
                         {batch.runs.length} run{batch.runs.length === 1 ? "" : "s"}
                       </span>
-                      {batch.hasBrowser && <span className="chip chip-accent">LIVE BROWSER</span>}
+                      {batch.hasBrowser && <span className="chip chip-accent">LOCAL</span>}
                       {batch.eras.map((era) => (
                         <span key={era} className="chip">
                           {era}

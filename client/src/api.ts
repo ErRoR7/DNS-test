@@ -1,15 +1,10 @@
 import type { ActionMap, Run, SharedActionName } from "../../shared/types";
 import {
-  deleteLocalCustomProvider,
   deleteLocalRun,
   diffLocalRuns,
-  getBrowserSampleDomains,
-  getLocalCustomProviders,
   getLocalRunDetail,
   getLocalRuns,
-  saveLocalCustomProvider,
-  validateBrowserProvider,
-} from "./browserRunner";
+} from "./localRuns";
 
 export class ApiError extends Error {
   status: number;
@@ -71,7 +66,7 @@ function loadStaticData(): Promise<StaticDataset> {
   return staticDataPromise;
 }
 
-async function browserFallback<K extends SharedActionName>(
+async function staticFallback<K extends SharedActionName>(
   name: K,
   args: ActionMap[K]["req"],
   originalError: unknown,
@@ -92,16 +87,12 @@ async function browserFallback<K extends SharedActionName>(
     case "getSampleInfo":
       return (data.getSampleInfo ?? { samples: [], sample_set_id: "", note: null }) as ActionMap[K]["res"];
     case "getSampleDomains": {
-      // Prefer the daily snapshot's real validated domains (exported capped
-      // by the snapshot workflow); older data.json files lack them, so fall
-      // back to the curated browser set until the next daily snapshot.
+      // Daily snapshot's real validated domains, exported capped by the
+      // snapshot workflow; older data.json files lack them.
       const exported = data.getSampleDomains as
         | { sample_set_id?: string; categories?: Array<{ category: string; domains: unknown[] }> }
         | undefined;
-      if (exported?.categories?.some((c) => Array.isArray(c.domains) && c.domains.length > 0)) {
-        return exported as ActionMap[K]["res"];
-      }
-      return getBrowserSampleDomains() as ActionMap[K]["res"];
+      return (exported ?? { sample_set_id: "", categories: [] }) as ActionMap[K]["res"];
     }
     case "listRuns": {
       const local = getLocalRuns();
@@ -109,23 +100,6 @@ async function browserFallback<K extends SharedActionName>(
         (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
       );
       return { runs: merged } as ActionMap[K]["res"];
-    }
-    case "validateProvider": {
-      const a = args as ActionMap["validateProvider"]["req"];
-      return (await validateBrowserProvider(a.dohUrl)) as ActionMap[K]["res"];
-    }
-    case "listCustomProviders":
-      return { providers: getLocalCustomProviders() } as ActionMap[K]["res"];
-    case "saveCustomProvider": {
-      const a = args as ActionMap["saveCustomProvider"]["req"];
-      const check = await validateBrowserProvider(a.dohUrl);
-      if (!check.ok) throw new Error(check.message);
-      return { id: saveLocalCustomProvider(a.label, a.dohUrl) } as ActionMap[K]["res"];
-    }
-    case "deleteCustomProvider": {
-      const a = args as ActionMap["deleteCustomProvider"]["req"];
-      deleteLocalCustomProvider(a.id);
-      return { ok: true } as ActionMap[K]["res"];
     }
     case "deleteRun": {
       const a = args as ActionMap["deleteRun"]["req"];
@@ -143,11 +117,11 @@ async function browserFallback<K extends SharedActionName>(
     }
     case "probeProtocols":
       throw new Error(
-        "Raw TCP/53 and DoT/853 socket probes require the local server (`bun run start`); browsers only allow HTTPS (DoH).",
+        "Raw TCP/53 and DoT/853 socket probes require the local server (`bun run start`).",
       );
     case "refreshSamples":
       throw new Error(
-        "Refreshing live phishing/NRD feeds happens in the daily GitHub snapshot workflow, not from the browser.",
+        "Refreshing live phishing/NRD feeds happens in the daily GitHub snapshot workflow.",
       );
     default:
       throw originalError;
@@ -242,7 +216,7 @@ async function callAction<K extends SharedActionName>(
   tokenAttempts = 0,
 ): Promise<ActionMap[K]["res"]> {
   if (staticModeDetected) {
-    return browserFallback(name, args, new Error("Static browser mode"));
+    return staticFallback(name, args, new Error("Static snapshot mode"));
   }
 
   const guarded = GUARDED_ACTIONS.has(name);
@@ -259,7 +233,7 @@ async function callAction<K extends SharedActionName>(
       body: JSON.stringify(args ?? {}),
     });
   } catch (networkErr) {
-    return browserFallback(name, args, networkErr);
+    return staticFallback(name, args, networkErr);
   }
 
   if (res.status === 401 && guarded) {
@@ -299,13 +273,13 @@ async function callAction<K extends SharedActionName>(
       throw new ApiError(msg, res.status);
     }
     if (res.status === 404 || res.status === 405 || res.status === 501) {
-      return browserFallback(name, args, new ApiError(`HTTP ${res.status}`, res.status));
+      return staticFallback(name, args, new ApiError(`HTTP ${res.status}`, res.status));
     }
     throw new ApiError(`Action ${name} failed (HTTP ${res.status})`, res.status);
   }
 
   if (!isJson) {
-    return browserFallback(name, args, new ApiError("Non-JSON response from server", res.status));
+    return staticFallback(name, args, new ApiError("Non-JSON response from server", res.status));
   }
 
   return (await res.json()) as ActionMap[K]["res"];
