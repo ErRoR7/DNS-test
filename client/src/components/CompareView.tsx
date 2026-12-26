@@ -390,9 +390,28 @@ export function CompareView({
               <td>IPv4 Addresses</td>
               {cols.map(({ provider }) => (
                 <td key={provider.key}>
-                  <span className="mono small">
-                    {(() => { const { primary, secondary } = providerIps(provider); return primary ? (secondary ? `${primary} (primary) · ${secondary} (secondary)` : primary) : "—"; })()}
-                  </span>
+                  {(() => {
+                    const { primary, secondary } = providerIps(provider);
+                    const rows = [
+                      { label: "Primary", value: primary },
+                      { label: "Secondary", value: secondary },
+                    ].filter((r) => r.value);
+                    if (rows.length === 0) return <span className="mono small">—</span>;
+                    return rows.map((r) => (
+                      <div key={r.label} style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                        <span className="mono small">
+                          {r.label}: {r.value}
+                        </span>
+                        <button
+                          className="btn btn-xs"
+                          aria-label={`Copy ${r.label} IP for ${provider.label}`}
+                          onClick={() => copyVal(`ip:${provider.key}:${r.label}`, r.value!)}
+                        >
+                          {copied === `ip:${provider.key}:${r.label}` ? "Copied!" : "Copy"}
+                        </button>
+                      </div>
+                    ));
+                  })()}
                 </td>
               ))}
             </tr>

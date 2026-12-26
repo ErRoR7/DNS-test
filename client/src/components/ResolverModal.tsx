@@ -105,8 +105,10 @@ export function ResolverModal({
   const endpoints = [
     { label: "DoH URL", value: dohUrl },
     { label: "DoT hostname", value: dotHost },
-    { label: "Primary IP", value: primaryIp ?? "" },
-    { label: "Secondary IP", value: secondaryIp ?? "" },
+  ].filter((e) => hasRealValue(e.value));
+  const ipRows = [
+    { label: "Primary", value: primaryIp ?? "" },
+    { label: "Secondary", value: secondaryIp ?? "" },
   ].filter((e) => hasRealValue(e.value));
 
   const isOlderSnapshot =
@@ -166,7 +168,7 @@ export function ResolverModal({
 
         <div className="modal-body">
           {/* Resolver description & setup endpoints */}
-          {(provider?.note || endpoints.length > 0 || latestRun.sample_set_id) && (
+          {(provider?.note || endpoints.length > 0 || ipRows.length > 0 || latestRun.sample_set_id) && (
             <section className="modal-section" aria-label="Resolver details">
               <h3 className="modal-section-title">Resolver Details</h3>
               {provider?.note && (
@@ -175,7 +177,7 @@ export function ResolverModal({
                 </p>
               )}
 
-              {endpoints.length > 0 && (
+              {(endpoints.length > 0 || ipRows.length > 0) && (
                 <div className="resolver-endpoints">
                   {endpoints.map((ep) => (
                     <div key={ep.label} className="endpoint-item">
@@ -186,6 +188,20 @@ export function ResolverModal({
                       </div>
                     </div>
                   ))}
+                  {ipRows.length > 0 && (
+                    <div className="endpoint-item">
+                      <span className="endpoint-label">IP Addresses</span>
+                      {ipRows.map((ip) => (
+                        <div key={ip.label} className="endpoint-value-row">
+                          <span className="endpoint-value">
+                            <span className="dim">{ip.label}: </span>
+                            <code>{ip.value}</code>
+                          </span>
+                          <CopyButton value={ip.value} label={`${ip.label} IP`} />
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
 
