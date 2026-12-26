@@ -847,14 +847,91 @@ select:focus-visible {
   color: var(--amber);
 }
 
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+}
+
+.score-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+}
+
+.score-good {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-dim);
+}
+
+.score-warn {
+  color: var(--amber);
+  border-color: var(--amber);
+  background: var(--amber-dim);
+}
+
+.score-bad {
+  color: var(--red);
+  border-color: var(--red);
+  background: var(--red-dim);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--dim);
+}
+
+.badge-good {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-dim);
+}
+
+.badge-warn {
+  color: var(--amber);
+  border-color: var(--amber);
+  background: var(--amber-dim);
+}
+
+.badge-bad {
+  color: var(--red);
+  border-color: var(--red);
+  background: var(--red-dim);
+}
+
+label.btn:has(:focus-visible),
+label.btn:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 /* Mobile responsive layout */
 @media (max-width: 720px) {
-  .topbar-inner {
+  .header-inner {
+    padding: 10px 12px 0;
+  }
+  .header-row {
     flex-direction: column;
     align-items: stretch;
     gap: 10px;
   }
-  .topbar-actions {
+  .header-actions {
     flex-wrap: wrap;
   }
   .tab-nav {

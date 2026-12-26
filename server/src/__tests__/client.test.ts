@@ -2,6 +2,8 @@ import { describe, expect, it } from "bun:test";
 import { base64UrlEncode, encodeQuery, hasRealA, isSinkhole, parseResponse, QTYPE } from "../../../shared/dnsWire";
 import { bandFor, classify, computeScore, DNSSEC_INVALID, DNSSEC_VALID, trackForScope } from "../../../shared/scoring";
 import { CATALOG } from "../data/catalog";
+import { ipv4Blocked, ClientError } from "../security/ssrf";
+import { parseCustomDnsAddress } from "../runner/customDns";
 
 describe("Shared DNS wire & scoring parity (client/server)", () => {
   it("encodes base64url RFC 8484 wire queries without padding", () => {
@@ -66,5 +68,20 @@ describe("Shared DNS wire & scoring parity (client/server)", () => {
     expect(dns4euNoAds?.dohUrl).toBe("https://noads.joindns4.eu/dns-query");
     expect(CATALOG.some((p) => p.key === "x-adguard")).toBe(true);
     expect(CATALOG.some((p) => p.key === "adguard" || p.key === "adguard-family")).toBe(false);
+  });
+
+  it("blocks CGNAT and benchmarking IPs for both literals and DNS-resolved addresses", () => {
+    expect(ipv4Blocked("100.100.100.200", false)).toBe(true);
+    expect(ipv4Blocked("100.64.0.1", false)).toBe(true);
+    expect(ipv4Blocked("198.18.0.1", false)).toBe(true);
+    expect(ipv4Blocked("1.1.1.1", false)).toBe(false);
+  });
+
+  it("handles malformed https:// URLs with ClientError and parses tls://[ipv6]:853", () => {
+    expect(() => parseCustomDnsAddress("https://")).toThrow(ClientError);
+    const v6 = parseCustomDnsAddress("tls://[2606:4700:4700::1111]:853");
+    expect(v6.protocol).toBe("dot");
+    expect(v6.host).toBe("2606:4700:4700::1111");
+    expect(v6.port).toBe(853);
   });
 });

@@ -369,6 +369,7 @@ export const Actions = {
         });
         enqueued++;
       }
+      if (enqueued > 0) emitEvent("queue");
       ensureWorkersRunning(db);
       return { enqueued, skipped_duplicates: skipped, sample_set_id: setId };
     },
@@ -517,7 +518,10 @@ export const Actions = {
         .set({ status: "cancelled", phase: "Cancelled", finishedAt: new Date() })
         .where(and(eq(schema.testJobs.id, args.jobId), eq(schema.testJobs.status, "queued")))
         .returning({ id: schema.testJobs.id });
-      if (updated.length > 0) return { ok: true, message: "Removed from the queue." };
+      if (updated.length > 0) {
+        emitEvent("queue");
+        return { ok: true, message: "Removed from the queue." };
+      }
       const rows = await db.select().from(schema.testJobs).where(eq(schema.testJobs.id, args.jobId)).limit(1);
       const job = rows[0];
       if (!job) return { ok: false, message: "Job not found." };
@@ -669,6 +673,7 @@ export const Actions = {
     response: z.object({ ok: z.literal(true) }),
     async handler(db, args) {
       await db.delete(schema.testRuns).where(eq(schema.testRuns.id, args.runId));
+      emitEvent("runs");
       return { ok: true as const };
     },
   }),
@@ -796,6 +801,7 @@ export const Actions = {
         });
         imported++;
       }
+      if (imported > 0) emitEvent("runs");
       return { imported };
     },
   }),

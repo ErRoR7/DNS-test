@@ -734,9 +734,11 @@ async function buildSamples(): Promise<SampleSet[]> {
 export async function refreshSampleSets(db: AppDb): Promise<SampleSet[]> {
   if (refreshInFlight) return refreshInFlight;
   refreshInFlight = (async () => {
-    await assertControlsHealthy();
-    sampleBuildsInFlight++;
+    let incremented = false;
     try {
+      await assertControlsHealthy();
+      sampleBuildsInFlight++;
+      incremented = true;
       const built = await buildSamples();
       const previous = (await loadSnapshot(db, await currentSampleSetId(db))) ?? (await loadLegacySamples(db));
       const merged = mergeSampleSets(previous, built);
@@ -801,7 +803,7 @@ export async function refreshSampleSets(db: AppDb): Promise<SampleSet[]> {
 
       return sets.map((s) => ({ ...s }));
     } finally {
-      sampleBuildsInFlight--;
+      if (incremented) sampleBuildsInFlight--;
       refreshInFlight = null;
     }
   })();

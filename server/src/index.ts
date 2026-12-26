@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { extname, join, normalize, resolve } from "node:path";
 import { ZodError } from "zod";
 import { Actions, type ActionName } from "./actions";
@@ -44,6 +44,7 @@ const MIME_TYPES: Record<string, string> = {
   ".mjs": "application/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".json": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".webp": "image/webp",
@@ -111,15 +112,23 @@ function guardAction(req: Request, ip: string, name: string): Response | null {
   return null;
 }
 
+const HASHED_ASSET_RE = /^\/assets\/.+-[a-z0-9]{6,}\.(js|css)$/i;
+
 function serveStatic(pathname: string): Response {
   const safePath = normalize(pathname).replace(/^(\.\.(\/|\\|$))+/, "");
   const distFile = join(CLIENT_DIST, safePath === "/" ? "index.html" : safePath);
-  if (distFile.startsWith(CLIENT_DIST) && existsSync(distFile)) {
+  const insideDist = distFile === CLIENT_DIST || distFile.startsWith(`${CLIENT_DIST}/`);
+  if (insideDist && existsSync(distFile) && statSync(distFile).isFile()) {
     const ext = extname(distFile);
+    const cacheControl = HASHED_ASSET_RE.test(safePath)
+      ? "public, max-age=31536000, immutable"
+      : safePath.startsWith("/assets/")
+        ? "public, max-age=3600"
+        : undefined;
     return new Response(Bun.file(distFile), {
       headers: withSecurityHeaders({
         "content-type": MIME_TYPES[ext] ?? "application/octet-stream",
-        ...(safePath.startsWith("/assets/") ? { "cache-control": "public, max-age=31536000, immutable" } : {}),
+        ...(cacheControl ? { "cache-control": cacheControl } : {}),
       }),
     });
   }
@@ -127,7 +136,7 @@ function serveStatic(pathname: string): Response {
   // Serve root data.json if requested directly
   if (pathname === "/data.json") {
     const rootData = resolve(process.cwd(), "data.json");
-    if (existsSync(rootData)) {
+    if (existsSync(rootData) && statSync(rootData).isFile()) {
       return new Response(Bun.file(rootData), {
         headers: withSecurityHeaders({ "content-type": "application/json; charset=utf-8" }),
       });
@@ -258,21 +267,32 @@ export function startServer() {
 
       // Backwards-compatible RPC endpoint: POST /actions with { action, args }
       if (url.pathname === "/actions" && req.method === "POST") {
-        let body: { action?: string; args?: unknown };
+        const preLimit = actionLimiter.check(ip);
+        if (!preLimit.allowed) return rateLimited(preLimit.retryAfterMs);
+        let parsed: unknown;
         try {
           const text = await readBodyCapped(req, MAX_BODY_BYTES);
-          body = JSON.parse(text) as { action?: string; args?: unknown };
+          parsed = JSON.parse(text);
         } catch (err) {
           if (err instanceof BodyTooLargeError) {
             return jsonResponse({ error: `Request body too large (max ${MAX_BODY_BYTES} bytes).` }, 413);
           }
           return jsonResponse({ error: "Invalid JSON body" }, 400);
         }
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          return jsonResponse({ error: "Request body must be a JSON object" }, 400);
+        }
+        const body = parsed as { action?: unknown; args?: unknown };
         if (typeof body.action !== "string") {
           return jsonResponse({ error: "Missing action name" }, 400);
         }
-        const blocked = guardAction(req, ip, body.action);
-        if (blocked) return blocked;
+        if (GUARDED_ACTIONS.has(body.action)) {
+          const guarded = guardedLimiter.check(ip);
+          if (!guarded.allowed) return rateLimited(guarded.retryAfterMs);
+          if (API_TOKEN && !tokenMatches(providedToken(req), API_TOKEN)) {
+            return jsonResponse({ error: "Unauthorized — this action requires the DNS_TEST_TOKEN." }, 401);
+          }
+        }
         return handleAction(db, body.action, body.args);
       }
 

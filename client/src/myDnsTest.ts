@@ -1,6 +1,5 @@
 import type { CustomDnsTestResult } from "../../shared/types";
-import { isSinkhole } from "../../shared/dnsWire";
-import { DNSSEC_INVALID, DNSSEC_VALID } from "../../shared/scoring";
+import { classify, DNSSEC_INVALID, DNSSEC_VALID, dnssecLevelFromProbes } from "../../shared/scoring";
 import { browserDohQuery } from "./browserRunner";
 
 export interface IpInfo {
@@ -396,10 +395,10 @@ export async function testCustomDnsInBrowser(rawAddress: string): Promise<Custom
     };
   }
 
-  const queryWire = async (domain: string): Promise<{ rcode: number; ips: string[]; ms: number }> => {
+  const queryWire = async (domain: string) => {
     const t0 = performance.now();
     const ans = await browserDohQuery(input, domain, 1, false, 1);
-    return { rcode: ans.rcode, ips: ans.ips, ms: performance.now() - t0 };
+    return { ...ans, ms: performance.now() - t0 };
   };
 
   try {
@@ -432,17 +431,13 @@ export async function testCustomDnsInBrowser(rawAddress: string): Promise<Custom
     for (const domain of domains) {
       try {
         const ans = await queryWire(domain);
-        const isBlk =
-          ans.rcode === 3 ||
-          ans.rcode === 5 ||
-          ans.ips.length === 0 ||
-          ans.ips.every(isSinkhole);
-        if (ans.rcode === 2) {
+        const cls = classify(ans, true);
+        if (cls === "error") {
           details.push({ category, domain, status: "error", rcode: ans.rcode });
         } else {
           tested++;
-          if (isBlk) blocked++;
-          details.push({ category, domain, status: isBlk ? "blocked" : "allowed", rcode: ans.rcode });
+          if (cls === "blocked") blocked++;
+          details.push({ category, domain, status: cls, rcode: ans.rcode });
         }
       } catch {
         details.push({ category, domain, status: "error", rcode: null });
@@ -458,30 +453,36 @@ export async function testCustomDnsInBrowser(rawAddress: string): Promise<Custom
   // DNSSEC check
   let validOk = 0;
   let invalidOk = 0;
+  let dnssecErrors = 0;
   for (const d of DNSSEC_VALID) {
     try {
       const ans = await queryWire(d);
-      if (ans.rcode === 0 && ans.ips.length > 0) validOk++;
-      details.push({ category: "dnssec", domain: d, status: ans.rcode === 0 ? "allowed" : "error", rcode: ans.rcode });
+      if (ans.rcode === 0 && ans.ips.length > 0 && !ans.truncated) validOk++;
+      details.push({ category: "dnssec", domain: d, status: ans.rcode === 0 && !ans.truncated ? "allowed" : "error", rcode: ans.rcode });
     } catch {
+      dnssecErrors++;
       details.push({ category: "dnssec", domain: d, status: "error", rcode: null });
     }
   }
   for (const d of DNSSEC_INVALID) {
     try {
       const ans = await queryWire(d);
-      if (ans.rcode === 2) invalidOk++;
-      details.push({ category: "dnssec", domain: d, status: ans.rcode === 2 ? "blocked" : "allowed", rcode: ans.rcode });
+      if (ans.rcode === 2 && !ans.truncated) invalidOk++;
+      details.push({ category: "dnssec", domain: d, status: ans.rcode === 2 && !ans.truncated ? "blocked" : "allowed", rcode: ans.rcode });
     } catch {
+      dnssecErrors++;
       details.push({ category: "dnssec", domain: d, status: "error", rcode: null });
     }
   }
   const dnssecLevel: CustomDnsTestResult["dnssec_level"] =
-    validOk === DNSSEC_VALID.length && invalidOk === DNSSEC_INVALID.length
-      ? "pass"
-      : validOk === DNSSEC_VALID.length && invalidOk === DNSSEC_INVALID.length - 1
-        ? "partial"
-        : "fail";
+    dnssecErrors >= DNSSEC_VALID.length + DNSSEC_INVALID.length
+      ? "unknown"
+      : dnssecLevelFromProbes({
+          validPassed: validOk,
+          validTotal: DNSSEC_VALID.length,
+          invalidPassed: invalidOk,
+          invalidTotal: DNSSEC_INVALID.length,
+        });
 
   const times: number[] = [];
   for (const d of ["google.com", "cloudflare.com", "github.com"]) {

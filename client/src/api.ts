@@ -61,13 +61,18 @@ function staticDataUrl(): string {
 
 function loadStaticData(): Promise<StaticDataset> {
   staticDataPromise ??= (async () => {
-    const res = await fetch(staticDataUrl());
-    if (!res.ok) throw new Error(`data.json: HTTP ${res.status}`);
-    const data: unknown = await res.json();
-    if (data === null || typeof data !== "object" || Array.isArray(data)) {
-      throw new Error("data.json: expected a JSON object keyed by action name");
+    try {
+      const res = await fetch(staticDataUrl());
+      if (!res.ok) throw new Error(`data.json: HTTP ${res.status}`);
+      const data: unknown = await res.json();
+      if (data === null || typeof data !== "object" || Array.isArray(data)) {
+        throw new Error("data.json: expected a JSON object keyed by action name");
+      }
+      return data as StaticDataset;
+    } catch (e) {
+      staticDataPromise = null;
+      throw e;
     }
-    return data as StaticDataset;
   })();
   return staticDataPromise;
 }

@@ -197,7 +197,10 @@ async function attemptDohOnce(
   const ips = (data.Answer ?? [])
     .filter((a) => a.type === qtype && (qtype === 1 || qtype === 28))
     .map((a) => a.data);
-  return { rcode: data.Status as number, truncated: data.TC === true, ips, cnames: [], ede: [], nsid: null };
+  const cnames = (data.Answer ?? [])
+    .filter((a) => a.type === 5)
+    .map((a) => a.data.replace(/\.$/, "").toLowerCase());
+  return { rcode: data.Status as number, truncated: data.TC === true, ips, cnames, ede: [], nsid: null };
 }
 
 export async function browserDohQuery(
@@ -304,15 +307,29 @@ export function clearLocalRuns(): void {
   } catch { /* ignore */ }
 }
 
+let lastLocalId = 0;
+function nextLocalId(): number {
+  lastLocalId = Math.max(Date.now(), lastLocalId + 1);
+  return lastLocalId;
+}
+
+function pruneLocalDetails(keptRuns: Run[], extra?: { id: number; detail: RunDetail }): void {
+  const details = readJson<Record<string, RunDetail>>(LS_DETAILS_KEY, {});
+  if (extra) details[String(extra.id)] = extra.detail;
+  const keep = new Set(keptRuns.map((r) => String(r.id)));
+  const pruned: Record<string, RunDetail> = {};
+  for (const [k, v] of Object.entries(details)) {
+    if (keep.has(k)) pruned[k] = v;
+  }
+  writeJson(LS_DETAILS_KEY, pruned);
+}
+
 /** Saves any run (e.g. Current DNS or Custom DNS check) into localStorage history. */
 export function saveRunLocally(run: Run, detail?: RunDetail): void {
   const existing = getLocalRuns().filter((r) => r.id !== run.id);
-  writeJson(LS_RUNS_KEY, [run, ...existing].slice(0, 200));
-  if (detail) {
-    const details = readJson<Record<string, RunDetail>>(LS_DETAILS_KEY, {});
-    details[String(run.id)] = detail;
-    writeJson(LS_DETAILS_KEY, details);
-  }
+  const kept = [run, ...existing].slice(0, 150);
+  writeJson(LS_RUNS_KEY, kept);
+  pruneLocalDetails(kept, detail ? { id: run.id, detail } : undefined);
   notifyQueue();
 }
 
@@ -971,24 +988,6 @@ function kickBrowserWorkers(): void {
 async function executeBrowserJob(item: BrowserJobInternal): Promise<void> {
   const { job, dohUrl } = item;
   const customList = item.customDomains?.filter((d) => d.includes(".")) ?? [];
-  const batch = await getBrowserSampleBatch();
-
-  const total =
-    1 +
-    batch.ads.length +
-    batch.trackers.length +
-    batch.malware.length +
-    batch.nrd.length +
-    batch.overblock1.length +
-    batch.overblock2.length +
-    DNSSEC_VALID.length +
-    DNSSEC_INVALID.length +
-    customList.length +
-    1 +
-    LATENCY_CACHED_NAMES.length * 2 +
-    6;
-
-  job.queries_total = total;
   let done = 0;
   let lastNotify = 0;
 
@@ -1003,6 +1002,31 @@ async function executeBrowserJob(item: BrowserJobInternal): Promise<void> {
   };
 
   try {
+    let batch: BrowserSampleBatch;
+    try {
+      batch = await getBrowserSampleBatch();
+    } catch (e) {
+      activeBatchPromise = null;
+      throw e;
+    }
+
+    const total =
+      1 +
+      batch.ads.length +
+      batch.trackers.length +
+      batch.malware.length +
+      batch.nrd.length +
+      batch.overblock1.length +
+      batch.overblock2.length +
+      DNSSEC_VALID.length +
+      DNSSEC_INVALID.length +
+      customList.length +
+      1 +
+      LATENCY_CACHED_NAMES.length * 2 +
+      6;
+
+    job.queries_total = total;
+
     // 1. Connectivity + CORS probe
     job.phase = "Checking endpoint";
     notifyQueue();
@@ -1239,7 +1263,7 @@ async function executeBrowserJob(item: BrowserJobInternal): Promise<void> {
     const securityScore = scored.security;
     const privacyScore = scored.privacy;
 
-    const runId = Date.now();
+    const runId = nextLocalId();
     const today = new Date().toISOString().slice(0, 10);
     const run: Run = {
       id: runId,
@@ -1322,10 +1346,9 @@ async function executeBrowserJob(item: BrowserJobInternal): Promise<void> {
     };
 
     const existingRuns = getLocalRuns();
-    writeJson(LS_RUNS_KEY, [run, ...existingRuns].slice(0, 150));
-    const existingDetails = readJson<Record<string, RunDetail>>(LS_DETAILS_KEY, {});
-    existingDetails[String(runId)] = detail;
-    writeJson(LS_DETAILS_KEY, existingDetails);
+    const kept = [run, ...existingRuns].slice(0, 150);
+    writeJson(LS_RUNS_KEY, kept);
+    pruneLocalDetails(kept, { id: runId, detail });
 
     job.status = "complete";
     job.phase = "Done";
@@ -1359,7 +1382,12 @@ export async function lookupDomainInBrowser(
     try {
       const ans = await browserDohQuery(t.dohUrl, domain, qtype);
       const latencyMs = Math.round((performance.now() - t0) * 10) / 10;
-      const status = classify(ans, true);
+      const status =
+        qtype === 5 && ans.rcode === 0 && !ans.truncated && ans.cnames.length > 0 && !ans.ede.includes(18)
+          ? ans.ede.includes(15) || ans.ede.includes(16) || ans.ede.includes(17)
+            ? "blocked"
+            : "allowed"
+          : classify(ans, true);
       return {
         provider_key: t.key,
         label: t.label,
@@ -1369,7 +1397,7 @@ export async function lookupDomainInBrowser(
         rcode: ans.rcode,
         ede: ans.ede,
         ips: ans.ips,
-        cnames: [],
+        cnames: ans.cnames,
         latency_ms: latencyMs,
         error: null,
       };

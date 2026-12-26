@@ -269,15 +269,19 @@ export async function measureLatencySuite(
     if (pop === null && ans.nsid) pop = ans.nsid;
   };
 
-  // 1 — connection setup: first send a throwaway close so the next probe
-  // genuinely opens a fresh socket if a warm keep-alive socket existed,
-  // then time the fresh connection probe.
+  // 1 — connection setup: first send a throwaway Connection: close request so
+  // any warm keep-alive socket from the blocking suites is retired, then time
+  // the next keep-alive probe as the cold TCP+TLS+DoH connect cost (leaving
+  // that new connection warm for the cached probes below).
   let connectMs: number | null = null;
   {
     try {
+      await timedLatencyProbe(dohUrl, "example.com", timeoutMs, {
+        freshConnection: true,
+        pinnedIps,
+      }).catch(() => undefined);
       const { ans, ms } = await timedLatencyProbe(dohUrl, "google.com", timeoutMs, {
         nsid: true,
-        freshConnection: true,
         pinnedIps,
       });
       connectMs = Math.round(ms * 10) / 10;

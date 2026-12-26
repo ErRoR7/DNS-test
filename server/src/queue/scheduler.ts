@@ -360,7 +360,7 @@ async function runOneJob(db: AppDb, job: JobRow, setsCache: Map<string, SampleSe
           status: "failed",
           phase: "Throttled — no score published",
           error:
-            sanitizeDnsError(e) +
+            e.message +
             (willRequeue
               ? " It has been re-queued once at the tail of the queue at reduced speed (3 concurrent / 8 QPS)."
               : " This was already the reduced-speed re-run, so it was not re-queued again."),
@@ -386,12 +386,14 @@ async function runOneJob(db: AppDb, job: JobRow, setsCache: Map<string, SampleSe
       }
       noteJobFinished(target.hostGroup, e.stats);
     } else {
+      const errMsg =
+        e instanceof Error && e.message.startsWith("Run aborted after ") ? e.message : sanitizeDnsError(e);
       await db
         .update(schema.testJobs)
         .set({
           status: "failed",
           phase: "Failed",
-          error: sanitizeDnsError(e),
+          error: errMsg,
           throttleRetries: statsBox.current?.throttleRetries ?? job.throttleRetries,
           finishedAt: new Date(),
           heartbeatAt: new Date(),
@@ -410,22 +412,28 @@ async function runOneJob(db: AppDb, job: JobRow, setsCache: Map<string, SampleSe
 export async function drainQueue(db: AppDb): Promise<{ processed: number; busy: boolean }> {
   const setsCache = new Map<string, SampleSet[]>();
   let processed = 0;
-  let idleWaits = 0;
+  let idleWaitMs = 0;
+  // Wait up to 4 minutes across sample builds or 180s host-group cooldown pauses
+  // so workers do not exit while queued jobs are still waiting to run.
+  const MAX_IDLE_WAIT_MS = 240_000;
   for (;;) {
     await reapStaleJobs(db);
     if (getSampleBuildsInFlight() > 0) {
-      if (++idleWaits > 30) break;
+      if (idleWaitMs >= MAX_IDLE_WAIT_MS) break;
       await sleep(1000);
+      idleWaitMs += 1000;
       continue;
     }
     const pick = await withClaimLock(() => pickAndClaim(db));
     if (!pick.job) {
       if (pick.queueEmpty) break;
-      if (++idleWaits > 30) break;
-      await sleep(Math.min(Math.max(pick.waitMs, 250), 2000));
+      if (idleWaitMs >= MAX_IDLE_WAIT_MS) break;
+      const wait = Math.min(Math.max(pick.waitMs, 250), 2000);
+      await sleep(wait);
+      idleWaitMs += wait;
       continue;
     }
-    idleWaits = 0;
+    idleWaitMs = 0;
     await runOneJob(db, pick.job, setsCache);
     processed++;
   }

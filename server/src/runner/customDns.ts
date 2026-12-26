@@ -33,12 +33,25 @@ export function parseCustomDnsAddress(raw: string): ParsedCustomTarget {
   if (!input) throw new ClientError("Enter a DNS address (DoH URL, DoT hostname, or IP address).");
 
   if (/^https?:\/\//i.test(input)) {
-    const u = new URL(input);
+    let u: URL;
+    try {
+      u = new URL(input);
+    } catch {
+      throw new ClientError("Invalid DoH URL (expected https://host/dns-query).");
+    }
+    if (!u.hostname) throw new ClientError("Invalid DoH URL hostname.");
     return { protocol: "doh", target: input, host: u.hostname, port: 443, dohUrl: input };
   }
 
   if (/^tls:\/\//i.test(input)) {
     const rest = input.slice(6).replace(/\/.*$/, "");
+    const v6Tls = /^\[([0-9a-f:]+)\](?::(\d+))?$/i.exec(rest);
+    if (v6Tls) {
+      const host = v6Tls[1]!;
+      const port = v6Tls[2] ? Number(v6Tls[2]) : 853;
+      if (port !== 853) throw new ClientError("DoT addresses must use port 853 (e.g. tls://dns.quad9.net).");
+      return { protocol: "dot", target: `tls://[${host}]:853`, host, port: 853 };
+    }
     const [host = "", portStr] = rest.split(":");
     const port = portStr ? Number(portStr) : 853;
     if (!host || port !== 853) throw new ClientError("DoT addresses must use port 853 (e.g. tls://dns.quad9.net).");

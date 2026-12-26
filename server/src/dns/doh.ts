@@ -147,9 +147,14 @@ async function fetchBoundedOnce(
   try {
     const res = await fetch(url, { ...init, signal: ctrl.signal, redirect: "manual" });
     if (res.status >= 300 && res.status < 400) {
+      try { await res.body?.cancel(); } catch { /* ignore */ }
       throw new DohError(`HTTP ${res.status} redirect (not followed)`, { kind: "redirect", status: res.status });
     }
-    if (!res.ok) throw httpError(res);
+    if (!res.ok) {
+      const err = httpError(res);
+      try { await res.body?.cancel(); } catch { /* ignore */ }
+      throw err;
+    }
     const bytes = await readBoundedBytes(res, maxBytes, res.status);
     return { status: res.status, bytes };
   } catch (e) {
@@ -198,9 +203,154 @@ async function fetchBounded(
   throw lastErr;
 }
 
+const h2SessionPool = new Map<string, http2.ClientHttp2Session>();
+
+function getH2Session(connectTarget: string, servername: string | undefined, fresh: boolean): http2.ClientHttp2Session {
+  const key = `${connectTarget}|${servername ?? ""}`;
+  if (fresh) {
+    const old = h2SessionPool.get(key);
+    if (old) {
+      h2SessionPool.delete(key);
+      try { old.close(); } catch { /* ignore */ }
+    }
+  } else {
+    const existing = h2SessionPool.get(key);
+    if (existing && !existing.destroyed && !existing.closed) {
+      return existing;
+    }
+    h2SessionPool.delete(key);
+  }
+  const client = http2.connect(connectTarget, servername ? { servername } : undefined);
+  client.setTimeout(15_000, () => {
+    if (h2SessionPool.get(key) === client) h2SessionPool.delete(key);
+    try { client.close(); } catch { /* ignore */ }
+  });
+  client.unref?.();
+  const evict = () => {
+    if (h2SessionPool.get(key) === client) h2SessionPool.delete(key);
+  };
+  client.on("close", evict);
+  client.on("goaway", evict);
+  client.on("error", () => {
+    evict();
+    try { client.destroy(); } catch { /* ignore */ }
+  });
+  h2SessionPool.set(key, client);
+  return client;
+}
+
+function parseH2RetryAfter(raw: string | string[] | undefined): number | undefined {
+  const val = Array.isArray(raw) ? raw[0] : raw;
+  if (!val) return undefined;
+  const secs = Number(val);
+  if (Number.isFinite(secs) && secs >= 0) return Math.round(secs * 1000);
+  const when = Date.parse(val);
+  if (Number.isFinite(when)) return Math.max(0, when - Date.now());
+  return undefined;
+}
+
+async function dohPostHttp2Once(
+  u: URL,
+  pinnedIp: string | undefined,
+  body: Buffer,
+  timeoutMs: number,
+  freshConnection: boolean,
+): Promise<Uint8Array> {
+  const connectTarget = pinnedIp
+    ? `${u.protocol}//${pinnedIp.includes(":") ? `[${pinnedIp}]` : pinnedIp}${u.port ? `:${u.port}` : ""}`
+    : `${u.protocol}//${u.host}`;
+  const servername = pinnedIp ? u.hostname.replace(/^\[|\]$/g, "") : undefined;
+  const client = getH2Session(connectTarget, servername, freshConnection);
+
+  return new Promise<Uint8Array>((resolve, reject) => {
+    let settled = false;
+    let req: http2.ClientHttp2Stream | null = null;
+    const onClientError = (err: Error) => {
+      finish(new DohError(err.message, { kind: "network" }), undefined, true);
+    };
+    const finish = (err?: Error, data?: Uint8Array, killClient = false) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      client.off("error", onClientError);
+      if (err) {
+        try { req?.close(http2.constants.NGHTTP2_CANCEL); } catch { /* ignore */ }
+        if (killClient) {
+          try { client.destroy(); } catch { /* ignore */ }
+        }
+        reject(err);
+      } else {
+        resolve(data!);
+      }
+    };
+
+    const timer = setTimeout(() => {
+      finish(new DohError(`HTTP/2 request timed out after ${timeoutMs}ms`, { kind: "timeout" }), undefined, true);
+    }, timeoutMs);
+
+    client.on("error", onClientError);
+
+    try {
+      req = client.request({
+        ...(pinnedIp ? { ":authority": u.host } : {}),
+        ":method": "POST",
+        ":path": `${u.pathname}${u.search}`,
+        "content-type": "application/dns-message",
+        accept: "application/dns-message",
+        "content-length": String(body.byteLength),
+      });
+    } catch (err) {
+      finish(new DohError(err instanceof Error ? err.message : String(err), { kind: "network" }), undefined, true);
+      return;
+    }
+
+    let status = 0;
+    let retryAfterMs: number | undefined;
+    let rateLimitHeader = false;
+    const chunks: Buffer[] = [];
+    let total = 0;
+
+    req.on("response", (headers) => {
+      status = Number(headers[":status"] ?? 0);
+      retryAfterMs = parseH2RetryAfter(headers["retry-after"]);
+      const rlRem = Array.isArray(headers["x-ratelimit-remaining"])
+        ? headers["x-ratelimit-remaining"][0]
+        : headers["x-ratelimit-remaining"];
+      rateLimitHeader = status === 503 && (retryAfterMs !== undefined || rlRem === "0");
+      if (status >= 300 && status < 400) {
+        finish(new DohError(`HTTP ${status} redirect (not followed)`, { kind: "redirect", status }));
+      }
+    });
+
+    req.on("data", (chunk: Buffer) => {
+      total += chunk.byteLength;
+      if (total > MAX_DOH_RESPONSE_BYTES) {
+        finish(new DohError("DoH HTTP/2 response exceeded 64KB cap", { kind: "oversize", status }));
+        return;
+      }
+      chunks.push(chunk);
+    });
+
+    req.on("end", () => {
+      if (status < 200 || status >= 300) {
+        finish(new DohError(`HTTP ${status}`, { kind: "http", status, retryAfterMs, rateLimitHeader }));
+        return;
+      }
+      finish(undefined, new Uint8Array(Buffer.concat(chunks)));
+    });
+
+    req.on("error", (err) => {
+      finish(new DohError(err.message, { kind: "network" }), undefined, true);
+    });
+
+    req.end(body);
+  });
+}
+
 /**
- * HTTP/2 DoH POST fallback using `node:http2` — unlocks HTTP/2-only DoH
- * resolvers such as Quad9 (`dns.quad9.net`) that reject HTTP/1.1 with 505/reset.
+ * HTTP/2 DoH POST transport using `node:http2` with session reuse — unlocks
+ * HTTP/2-only DoH resolvers such as Quad9 (`dns.quad9.net`) without paying a
+ * cold TCP+TLS+H2 handshake on every query.
  */
 export async function dohPostHttp2(
   url: string,
@@ -210,83 +360,21 @@ export async function dohPostHttp2(
   opts?: DohTransportOpts,
 ): Promise<DnsAnswer> {
   const u = new URL(url);
-  const pinnedIp = opts?.pinnedIps?.[0];
   const body = Buffer.from(encodeQuery(name, qtype, { nsid: opts?.nsid }));
+  const ips: Array<string | undefined> = opts?.pinnedIps && opts.pinnedIps.length > 0 ? opts.pinnedIps : [undefined];
 
-  const bytes = await new Promise<Uint8Array>((resolve, reject) => {
-    let settled = false;
-    // Pinned: connect to the validated IP, SNI + :authority stay the hostname.
-    const connectTarget = pinnedIp
-      ? `${u.protocol}//${pinnedIp.includes(":") ? `[${pinnedIp}]` : pinnedIp}${u.port ? `:${u.port}` : ""}`
-      : `${u.protocol}//${u.host}`;
-    const client = http2.connect(
-      connectTarget,
-      pinnedIp ? { servername: u.hostname.replace(/^\[|\]$/g, "") } : undefined,
-    );
-    const finish = (err?: Error, data?: Uint8Array) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      try {
-        client.close();
-      } catch { /* ignore */ }
-      if (err) reject(err);
-      else resolve(data!);
-    };
-
-    const timer = setTimeout(() => {
-      finish(new DohError(`HTTP/2 request timed out after ${timeoutMs}ms`, { kind: "timeout" }));
-    }, timeoutMs);
-
-    client.on("error", (err) => {
-      finish(new DohError(err.message, { kind: "network" }));
-    });
-
-    const req = client.request({
-      ...(pinnedIp ? { ":authority": u.host } : {}),
-      ":method": "POST",
-      ":path": `${u.pathname}${u.search}`,
-      "content-type": "application/dns-message",
-      accept: "application/dns-message",
-      "content-length": String(body.byteLength),
-    });
-
-    let status = 0;
-    const chunks: Buffer[] = [];
-    let total = 0;
-
-    req.on("response", (headers) => {
-      status = Number(headers[":status"] ?? 0);
-      if (status >= 300 && status < 400) {
-        req.close();
-        finish(new DohError(`HTTP ${status} redirect (not followed)`, { kind: "redirect", status }));
-      }
-    });
-
-    req.on("data", (chunk: Buffer) => {
-      total += chunk.byteLength;
-      if (total > MAX_DOH_RESPONSE_BYTES) {
-        req.close();
-        finish(new DohError("DoH HTTP/2 response exceeded 64KB cap", { kind: "oversize", status }));
-        return;
-      }
-      chunks.push(chunk);
-    });
-
-    req.on("end", () => {
-      if (status < 200 || status >= 300) {
-        finish(new DohError(`HTTP ${status}`, { kind: "http", status }));
-        return;
-      }
-      finish(undefined, new Uint8Array(Buffer.concat(chunks)));
-    });
-
-    req.on("error", (err) => {
-      finish(new DohError(err.message, { kind: "network" }));
-    });
-
-    req.end(body);
-  });
+  let bytes: Uint8Array | null = null;
+  let lastErr: unknown;
+  for (const ip of ips) {
+    try {
+      bytes = await dohPostHttp2Once(u, ip, body, timeoutMs, Boolean(opts?.freshConnection));
+      break;
+    } catch (e) {
+      lastErr = e;
+      if (!(e instanceof DohError) || e.kind !== "network") throw e;
+    }
+  }
+  if (!bytes) throw lastErr;
 
   try {
     return parseResponse(bytes, { id: 0, name, qtype });

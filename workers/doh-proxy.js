@@ -246,7 +246,14 @@ export default {
     if (upstreamResult.kind === "too-large") return jsonError(502, "Upstream DoH response too large");
 
     const outHeaders = new Headers(CORS_HEADERS);
-    if (upstreamResult.contentType) outHeaders.set("content-type", upstreamResult.contentType);
+    outHeaders.set("x-content-type-options", "nosniff");
+    outHeaders.set("content-security-policy", "default-src 'none'; sandbox");
+    const rawCt = (upstreamResult.contentType || "").split(";")[0].trim().toLowerCase();
+    const safeCt =
+      rawCt === "application/dns-message" || rawCt === "application/dns-json" || rawCt === "application/json"
+        ? rawCt
+        : "application/octet-stream";
+    outHeaders.set("content-type", safeCt);
     return new Response(upstreamResult.bytes, { status: upstreamResult.status, headers: outHeaders });
   },
 };

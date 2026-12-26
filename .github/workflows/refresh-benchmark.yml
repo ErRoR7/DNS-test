@@ -81,8 +81,19 @@ jobs:
             exit 0
           fi
           git commit -m "Refresh DNS benchmark snapshot (data.json)"
+          cp data.json /tmp/data.json.new
           for attempt in 1 2 3; do
-            if git pull --rebase --autostash -X theirs origin main && git push origin main; then
+            git fetch origin main
+            if ! git rebase --autostash origin/main; then
+              git rebase --abort || true
+              git reset --hard origin/main
+              cp /tmp/data.json.new data.json
+              git add data.json
+              git commit -m "Refresh DNS benchmark snapshot (data.json)"
+            fi
+            bun -e 'JSON.parse(await Bun.file("data.json").text())'
+            if git push origin main; then
+              rm -f /tmp/data.json.new
               exit 0
             fi
             echo "::warning::Push attempt $attempt failed; retrying"

@@ -1,6 +1,7 @@
 import type { PrivacyCheckResult } from "../../../shared/types";
 import type { ProviderDef } from "../data/catalog";
 import { dohQuery } from "./doh";
+import { sanitizeDnsError } from "./dot";
 
 /**
  * Probes privacy-relevant DNS protocol behaviors on a resolver:
@@ -22,10 +23,10 @@ export async function checkResolverPrivacy(provider: ProviderDef): Promise<Priva
     if (joined) {
       qname_detail = joined;
       if (/HOORAY|minimi[sz]ation is enabled/i.test(joined)) qname_minimization = "pass";
-      else if (/NO|not enabled|disabled/i.test(joined)) qname_minimization = "fail";
+      else if (/\bNO\b|not enabled|disabled/i.test(joined)) qname_minimization = "fail";
     }
   } else {
-    qname_detail = qnameRes.reason instanceof Error ? qnameRes.reason.message : String(qnameRes.reason);
+    qname_detail = sanitizeDnsError(qnameRes.reason);
   }
 
   let ecs_privacy: PrivacyCheckResult["ecs_privacy"] = "unknown";
@@ -38,7 +39,7 @@ export async function checkResolverPrivacy(provider: ProviderDef): Promise<Priva
       ecs_privacy = hasSubnet ? "ecs_sent" : "no_ecs";
     }
   } else {
-    ecs_detail = ecsRes.reason instanceof Error ? ecsRes.reason.message : String(ecsRes.reason);
+    ecs_detail = sanitizeDnsError(ecsRes.reason);
   }
 
   let dnssec_ad_flag: PrivacyCheckResult["dnssec_ad_flag"] = "unknown";
@@ -53,7 +54,7 @@ export async function checkResolverPrivacy(provider: ProviderDef): Promise<Priva
       dnssec_ad_detail = "AD=0 returned for signed domain cloudflare.com";
     }
   } else {
-    dnssec_ad_detail = adRes.reason instanceof Error ? adRes.reason.message : String(adRes.reason);
+    dnssec_ad_detail = sanitizeDnsError(adRes.reason);
   }
 
   return {

@@ -257,7 +257,9 @@ export function App() {
       }
       const rr = rank(r);
       const rc = rank(cur);
-      if (rr > rc || (rr === rc && r.created_at > cur.created_at)) m.set(r.provider_key, r);
+      const tr = Date.parse(r.created_at) || 0;
+      const tc = Date.parse(cur.created_at) || 0;
+      if (rr > rc || (rr === rc && tr > tc)) m.set(r.provider_key, r);
     }
     return m;
   }, [runs]);
@@ -327,6 +329,10 @@ export function App() {
   });
 
   const rerunFromRun = (run: Run) => {
+    if (run.doh_url.startsWith("current-dns://") || run.provider_key === "custom:my-current-dns") {
+      setTab("my-dns");
+      return;
+    }
     if (run.is_custom || run.provider_key.startsWith("custom:")) {
       enqueueMut.mutate({ items: [{ dohUrl: run.doh_url, label: run.label }] });
     } else {
@@ -578,7 +584,11 @@ export function App() {
               <strong>Live browser mode:</strong>{" "}
               {samplesQ.data?.sample_set_id ? (
                 <>
-                  Daily snapshot <code>{samplesQ.data.sample_set_id.slice(3, 13)}</code> loaded.{" "}
+                  Daily snapshot{" "}
+                  <code>
+                    {/\d{4}-\d{2}-\d{2}/.exec(samplesQ.data.sample_set_id)?.[0] ?? samplesQ.data.sample_set_id}
+                  </code>{" "}
+                  loaded.{" "}
                 </>
               ) : null}
               28 of 30 resolvers run directly in your browser and auto-save locally (only OpenDNS requires the daily
@@ -634,7 +644,11 @@ export function App() {
                   const failed = queueJobs.filter((j) => j.status === "failed");
                   if (failed.length > 0) {
                     enqueueMut.mutate({
-                      items: failed.map((j) => ({ providerKey: j.provider_key })),
+                      items: failed.map((j) =>
+                        j.provider_key.startsWith("custom:")
+                          ? { dohUrl: j.provider_key.slice("custom:".length), label: j.label }
+                          : { providerKey: j.provider_key },
+                      ),
                     });
                   }
                 }

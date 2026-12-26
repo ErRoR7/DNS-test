@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { Run } from "../../../shared/types";
-import { fmtTime, pct, scoringEra } from "../format";
+import { fmtTime, pct, runBandLabel, scoreLabel, scoringEra } from "../format";
 
 interface TrendsChartProps {
   runs: Run[];
@@ -127,7 +127,7 @@ export function TrendsChart({ runs }: TrendsChartProps) {
       </div>
 
       <div className="trends-chart-wrap" onMouseLeave={() => setHoveredIdx(null)}>
-        <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={chartLabel} className="trends-svg">
+        <svg viewBox={`0 0 ${width} ${height}`} role="group" aria-label={chartLabel} className="trends-svg">
           {[0, 25, 50, 75, 100].map((tick) => (
             <g key={tick}>
               <line
@@ -254,9 +254,10 @@ export function TrendsChart({ runs }: TrendsChartProps) {
                   fill="transparent"
                   style={{ cursor: "crosshair" }}
                   tabIndex={0}
-                  aria-label={`${fmtTime(r.created_at)} · Score ${r.score ?? "N/A"} · ${scoringEra(r)}`}
+                  aria-label={`${fmtTime(r.created_at)} · Score ${r.score ?? scoreLabel(r)} · ${scoringEra(r)}`}
                   onMouseEnter={() => setHoveredIdx(i)}
                   onFocus={() => setHoveredIdx(i)}
+                  onBlur={() => setHoveredIdx((cur) => (cur === i ? null : cur))}
                   onClick={() => setHoveredIdx(i)}
                 />
               </g>
@@ -287,8 +288,8 @@ export function TrendsChart({ runs }: TrendsChartProps) {
               <span style={{ color: "var(--accent)" }}>Score</span>
               <strong>
                 {activeRun.score !== null
-                  ? `${activeRun.score}${activeRun.band ? ` (${activeRun.band})` : ""}`
-                  : activeRun.score_status}
+                  ? `${activeRun.score}${runBandLabel(activeRun) ? ` (${runBandLabel(activeRun)})` : ""}`
+                  : scoreLabel(activeRun)}
               </strong>
 
               <span style={{ color: "var(--amber)" }}>Ads</span>

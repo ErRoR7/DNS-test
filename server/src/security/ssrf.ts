@@ -43,10 +43,9 @@ export function ipv4Blocked(ip: string, literal: boolean): boolean {
   if (a === 198 && b === 51 && c === 100) return true; // 198.51.100.0/24 TEST-NET-2
   if (a === 203 && b === 0 && c === 113) return true; // 203.0.113.0/24 TEST-NET-3
   if (a >= 224) return true; // multicast + reserved
-  if (literal) {
-    if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT 100.64.0.0/10
-    if (a === 198 && (b === 18 || b === 19)) return true; // benchmarking 198.18.0.0/15
-  }
+  if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT 100.64.0.0/10 (incl. Tailscale / cloud IMDS)
+  if (a === 198 && (b === 18 || b === 19)) return true; // benchmarking 198.18.0.0/15
+  void literal;
   return false;
 }
 

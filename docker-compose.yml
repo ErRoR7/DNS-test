@@ -15,7 +15,7 @@ services:
       - dns_test_data:/data
     read_only: true
     tmpfs:
-      - /tmp
+      - /tmp:size=64m,noexec,nosuid,nodev
     cap_drop:
       - ALL
     security_opt:

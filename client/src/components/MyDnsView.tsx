@@ -330,30 +330,39 @@ export function MyDnsView({ onSaveAndBenchmarkDoh, onSavedRun }: MyDnsViewProps)
                   // old hardcoded 0 did exactly that). Fast failures
                   // (NXDOMAIN/sinkhole/refused) remain blocked observations.
                   const PROBE_TIMEOUT_MS = 2800;
-                  const timedOut = (cat: string) =>
-                    blockingReport.entries.filter(
-                      (e) => e.category === cat && e.ms >= PROBE_TIMEOUT_MS - 50,
-                    ).length;
+                  const isTimeout = (ms: number) => ms >= PROBE_TIMEOUT_MS - 50;
+                  const cleanCat = (cat: "ads" | "trackers" | "malware" | "overblock") => {
+                    const list = blockingReport.entries.filter((e) => e.category === cat);
+                    const errors = list.filter((e) => isTimeout(e.ms)).length;
+                    const answered = list.filter((e) => !isTimeout(e.ms));
+                    const blocked = answered.filter((e) => e.status === "blocked").length;
+                    return { blocked, tested: answered.length, errors, total: list.length };
+                  };
+                  const adsClean = cleanCat("ads");
+                  const trackersClean = cleanCat("trackers");
+                  const malwareClean = cleanCat("malware");
+                  const overblockClean = cleanCat("overblock");
                   const errorRate = scoredErrorRate([
-                    { errors: timedOut("ads"), total: blockingReport.adsTested },
-                    { errors: timedOut("trackers"), total: blockingReport.trackersTested },
-                    { errors: timedOut("malware"), total: blockingReport.malwareTested },
+                    { errors: adsClean.errors, total: adsClean.total },
+                    { errors: trackersClean.errors, total: trackersClean.total },
+                    { errors: malwareClean.errors, total: malwareClean.total },
+                    { errors: overblockClean.errors, total: overblockClean.total },
                   ]);
                   const scored = computeScore({
                     isControl: false,
                     track: "privacy",
                     scope: "All-in-One",
-                    malwareBlocked: blockingReport.malwareBlocked,
-                    malwareTested: blockingReport.malwareTested,
-                    adsBlocked: blockingReport.adsBlocked,
-                    adsTested: blockingReport.adsTested,
-                    trackersBlocked: blockingReport.trackersBlocked,
-                    trackersTested: blockingReport.trackersTested,
+                    malwareBlocked: malwareClean.blocked,
+                    malwareTested: malwareClean.tested,
+                    adsBlocked: adsClean.blocked,
+                    adsTested: adsClean.tested,
+                    trackersBlocked: trackersClean.blocked,
+                    trackersTested: trackersClean.tested,
                     nrdBlocked: 0,
                     nrdTested: 0,
-                    tier1Blocked: blockingReport.overblockBlocked,
+                    tier1Blocked: overblockClean.blocked,
                     tier2Blocked: 0,
-                    overblockTested: blockingReport.overblockTested,
+                    overblockTested: overblockClean.tested,
                     dnssecProbes,
                     dnssecPoints: null,
                     errorRate,
@@ -382,19 +391,19 @@ export function MyDnsView({ onSaveAndBenchmarkDoh, onSavedRun }: MyDnsViewProps)
                     latency_warm_median_ms: null,
                     latency_pop: leakReport?.resolvers[0]?.country ?? null,
                     latency_probe_failures: 0,
-                    ads_blocked: blockingReport.adsBlocked,
-                    ads_tested: blockingReport.adsTested,
-                    trackers_blocked: blockingReport.trackersBlocked,
-                    trackers_tested: blockingReport.trackersTested,
-                    malware_blocked: blockingReport.malwareBlocked,
-                    malware_tested: blockingReport.malwareTested,
+                    ads_blocked: adsClean.blocked,
+                    ads_tested: adsClean.tested,
+                    trackers_blocked: trackersClean.blocked,
+                    trackers_tested: trackersClean.tested,
+                    malware_blocked: malwareClean.blocked,
+                    malware_tested: malwareClean.tested,
                     nrd_blocked: 0,
                     nrd_tested: 0,
-                    tier1_blocked: blockingReport.overblockBlocked,
-                    tier1_tested: blockingReport.overblockTested,
+                    tier1_blocked: overblockClean.blocked,
+                    tier1_tested: overblockClean.tested,
                     tier2_blocked: 0,
                     tier2_tested: 0,
-                    tier1_errors: timedOut("overblock"),
+                    tier1_errors: overblockClean.errors,
                     tier2_errors: 0,
                     churn_note:
                       "Measured directly through your active OS/browser DNS." +
@@ -426,12 +435,13 @@ export function MyDnsView({ onSaveAndBenchmarkDoh, onSavedRun }: MyDnsViewProps)
                     band,
                     scope: "All-in-One",
                     score_status: scored.status,
+                    score_flags: scored.flags,
                     degraded: scored.degraded,
                     custom_blocked: null,
                     custom_tested: null,
                     sample_date: new Date().toISOString().slice(0, 10),
                     sample_set_id: "browser-live",
-                    status: "complete",
+                    status: scored.status === "unreliable" ? "unreliable" : "complete",
                     error: null,
                     created_at: new Date().toISOString(),
                   };
@@ -572,12 +582,16 @@ export function MyDnsView({ onSaveAndBenchmarkDoh, onSavedRun }: MyDnsViewProps)
             className="btn"
             disabled={!isCustomDoh || !customAddr.trim()}
             title="Save DoH endpoint and enqueue full benchmark"
-            onClick={() =>
-              onSaveAndBenchmarkDoh(
-                customLabel.trim() || new URL(customAddr.trim()).hostname,
-                customAddr.trim(),
-              )
-            }
+            onClick={() => {
+              const raw = customAddr.trim();
+              let host = raw;
+              try {
+                host = new URL(raw).hostname || raw;
+              } catch {
+                return;
+              }
+              onSaveAndBenchmarkDoh(customLabel.trim() || host, raw);
+            }}
           >
             Save &amp; full run
           </button>

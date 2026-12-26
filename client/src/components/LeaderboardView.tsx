@@ -272,7 +272,7 @@ export function LeaderboardView({
                     {activeSetId &&
                       r.sample_set_id &&
                       r.sample_set_id !== activeSetId &&
-                      r.sample_set_id !== "browser-live" && (
+                      !r.sample_set_id.startsWith("browser-live") && (
                         <div style={{ color: "var(--amber)", fontSize: 11 }}>older snapshot</div>
                       )}
                   </td>

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { Provider, Run } from "../../../shared/types";
-import { pct as calcPct, runBandLabel, scoringEra } from "../format";
+import { pct as calcPct, runBandLabel, scoreLabel, scoringEra } from "../format";
 import { trackForScope } from "../../../shared/scoring";
 
 function fmtMs(ms: number | null | undefined): string {
@@ -225,7 +225,7 @@ export function CompareView({
                         {run.score} · {runBandLabel(run) ?? "—"}
                       </span>
                     ) : (
-                      <span className="muted">{run ? run.score_status : "Not tested"}</span>
+                      <span className="muted">{run ? scoreLabel(run) : "Not tested"}</span>
                     )}
                   </td>
                 );
