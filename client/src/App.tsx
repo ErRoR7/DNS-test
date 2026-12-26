@@ -666,7 +666,7 @@ export function App() {
                 { key: "leaderboard", label: "Leaderboard", count: leaderboard.length },
                 { key: "compare", label: "Compare" },
                 { key: "my-dns", label: "My DNS & Leak Test" },
-                { key: "providers", label: "Providers & Custom", count: providers.length + customProviders.length },
+                { key: "providers", label: "Custom & Batch", count: customProviders.length > 0 ? customProviders.length : undefined },
                 { key: "lookup", label: "Lookup & Protocols" },
                 { key: "history", label: "History & Trends", count: runs.length },
                 { key: "samples", label: "Sample Sets", count: samplesQ.data?.samples.length ?? 0 },
@@ -781,11 +781,13 @@ export function App() {
             activeSetId={samplesQ.data?.sample_set_id ?? ""}
             jobByKey={jobByKey}
             queuePosition={queuePosition}
+            nowMs={nowMs}
             isLoading={runsQ.isPending}
             search={search}
             groupFilter={groupFilter}
             onSearchChange={setSearch}
             onGroupFilterChange={setGroupFilter}
+            onEnqueue={(items) => enqueueMut.mutate({ items })}
             onInspectRun={(runId) => {
               setDetailRunId(runId);
               setTab("history");

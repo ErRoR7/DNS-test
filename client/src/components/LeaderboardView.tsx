@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { Job, Provider, Run } from "../../../shared/types";
-import { fmtTime, GROUPS, pct } from "../format";
+import { fmtElapsed, fmtTime, GROUPS, pct } from "../format";
 import { ResolverModal } from "./ResolverModal";
 import { JobChip, LatencyBandChip, ScoreBadge, StatusBadges, SubPills } from "./RunPrimitives";
 
@@ -23,11 +23,13 @@ interface LeaderboardViewProps {
   activeSetId: string;
   jobByKey: Map<string, Job>;
   queuePosition: Map<number, number>;
+  nowMs: number;
   isLoading: boolean;
   search: string;
   groupFilter: string;
   onSearchChange: (q: string) => void;
   onGroupFilterChange: (g: string) => void;
+  onEnqueue: (items: Array<{ providerKey: string }>) => void;
   onInspectRun: (runId: number) => void;
   onRerun: (run: Run) => void;
 }
@@ -39,11 +41,13 @@ export function LeaderboardView({
   activeSetId,
   jobByKey,
   queuePosition,
+  nowMs,
   isLoading,
   search,
   groupFilter,
   onSearchChange,
   onGroupFilterChange,
+  onEnqueue,
   onInspectRun,
   onRerun,
 }: LeaderboardViewProps) {
@@ -461,16 +465,84 @@ export function LeaderboardView({
         {GROUPS.map((g) => {
           const rows = filtered.filter((r) => groupOfRun(r) === g.key);
           if (rows.length === 0) return null;
+          const groupProviders = providers.filter((p) => p.group === g.key);
           return (
             <div key={g.key}>
-              <h2 className="section-title">
-                {g.header}
-                <span className="section-sub">{rows.length} resolvers · click column headers to sort</span>
-              </h2>
+              <div className="lb-group-head">
+                <h2 className="section-title">
+                  {g.header}
+                  <span className="section-sub">{rows.length} resolvers · click column headers to sort</span>
+                </h2>
+                {groupProviders.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => onEnqueue(groupProviders.map((p) => ({ providerKey: p.key })))}
+                  >
+                    Run group ({groupProviders.length})
+                  </button>
+                )}
+              </div>
               {renderTable(rows)}
             </div>
           );
         })}
+
+        {(() => {
+          const measuredKeys = new Set(leaderboard.map((r) => r.provider_key));
+          const untested = providers.filter(
+            (p) => !measuredKeys.has(p.key) && (groupFilter === "all" || p.group === groupFilter),
+          );
+          if (untested.length === 0) return null;
+          return (
+            <section aria-label="Untested resolvers" className="panel">
+              <div className="panel-header">
+                <h2>
+                  Untested resolvers
+                  <span className="section-sub">{untested.length} catalog endpoints with no run yet</span>
+                </h2>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => onEnqueue(untested.map((p) => ({ providerKey: p.key })))}
+                >
+                  Run all ({untested.length})
+                </button>
+              </div>
+              <div className="stack-sm">
+                {untested.map((p) => {
+                  const job = jobByKey.get(p.key);
+                  return (
+                    <div key={p.key} className="untested-row">
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 600, fontSize: 13 }}>{p.label}</div>
+                        <div className="mono dim" style={{ fontSize: 11, overflowWrap: "anywhere" }}>
+                          {p.dohUrl}
+                        </div>
+                        {job && (
+                          <div className="mono" style={{ fontSize: 11, color: "var(--amber)", marginTop: 2 }}>
+                            {job.status === "running"
+                              ? `Running — ${job.phase || "starting"} · ${job.queries_done}/${job.queries_total} · ${fmtElapsed(job.started_at, nowMs)}`
+                              : `Queued #${queuePosition.get(job.id) ?? "—"} in line`}
+                          </div>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        disabled={!!job}
+                        onClick={() => onEnqueue([{ providerKey: p.key }])}
+                        style={{ flexShrink: 0 }}
+                      >
+                        {job ? (job.status === "running" ? "Running…" : "Queued…") : "Run test"}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })()}
 
         {filtered.some((r) => groupOfRun(r) === "custom") && (
           <div>
@@ -577,6 +649,7 @@ export function LeaderboardView({
             activeSetId={activeSetId}
             job={job}
             queuePosition={job ? queuePosition.get(job.id) : undefined}
+            nowMs={nowMs}
             onClose={() => setSelectedProviderKey(null)}
             onRerun={onRerun}
             onInspectRun={(runId) => {

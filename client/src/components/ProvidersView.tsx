@@ -43,9 +43,11 @@ export function ProvidersView({
   const [cpLabel, setCpLabel] = useState("");
   const [cpUrl, setCpUrl] = useState("");
 
+  const untestedProviders = providers.filter((p) => !latestByKey.has(p.key));
+
   return (
     <div className="stack-lg">
-      {/* Custom provider + custom domains */}
+      {/* Custom provider */}
       <section aria-label="Custom DNS provider" className="panel">
         <div className="panel-header">
           <h2>Test a custom DoH provider</h2>
@@ -162,6 +164,7 @@ export function ProvidersView({
         )}
       </section>
 
+      {/* Custom test domains */}
       <section aria-label="Custom test domains" className="panel">
         <div className="panel-header">
           <h2>Custom test domains</h2>
@@ -183,80 +186,99 @@ export function ProvidersView({
         />
       </section>
 
-      {/* Built-in provider groups */}
-      {GROUPS.map((g) => {
-        const groupProviders = providers.filter((p) => p.group === g.key);
-        return (
-          <section key={g.key} aria-label={g.header}>
-            <div className="panel-header">
-              <h2>
-                {g.header}
-                <span className="section-sub">{groupProviders.length} endpoints</span>
-              </h2>
-              <button
-                type="button"
-                className="btn btn-sm"
-                disabled={groupProviders.length === 0}
-                onClick={() => onEnqueue(groupProviders.map((p) => ({ providerKey: p.key })))}
-              >
-                Run group ({groupProviders.length})
-              </button>
-            </div>
-            <div className="cards-grid">
-              {groupProviders.map((p) => {
-                const run = latestByKey.get(p.key);
-                const job = jobByKey.get(p.key);
-                return (
-                  <article key={p.key} className="panel">
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}>
-                      <div style={{ minWidth: 0 }}>
-                        <h3 style={{ margin: 0, fontSize: 15 }}>{p.label}</h3>
-                        {p.tier && (
-                          <div className="mono" style={{ fontSize: 11, color: "var(--amber)", marginTop: 2 }}>
-                            {p.tier}
-                          </div>
-                        )}
-                        <div className="mono dim" style={{ fontSize: 11, marginTop: 4, wordBreak: "break-all" }}>
-                          {p.dohUrl}
-                        </div>
-                        <div className="mono dim" style={{ fontSize: 11, marginTop: 2 }}>
-                          {p.ips} · DoT: {p.dot}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        aria-label={`Run test for ${p.label}`}
-                        disabled={!!job}
-                        onClick={() => onEnqueue([{ providerKey: p.key }])}
-                      >
-                        {job ? (job.status === "running" ? "Running…" : "Queued…") : "Run test"}
-                      </button>
+      {/* Batch run groups */}
+      <section aria-label="Batch run groups" className="panel">
+        <div className="panel-header">
+          <h2>
+            Batch run groups
+            <span className="section-sub">{providers.length} built-in endpoints</span>
+          </h2>
+        </div>
+        <p className="dim" style={{ margin: "0 0 12px", fontSize: 13 }}>
+          Click any resolver on the <strong>Leaderboard</strong> to view setup endpoints, copyable URLs, full score
+          breakdown, live progress, and history &amp; trends. Use the buttons below to enqueue an entire group at once.
+        </p>
+
+        <div className="batch-groups-grid">
+          {GROUPS.map((g) => {
+            const groupProviders = providers.filter((p) => p.group === g.key);
+            const activeCount = groupProviders.filter((p) => {
+              const j = jobByKey.get(p.key);
+              return j && (j.status === "running" || j.status === "queued");
+            }).length;
+            const testedCount = groupProviders.filter((p) => latestByKey.has(p.key)).length;
+            return (
+              <div key={g.key} className="batch-group-card">
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontWeight: 600, fontSize: 14 }}>{g.header}</div>
+                  <div className="mono dim" style={{ fontSize: 11, marginTop: 3 }}>
+                    {testedCount}/{groupProviders.length} measured
+                    {activeCount > 0 ? ` · ${activeCount} active` : ""}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={groupProviders.length === 0}
+                  onClick={() => onEnqueue(groupProviders.map((p) => ({ providerKey: p.key })))}
+                >
+                  Run group ({groupProviders.length})
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Untested built-in providers (only shown if any catalog provider lacks a run) */}
+      {untestedProviders.length > 0 && (
+        <section aria-label="Untested built-in providers" className="panel">
+          <div className="panel-header">
+            <h2>
+              Untested built-in providers
+              <span className="section-sub">{untestedProviders.length} not yet on the leaderboard</span>
+            </h2>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => onEnqueue(untestedProviders.map((p) => ({ providerKey: p.key })))}
+            >
+              Run all ({untestedProviders.length})
+            </button>
+          </div>
+          <div className="stack-sm">
+            {untestedProviders.map((p) => {
+              const job = jobByKey.get(p.key);
+              return (
+                <div key={p.key} className="untested-row">
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 600, fontSize: 13 }}>{p.label}</div>
+                    <div className="mono dim" style={{ fontSize: 11, overflowWrap: "anywhere" }}>
+                      {p.dohUrl}
                     </div>
-                    <p className="dim" style={{ fontSize: 13, margin: "8px 0 0" }}>
-                      {p.note}
-                    </p>
                     {job && (
-                      <p className="mono" style={{ fontSize: 11, color: "var(--amber)", margin: "8px 0 0" }}>
+                      <div className="mono" style={{ fontSize: 11, color: "var(--amber)", marginTop: 2 }}>
                         {job.status === "running"
                           ? `Running — ${job.phase || "starting"} · ${job.queries_done}/${job.queries_total} · ${fmtElapsed(job.started_at, nowMs)}`
                           : `Queued #${queuePosition.get(job.id) ?? "—"} in line`}
-                      </p>
+                      </div>
                     )}
-                    {run ? (
-                      <RunStatsBlock run={run} />
-                    ) : (
-                      <p className="dim" style={{ fontSize: 13, margin: "10px 0 0" }}>
-                        No run yet — click Run test.
-                      </p>
-                    )}
-                  </article>
-                );
-              })}
-            </div>
-          </section>
-        );
-      })}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={!!job}
+                    onClick={() => onEnqueue([{ providerKey: p.key }])}
+                    style={{ flexShrink: 0 }}
+                  >
+                    {job ? (job.status === "running" ? "Running…" : "Queued…") : "Run test"}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

@@ -1720,5 +1720,69 @@ label.btn:focus-within {
   }
 }
 
+/* Batch run groups (Custom & Batch tab), untested rows & modal live progress */
+.batch-groups-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px;
+}
+
+.batch-group-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+}
+
+.untested-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+}
+
+.lb-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.modal-job-banner {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  background: var(--amber-dim);
+  color: var(--banner-amber-text);
+  font-size: 12px;
+}
+
+.modal-job-banner.is-failed {
+  border-color: rgba(239, 68, 68, 0.5);
+  background: var(--red-dim);
+  color: var(--banner-red-text);
+}
+
+@media (max-width: 520px) {
+  .batch-group-card,
+  .untested-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .batch-group-card .btn,
+  .untested-row .btn {
+    width: 100%;
+  }
+}
+
 
 
