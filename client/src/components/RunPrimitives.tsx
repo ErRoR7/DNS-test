@@ -1,7 +1,6 @@
 import type { Run } from "../../../shared/types";
 import {
   adultCounts,
-  bandColor,
   barColor,
   CATEGORIES,
   categoryLabel,
@@ -20,6 +19,7 @@ import {
   subscoreMaxima,
   runBandLabel,
   safeAccuracyPct,
+  scoreColor,
   scoreLabel,
   scoringEra,
   wilson,
@@ -66,18 +66,18 @@ export function ScoreBadge({ run, large }: { run: Run; large?: boolean }) {
   return (
     <span className="score-stack">
       <span className="score-top-row">
-        <span className={`score-num${large ? " large" : ""}`} style={{ color: bandColor(run.band) }}>
+        <span className={`score-num${large ? " large" : ""}`} style={{ color: scoreColor(run.score) }}>
           {run.score}
         </span>
         {bandMain && (
-          <span className="mono score-band-label" style={{ color: bandColor(run.band) }}>
+          <span className="mono score-band-label" style={{ color: scoreColor(run.score) }}>
             {bandMain}
           </span>
         )}
         <GradeChip score={run.score} />
       </span>
       {bandCaveat && (
-        <span className="mono score-caveat" style={{ color: bandColor(run.band) }}>
+        <span className="mono score-caveat" style={{ color: scoreColor(run.score) }}>
           {bandCaveat}
         </span>
       )}

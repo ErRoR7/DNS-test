@@ -12,6 +12,7 @@ import {
   protocolPoints,
   providerIps,
   runBandLabel,
+  scoreColor,
   scoreLabel,
   scoringEra,
   subscoreMaxima,
@@ -26,12 +27,6 @@ function fmtMs(ms: number | null | undefined): string {
 function fmtPct(blocked: number, tested: number): string {
   const p = calcPct(blocked, tested);
   return p == null ? "—" : `${p}%`;
-}
-
-function scoreClass(score: number): string {
-  if (score >= 70) return "score-good";
-  if (score >= 45) return "score-warn";
-  return "score-bad";
 }
 
 interface CompareViewProps {
@@ -255,7 +250,7 @@ export function CompareView({
                 return (
                   <td key={provider.key} className={isBest ? "cell-best" : ""}>
                     {run?.score != null ? (
-                      <span className={`score-pill ${scoreClass(run.score)}`}>
+                      <span className="score-pill" style={{ color: scoreColor(run.score), borderColor: scoreColor(run.score) }}>
                         {run.score} · {runBandLabel(run) ?? "—"}
                       </span>
                     ) : (

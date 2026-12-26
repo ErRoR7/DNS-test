@@ -84,6 +84,12 @@ authoritative implementation is `shared/scoring.ts`; this section mirrors it.
   stored per-run correctness counts are the raw suite. Protocol points cover
   measured DoH (5, proven by the run) + DoT (5, probed) only; ECS behaviour
   and DoQ are **not measured** and earn no points.
+- **Bands & grades:** one table (`SCORE_BANDS` in `shared/scoring.ts`)
+  drives band label, letter grade, and color on every surface:
+  85–100 Excellent (A) · 70–84 Strong (B) · 55–69 Moderate (C) ·
+  40–54 Limited (D) · 0–39 Minimal (F), with "+" for the upper half of a
+  band (A+ ≥93, B+ ≥78, C+ ≥63, D+ ≥48). Display derives band/grade/color
+  from the score, never from a stored band.
 - **Feeds:** ads/trackers from curated lists + d3ward/toolz +
   WindowsSpyBlocker; adult from HaGeZi NSFW; phishing from
   Phishing.Database, OpenPhish and the URLhaus mirror — **repartitioned**

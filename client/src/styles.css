@@ -935,24 +935,6 @@ select:focus-visible {
   background: var(--bg-elevated);
 }
 
-.score-good {
-  color: var(--accent);
-  border-color: var(--accent);
-  background: var(--accent-dim);
-}
-
-.score-warn {
-  color: var(--amber);
-  border-color: var(--amber);
-  background: var(--amber-dim);
-}
-
-.score-bad {
-  color: var(--red);
-  border-color: var(--red);
-  background: var(--red-dim);
-}
-
 .badge {
   display: inline-flex;
   align-items: center;

@@ -32,7 +32,7 @@ import {
   sampleSetId,
   type SampleSet,
 } from "./samples/store";
-import { computeScore, groupTrackFor, SCORING_VERSION } from "./scoring/score";
+import { bandFor, computeScore, groupTrackFor, SCORING_VERSION } from "./scoring/score";
 import { pruneRunsToRetention } from "../../shared/retention";
 import { ClientError, csvCell, normalizeDomain, resolveSafeDohUrl } from "./security/ssrf";
 
@@ -96,7 +96,9 @@ function runToApi(r: RunRow): Run {
     security_score: r.securityScore,
     privacy_score: r.privacyScore,
     performance_score: r.performanceScore,
-    band: r.band,
+    // Derived from score (shared SCORE_BANDS) so exported band can never
+    // disagree with the grade/color the client derives from the same score.
+    band: r.score === null ? r.band : bandFor(r.score),
     score_flags: parseScoreFlags(r.scoreFlags),
     scope: r.scope || scopeForKey(r.providerKey.startsWith("custom:") ? undefined : r.providerKey, r.isCustom === 1),
     // Baseline imports are partial historical counts, labeled distinctly as
