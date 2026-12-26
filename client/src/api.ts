@@ -52,7 +52,12 @@ function staticDataUrl(): string {
 function loadStaticData(): Promise<StaticDataset> {
   staticDataPromise ??= (async () => {
     try {
-      const res = await fetch(staticDataUrl());
+      // GitHub Pages serves data.json with Cache-Control: max-age=600, so a
+      // plain fetch can show scores up to 10 minutes stale after a snapshot
+      // publishes (seen Dec 26, 2026: v5 results published but the page kept
+      // showing v3 scores). "no-cache" revalidates via ETag — a cheap 304
+      // when unchanged, fresh data the moment a new snapshot lands.
+      const res = await fetch(staticDataUrl(), { cache: "no-cache" });
       if (!res.ok) throw new Error(`data.json: HTTP ${res.status}`);
       const data: unknown = await res.json();
       if (data === null || typeof data !== "object" || Array.isArray(data)) {
