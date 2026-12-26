@@ -1,7 +1,8 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Job, Run } from "../../shared/types";
-import { api, isStaticMode, subscribeStaticMode } from "./api";
+import { api, clearAccessToken, hasAccessToken, isStaticMode, subscribeStaticMode } from "./api";
+import { SCORING_VERSION } from "../../shared/scoring";
 import { clearLocalRuns, getLocalRuns, importRunsLocally, retryFailedBrowserJobs, subscribeBrowserQueue } from "./browserRunner";
 import { buildRunsCsv, downloadFile } from "./format";
 const CompareView = lazy(() =>
@@ -37,6 +38,17 @@ const VALID_TABS = new Set<TabKey>([
   "samples",
   "methodology",
 ]);
+
+const TAB_ORDER: TabKey[] = [
+  "leaderboard",
+  "compare",
+  "my-dns",
+  "providers",
+  "lookup",
+  "history",
+  "samples",
+  "methodology",
+];
 
 function readInitialTheme(): "dark" | "light" {
   try {
@@ -95,6 +107,7 @@ export function App() {
   const [diffPair, setDiffPair] = useState<[number, number] | null>(null);
   const [domainsRequested, setDomainsRequested] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [tokenSaved, setTokenSaved] = useState(() => hasAccessToken());
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -120,6 +133,12 @@ export function App() {
   }, [tab, search, groupFilter, compareIds, compareKeys, detailRunId]);
 
   useEffect(() => subscribeStaticMode(() => setStaticMode(isStaticMode())), []);
+
+  // A 401 prompt may have saved (or cleared) the access token; keep the
+  // clear-token affordance in sync whenever an action outcome surfaces.
+  useEffect(() => {
+    setTokenSaved(hasAccessToken());
+  }, [actionError, staticMode]);
 
   // In static/browser mode, push instant updates from the in-browser queue runner
   useEffect(() => {
@@ -218,6 +237,17 @@ export function App() {
   const hasLocalBrowserRuns = useMemo(() => runs.some((r) => r.runner_config_version === "browser"), [runs]);
 
   const latestByKey = useMemo(() => {
+    // Preference per provider: a complete current-era (v4) run beats a
+    // complete older-era run, which beats a partial run; anything else
+    // (control/incomplete/unreliable/legacy) ranks last. Within a rank the
+    // newest run wins. This keeps a fresh partial/browser re-run or a stale
+    // pre-v4 score from displacing the best comparable complete result,
+    // while still surfacing partials when nothing complete exists.
+    const rank = (r: Run): number => {
+      if (r.score_status === "complete") return r.scoring_version >= SCORING_VERSION ? 3 : 2;
+      if (r.score_status === "partial") return 1;
+      return 0;
+    };
     const m = new Map<string, Run>();
     for (const r of runs) {
       const cur = m.get(r.provider_key);
@@ -225,7 +255,9 @@ export function App() {
         m.set(r.provider_key, r);
         continue;
       }
-      if (cur.scoring_version < 3 && r.scoring_version >= 3) m.set(r.provider_key, r);
+      const rr = rank(r);
+      const rc = rank(cur);
+      if (rr > rc || (rr === rc && r.created_at > cur.created_at)) m.set(r.provider_key, r);
     }
     return m;
   }, [runs]);
@@ -374,7 +406,7 @@ export function App() {
           <div className="header-row">
             <div className="brand">
               <h1>DNS Testing Tool</h1>
-              <span className="brand-sub">RFC 8484 DoH · Scoring v3</span>
+              <span className="brand-sub">RFC 8484 DoH · Scoring v{SCORING_VERSION}</span>
             </div>
             <div className="header-actions">
               <button
@@ -441,19 +473,41 @@ export function App() {
                   onChange={(e) => {
                     const file = e.target.files?.[0];
                     if (!file) return;
-                    void file.text().then(
-                      (text) => {
+                    void file
+                      .text()
+                      .then((text) => {
                         const added = importRunsLocally(text);
                         setActionError(null);
                         setCpMessage(`Imported ${added} saved run${added === 1 ? "" : "s"}.`);
                         invalidateAll();
-                      },
-                      (err) => setActionError(err instanceof Error ? err.message : String(err)),
-                    );
+                      })
+                      .catch((err: unknown) => {
+                        // Covers read failures and importRunsLocally validation
+                        // throws (previously an unhandled rejection: the file
+                        // silently did nothing).
+                        setCpMessage(null);
+                        setActionError(
+                          `Import failed: ${err instanceof Error ? err.message : String(err)}`,
+                        );
+                      });
                     e.target.value = "";
                   }}
                 />
               </label>
+              {tokenSaved && !staticMode && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  title="Remove the saved server access token from this browser"
+                  onClick={() => {
+                    clearAccessToken();
+                    setTokenSaved(false);
+                    setCpMessage("Saved access token cleared.");
+                  }}
+                >
+                  Clear token
+                </button>
+              )}
               <button
                 type="button"
                 className="btn btn-sm"
@@ -465,7 +519,27 @@ export function App() {
             </div>
           </div>
 
-          <nav className="tab-nav" aria-label="Primary sections" role="tablist">
+          <nav
+            className="tab-nav"
+            aria-label="Primary sections"
+            role="tablist"
+            onKeyDown={(e: KeyboardEvent<HTMLElement>) => {
+              // WAI-ARIA tabs pattern, automatic activation: arrows move and
+              // select, Home/End jump to the ends.
+              const idx = TAB_ORDER.indexOf(tab);
+              let next: TabKey | null = null;
+              if (e.key === "ArrowRight") next = TAB_ORDER[(idx + 1) % TAB_ORDER.length] ?? null;
+              else if (e.key === "ArrowLeft")
+                next = TAB_ORDER[(idx - 1 + TAB_ORDER.length) % TAB_ORDER.length] ?? null;
+              else if (e.key === "Home") next = TAB_ORDER[0] ?? null;
+              else if (e.key === "End") next = TAB_ORDER[TAB_ORDER.length - 1] ?? null;
+              if (next) {
+                e.preventDefault();
+                setTab(next);
+                document.getElementById(`tab-${next}`)?.focus();
+              }
+            }}
+          >
             {(
               [
                 { key: "leaderboard", label: "Leaderboard", count: leaderboard.length },
@@ -481,9 +555,11 @@ export function App() {
               <button
                 key={item.key}
                 type="button"
+                id={`tab-${item.key}`}
                 role="tab"
                 aria-selected={tab === item.key}
-                aria-current={tab === item.key ? "page" : undefined}
+                aria-controls={`tabpanel-${item.key}`}
+                tabIndex={tab === item.key ? 0 : -1}
                 className={`tab-btn${tab === item.key ? " active" : ""}`}
                 onClick={() => setTab(item.key)}
               >
@@ -565,6 +641,7 @@ export function App() {
           }
         />
 
+        <div role="tabpanel" id={`tabpanel-${tab}`} aria-labelledby={`tab-${tab}`} tabIndex={0}>
         <Suspense fallback={<div className="empty-box" role="status">Loading…</div>}>
         {tab === "leaderboard" && (
           <LeaderboardView
@@ -687,6 +764,7 @@ export function App() {
 
         {tab === "methodology" && <MethodologyView />}
         </Suspense>
+        </div>
       </main>
     </div>
   );

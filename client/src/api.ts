@@ -179,17 +179,94 @@ async function browserFallback<K extends SharedActionName>(
   }
 }
 
+/**
+ * Actions that mutate state or trigger outbound queries — the only ones the
+ * access token is ever sent with (and the only ones that prompt on 401).
+ * Mirrors GUARDED_ACTIONS in server/src/security/httpGuard.ts; keep in sync.
+ * Read actions must not carry the token: it would leak to any endpoint that
+ * logs headers and buys nothing, since the server does not check it there.
+ */
+const GUARDED_ACTIONS = new Set<string>([
+  "refreshSamples",
+  "validateProvider",
+  "runTest",
+  "baselineAll",
+  "enqueueTests",
+  "processQueue",
+  "cancelJob",
+  "deleteRun",
+  "saveCustomProvider",
+  "deleteCustomProvider",
+  "importBaseline",
+  "lookupDomain",
+  "probeProtocols",
+  "checkPrivacyProtocols",
+  "testCustomDns",
+]);
+
+const TOKEN_KEY = "dns-test-token";
+/** Max token prompts per action call before giving up and clearing the token. */
+const MAX_TOKEN_ATTEMPTS = 3;
+
+export function hasAccessToken(): boolean {
+  try {
+    return Boolean(globalThis.localStorage?.getItem(TOKEN_KEY));
+  } catch {
+    return false;
+  }
+}
+
+export function clearAccessToken(): void {
+  try {
+    globalThis.localStorage?.removeItem(TOKEN_KEY);
+  } catch { /* ignore */ }
+}
+
+function storedToken(): string | undefined {
+  try {
+    return globalThis.localStorage?.getItem(TOKEN_KEY) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Single in-flight token prompt: concurrent guarded calls that all hit 401
+ * share one prompt and reuse the entered token instead of stacking dialogs.
+ */
+let tokenPromptInFlight: Promise<string | null> | null = null;
+
+function promptForToken(): Promise<string | null> {
+  if (!tokenPromptInFlight) {
+    tokenPromptInFlight = (async () => {
+      if (typeof globalThis.prompt !== "function") return null;
+      const entered = globalThis.prompt("This server requires an access token (DNS_TEST_TOKEN):");
+      return entered?.trim() ? entered.trim() : null;
+    })();
+    // Clear after settling so a later 401 (wrong token) prompts afresh.
+    // (Clearing in a finally inside the async body would run before the
+    // assignment above completes, caching the first token forever.)
+    const clear = () => {
+      tokenPromptInFlight = null;
+    };
+    tokenPromptInFlight.then(clear, clear);
+  }
+  return tokenPromptInFlight;
+}
+
 async function callAction<K extends SharedActionName>(
   name: K,
   args: ActionMap[K]["req"],
+  tokenAttempts = 0,
 ): Promise<ActionMap[K]["res"]> {
   if (staticModeDetected) {
     return browserFallback(name, args, new Error("Static browser mode"));
   }
 
+  const guarded = GUARDED_ACTIONS.has(name);
   let res: Response;
   try {
-    const token = globalThis.localStorage?.getItem("dns-test-token") ?? undefined;
+    const token = guarded ? storedToken() : undefined;
     res = await fetch(`./api/actions/${encodeURIComponent(name)}`, {
       method: "POST",
       headers: {
@@ -199,15 +276,31 @@ async function callAction<K extends SharedActionName>(
       },
       body: JSON.stringify(args ?? {}),
     });
-    if (res.status === 401 && typeof globalThis.prompt === "function") {
-      const entered = globalThis.prompt("This server requires an access token (DNS_TEST_TOKEN):");
-      if (entered) {
-        globalThis.localStorage?.setItem("dns-test-token", entered);
-        return callAction(name, args);
-      }
-    }
   } catch (networkErr) {
     return browserFallback(name, args, networkErr);
+  }
+
+  if (res.status === 401 && guarded) {
+    if (tokenAttempts >= MAX_TOKEN_ATTEMPTS) {
+      // Entered tokens keep failing: stop prompting and drop the stored
+      // token so it is not resent (and re-prompted) on every later action.
+      clearAccessToken();
+      throw new ApiError(
+        `Action ${name} failed (HTTP 401): access token rejected after ${MAX_TOKEN_ATTEMPTS} attempts; saved token cleared.`,
+        401,
+      );
+    }
+    const entered = await promptForToken();
+    if (!entered) {
+      // Cancelled/empty: the stored token (if any) just failed, so clear it
+      // rather than silently resending a bad token on the next action.
+      clearAccessToken();
+      throw new ApiError(`Action ${name} requires an access token (HTTP 401).`, 401);
+    }
+    try {
+      globalThis.localStorage?.setItem(TOKEN_KEY, entered);
+    } catch { /* ignore */ }
+    return callAction(name, args, tokenAttempts + 1);
   }
 
   const contentType = res.headers.get("content-type") ?? "";

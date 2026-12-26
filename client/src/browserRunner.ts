@@ -25,6 +25,7 @@ import {
   DNSSEC_INVALID,
   DNSSEC_VALID,
   SCORE_GATES_BROWSER,
+  SCORE_GATES_QUICK,
   SCORING_VERSION,
   scoredErrorRate,
   trackForScope,
@@ -328,6 +329,15 @@ const importedRunSchema = runSchema
     id: z.number().int().positive(),
     provider_key: z.string().min(1).max(500),
     label: z.string().min(1).max(500),
+    group_name: z.string().max(100),
+    doh_url: z.string().max(2048),
+    latency_unreliable: z.number().min(0).max(1).nullable(),
+    latency_note: z.string().max(500).nullable(),
+    latency_pop: z.string().max(100).nullable(),
+    churn_note: z.string().max(2000).nullable(),
+    runner_config_version: z.string().max(100),
+    sample_set_id: z.string().max(200),
+    error: z.string().max(2000).nullable(),
     latency_median_ms: nullableNonNegative,
     latency_min_ms: nullableNonNegative,
     latency_p95_ms: nullableNonNegative,
@@ -366,9 +376,9 @@ const importedRunSchema = runSchema
     score_status: z.enum(["complete", "partial", "incomplete", "unreliable", "control", "high-overblock", "legacy"]),
     custom_blocked: countField.nullable(),
     custom_tested: countField.nullable(),
-    sample_date: z.string().refine((s) => !Number.isNaN(Date.parse(s)), "not a valid date"),
+    sample_date: z.string().max(64).refine((s) => !Number.isNaN(Date.parse(s)), "not a valid date"),
     status: z.enum(["complete", "unreliable", "failed"]),
-    created_at: z.string().refine((s) => !Number.isNaN(Date.parse(s)), "not a valid date"),
+    created_at: z.string().max(64).refine((s) => !Number.isNaN(Date.parse(s)), "not a valid date"),
   })
   .superRefine((r, ctx) => {
     const pairs: Array<[string, number | null, number | null]> = [
@@ -388,8 +398,63 @@ const importedRunSchema = runSchema
     }
   });
 
+/**
+ * Recompute an imported run's score from its counts with the shared v4
+ * formula, overwriting whatever score/band/status the file claimed — an
+ * imported file must not be able to assert a score its counts do not earn.
+ * Gates follow the producing runner (browser/quick runs test fewer domains
+ * and cap at partial, exactly as when they were produced). DNSSEC probe
+ * counts are not stored on a run, so the stored level maps to the legacy
+ * 10/5/0 points input; a partial-DNSSEC server run may therefore shift by
+ * a few points on import. The run is relabeled to the current scoring
+ * version because its score now is that formula's output.
+ */
+function recomputeImportedScore(run: Run): Run {
+  const dnssecPoints =
+    run.dnssec_level === "pass" ? 10 : run.dnssec_level === "partial" ? 5 : run.dnssec_level === "fail" ? 0 : null;
+  const scored = computeScore({
+    isControl: run.scope === "Control",
+    track: trackForScope(run.scope),
+    scope: run.scope,
+    malwareBlocked: run.malware_blocked,
+    malwareTested: run.malware_tested,
+    adsBlocked: run.ads_blocked,
+    adsTested: run.ads_tested,
+    trackersBlocked: run.trackers_blocked,
+    trackersTested: run.trackers_tested,
+    nrdBlocked: run.nrd_blocked,
+    nrdTested: run.nrd_tested,
+    tier1Blocked: run.tier1_blocked,
+    tier2Blocked: run.tier2_blocked,
+    overblockTested: run.tier1_tested + run.tier2_tested,
+    dnssecProbes: null,
+    dnssecPoints,
+    errorRate: run.error_rate ?? 0,
+    gates:
+      run.provider_key === "custom:my-current-dns"
+        ? SCORE_GATES_QUICK
+        : run.runner_config_version === "browser"
+          ? SCORE_GATES_BROWSER
+          : undefined,
+  });
+  return {
+    ...run,
+    score: scored.score,
+    security_score: scored.security,
+    privacy_score: scored.privacy,
+    performance_score: scored.performance,
+    band: scored.band,
+    score_status: scored.status,
+    degraded: scored.degraded,
+    scoring_version: SCORING_VERSION,
+  };
+}
+
 /** Imports runs from an exported dns-runs.json array or a full data.json snapshot. */
 export function importRunsLocally(rawText: string): number {
+  if (rawText.length > 10_000_000) {
+    throw new Error("Import failed: file exceeds the 10 MB import cap.");
+  }
   let parsed: unknown;
   try {
     parsed = JSON.parse(rawText) as unknown;
@@ -418,7 +483,7 @@ export function importRunsLocally(rawText: string): number {
       const where = first?.path.length ? first.path.join(".") : "(run)";
       throw new Error(`Import failed: run #${i + 1} is malformed — ${where}: ${first?.message ?? "invalid"}. Nothing was imported.`);
     }
-    valid.push(res.data);
+    valid.push(recomputeImportedScore(res.data));
   }
   const existing = getLocalRuns();
   const byId = new Map<number, Run>();

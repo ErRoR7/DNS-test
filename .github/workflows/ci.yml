@@ -40,3 +40,15 @@ jobs:
         run: |
           bun run build:client
           bun run build:server
+
+      # The published Pages build (root index.html + assets/ + root static
+      # files) is committed to the repo, so it can silently drift from
+      # client/src. Rebuild with --pages (syncs root index.html, assets/,
+      # and the root static files from client/) and fail if anything
+      # differs. git diff catches modified/deleted tracked files; the
+      # porcelain check also catches new untracked hashed chunks.
+      - name: Check Pages assets are in sync
+        run: |
+          bun ./client/build.mjs --pages
+          git diff --exit-code -- index.html assets/ manifest.webmanifest favicon.ico favicon-16x16.png favicon-32x32.png apple-touch-icon.png android-chrome-192x192.png android-chrome-512x512.png
+          test -z "$(git status --porcelain -- index.html assets/ manifest.webmanifest favicon.ico favicon-16x16.png favicon-32x32.png apple-touch-icon.png android-chrome-192x192.png android-chrome-512x512.png)"

@@ -6,10 +6,10 @@ A standalone DNS-over-HTTPS (RFC 8484) benchmark and filter comparison tool that
 
 ## Quick Start
 
-Requires [Bun](https://bun.sh) 1.2+ (or Docker).
+Requires [Bun](https://bun.sh) 1.4.4 (pinned, matching CI; or Docker).
 
 ```bash
-bun install
+bun install --frozen-lockfile
 bun run build
 bun run start
 ```
