@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { Provider, Run } from "../../../shared/types";
-import { fmtTime, GROUPS, pct } from "../format";
+import { fmtTime, leaderboardGroupOf, LEADERBOARD_GROUPS, pct } from "../format";
 import { ResolverModal } from "./ResolverModal";
 import { LatencyBandChip, ScoreBadge, StatusBadges, SubPills } from "./RunPrimitives";
 
@@ -59,7 +59,10 @@ export function LeaderboardView({
   const ariaSort = (fields: SortField[]): "ascending" | "descending" | undefined =>
     fields.includes(sortField) ? (sortDir === "desc" ? "descending" : "ascending") : undefined;
 
-  const groupOfRun = (r: Run): string => providers.find((p) => p.key === r.provider_key)?.group ?? "custom";
+  const groupOfRun = (r: Run): string => {
+    const provider = providers.find((p) => p.key === r.provider_key);
+    return leaderboardGroupOf(provider?.scope ?? r.scope, provider?.group ?? "custom");
+  };
 
   const sortRows = (rows: Run[]): Run[] => {
     const dir = sortDir === "desc" ? -1 : 1;
@@ -425,6 +428,7 @@ export function LeaderboardView({
           {[
             { key: "all", label: "All groups" },
             { key: "privacy", label: "Privacy & Ads" },
+            { key: "family", label: "Family" },
             { key: "threats", label: "Threats Only" },
             { key: "unfiltered", label: "Unfiltered" },
             { key: "custom", label: "Custom" },
@@ -448,13 +452,13 @@ export function LeaderboardView({
           <div className="empty-box">{isLoading ? "Loading runs…" : "No matching runs yet."}</div>
         )}
 
-        {GROUPS.map((g) => {
+        {LEADERBOARD_GROUPS.map((g) => {
           const rows = filtered.filter((r) => groupOfRun(r) === g.key);
           if (rows.length === 0) return null;
           return (
-            <div key={g.key}>
+            <div key={g.key} className={g.subgroup ? "lb-subgroup" : undefined}>
               <div className="lb-group-head">
-                <h2 className="section-title">
+                <h2 className={g.subgroup ? "section-title lb-subgroup-title" : "section-title"}>
                   {g.header}
                   <span className="section-sub">
                     {rows.length} resolvers<span className="hide-mobile"> · click column headers to sort</span>
@@ -469,7 +473,7 @@ export function LeaderboardView({
         {(() => {
           const measuredKeys = new Set(leaderboard.map((r) => r.provider_key));
           const untested = providers.filter(
-            (p) => !measuredKeys.has(p.key) && (groupFilter === "all" || p.group === groupFilter),
+            (p) => !measuredKeys.has(p.key) && (groupFilter === "all" || leaderboardGroupOf(p.scope, p.group) === groupFilter),
           );
           if (untested.length === 0) return null;
           return (
@@ -507,8 +511,8 @@ export function LeaderboardView({
 
         {filtered.some((r) => r.scope === "Family") && (
           <p className="dim" style={{ fontSize: 12, margin: 0 }}>
-            Family-scope resolvers (labelled “Family (adult-content)”) also block adult content and enforce
-            safe search, but are scored on the same privacy-track formula as other Privacy &amp; Ad Blocking
+            Family subgroup resolvers (labelled “Family (adult-content)”) also block adult content and enforce
+            safe search, but are scored on the same privacy-track formula as Privacy &amp; Ad Blocking
             resolvers — the band does not measure family-filtering quality.
           </p>
         )}
