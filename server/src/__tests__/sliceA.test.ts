@@ -63,7 +63,7 @@ describe("HTTP guards", () => {
   });
 
   it("guards mutating/outbound actions but not reads", () => {
-    for (const name of ["runTest", "baselineAll", "deleteRun", "lookupDomain", "refreshSamples"]) {
+    for (const name of ["runTest", "baselineAll", "deleteRun", "refreshSamples"]) {
       expect(GUARDED_ACTIONS.has(name)).toBe(true);
     }
     for (const name of ["getCatalog", "listRuns", "getQueueStatus"]) {

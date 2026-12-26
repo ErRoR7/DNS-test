@@ -35,7 +35,6 @@ Open `http://localhost:3000`. On first run, the server automatically creates `ap
 
 - **Server-side & In-browser DoH Runner**: Full RFC 8484 DoH POST (with HTTP/2 fallback via `node:http2` for Quad9) on the server, plus a live in-browser DoH runner on static hosts (GitHub Pages) with optional Cloudflare Worker CORS proxy ([workers/doh-proxy.js](workers/doh-proxy.js)).
 - **Sortable Leaderboard & HaGeZi Tier Escalation**: Click any column to sort by Score, Ads %, Trackers %, Malware %, Latency, or timestamp, plus a dedicated Light → Normal → Pro → Pro++ → Ultimate → TIF escalation matrix.
-- **Quick Domain Lookup & Protocol Inspector**: Test any single domain (`A` / `AAAA` / `CNAME`) across all 30 resolvers, compare DoH vs. DoT (port 853) vs. Plain TCP (port 53), and run QNAME minimization, EDNS Client Subnet (ECS), and DNSSEC `AD`-flag privacy checks.
 - **Historical Trends, Comparison & Per-Domain Diff**: Interactive SVG trend charts per provider, side-by-side multi-run comparison, per-domain diffs, and shareable URL query state (`?tab=`, `?q=`, `?group=`, `?compare=`, `?run=`).
 - **Real-time SSE Updates & Daily GitHub Actions Snapshot**: Live queue/run updates over `GET /api/events` (SSE), plus a daily scheduled (06:00 UTC) + manual GitHub Actions workflow (`.github/workflows/refresh-benchmark.yml`) to refresh `data.json` and the static Pages build.
 

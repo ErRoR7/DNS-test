@@ -19,9 +19,6 @@ const HistoryView = lazy(() =>
   import("./components/HistoryView").then((m) => ({ default: m.HistoryView })),
 );
 import { LeaderboardView } from "./components/LeaderboardView";
-const LookupView = lazy(() =>
-  import("./components/LookupView").then((m) => ({ default: m.LookupView })),
-);
 const MethodologyView = lazy(() =>
   import("./components/MethodologyView").then((m) => ({ default: m.MethodologyView })),
 );
@@ -33,12 +30,11 @@ const SamplesView = lazy(() =>
   import("./components/SamplesView").then((m) => ({ default: m.SamplesView })),
 );
 
-type TabKey = "leaderboard" | "compare" | "my-dns" | "lookup" | "history" | "samples" | "methodology";
+type TabKey = "leaderboard" | "compare" | "my-dns" | "history" | "samples" | "methodology";
 const VALID_TABS = new Set<TabKey>([
   "leaderboard",
   "compare",
   "my-dns",
-  "lookup",
   "history",
   "samples",
   "methodology",
@@ -48,7 +44,6 @@ const TAB_ORDER: TabKey[] = [
   "leaderboard",
   "compare",
   "my-dns",
-  "lookup",
   "history",
   "samples",
   "methodology",
@@ -621,7 +616,6 @@ export function App() {
                 { key: "leaderboard", label: "Leaderboard", count: leaderboard.length },
                 { key: "compare", label: "Compare" },
                 { key: "my-dns", label: "My DNS & Leak Test" },
-                { key: "lookup", label: "Privacy Inspector" },
                 { key: "history", label: "History & Trends", count: runs.length },
                 { key: "samples", label: "Sample Sets", count: samplesQ.data?.samples.length ?? 0 },
                 { key: "methodology", label: "Methodology" },
@@ -777,8 +771,6 @@ export function App() {
             }}
           />
         )}
-
-        {tab === "lookup" && <LookupView providers={providers} staticMode={staticMode} />}
 
         {tab === "history" && (
           <HistoryView

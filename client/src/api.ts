@@ -1,7 +1,6 @@
 import type { ActionMap, Provider, Run, SharedActionName } from "../../shared/types";
 import {
   cancelBrowserJob,
-  checkPrivacyInBrowser,
   deleteLocalCustomProvider,
   deleteLocalRun,
   diffLocalRuns,
@@ -11,7 +10,6 @@ import {
   getLocalCustomProviders,
   getLocalRunDetail,
   getLocalRuns,
-  lookupDomainInBrowser,
   saveLocalCustomProvider,
   validateBrowserProvider,
 } from "./browserRunner";
@@ -157,16 +155,6 @@ async function browserFallback<K extends SharedActionName>(
       const merged = [...getLocalRuns(), ...snapshotRuns];
       return diffLocalRuns(a.runA, a.runB, merged) as ActionMap[K]["res"];
     }
-    case "lookupDomain": {
-      const a = args as ActionMap["lookupDomain"]["req"];
-      return (await lookupDomainInBrowser(a.domain, a.qtype ?? "A", snapshotCatalog)) as ActionMap[K]["res"];
-    }
-    case "checkPrivacyProtocols": {
-      const a = args as ActionMap["checkPrivacyProtocols"]["req"];
-      const def = snapshotCatalog.find((p) => p.key === a.providerKey);
-      if (!def) throw new Error(`Unknown provider: ${a.providerKey}`);
-      return (await checkPrivacyInBrowser(def)) as ActionMap[K]["res"];
-    }
     case "testCustomDns": {
       const a = args as ActionMap["testCustomDns"]["req"];
       return (await testCustomDnsInBrowser(a.address)) as ActionMap[K]["res"];
@@ -203,9 +191,7 @@ const GUARDED_ACTIONS = new Set<string>([
   "saveCustomProvider",
   "deleteCustomProvider",
   "importBaseline",
-  "lookupDomain",
   "probeProtocols",
-  "checkPrivacyProtocols",
   "testCustomDns",
 ]);
 

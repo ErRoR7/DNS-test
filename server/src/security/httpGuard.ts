@@ -20,9 +20,7 @@ export const GUARDED_ACTIONS = new Set([
   "saveCustomProvider",
   "deleteCustomProvider",
   "importBaseline",
-  "lookupDomain",
   "probeProtocols",
-  "checkPrivacyProtocols",
   "testCustomDns",
 ]);
 

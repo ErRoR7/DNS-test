@@ -4,16 +4,13 @@ import {
   customDnsTestResultSchema,
   customProviderSchema,
   diffCategorySchema,
-  domainLookupResultSchema,
   jobSchema,
-  privacyCheckResultSchema,
   protocolProbeResultSchema,
   providerSchema,
   runDetailSchema,
   runSchema,
   sampleDomainCategorySchema,
   sampleInfoSchema,
-  type DomainLookupResult,
   type Job,
   type Run,
   type RunDetail,
@@ -23,8 +20,7 @@ import * as schema from "./schema";
 import { BASELINE, BASELINE_DATE, CATALOG, CONTROL_KEYS, scopeForKey } from "./data/catalog";
 import { dohQuery, hasRealA } from "./dns/doh";
 import { probeProviderProtocols, sanitizeDnsError } from "./dns/dot";
-import { checkResolverPrivacy } from "./dns/privacy";
-import { fastRunnerFor, pooled } from "./engine/pacer";
+import { fastRunnerFor } from "./engine/pacer";
 import { runCustomDnsQuickTest } from "./runner/customDns";
 import {
   ensureWorkersRunning,
@@ -45,7 +41,7 @@ import {
   sampleSetId,
   type SampleSet,
 } from "./samples/store";
-import { checkRefusedCanary, classify, computeScore, SCORING_VERSION, trackForScope } from "./scoring/score";
+import { computeScore, SCORING_VERSION, trackForScope } from "./scoring/score";
 import { ClientError, csvCell, hashString, normalizeDomain, normalizeDomainList, resolveSafeDohUrl } from "./security/ssrf";
 
 function parseScoreFlags(raw: string | null): string[] | null {
@@ -819,100 +815,6 @@ export const Actions = {
     },
   }),
 
-  lookupDomain: defineAction({
-    request: z.object({
-      domain: z.string().trim().min(3).max(253),
-      qtype: z.enum(["A", "AAAA", "CNAME"]).default("A"),
-    }),
-    response: z.object({
-      domain: z.string(),
-      qtype: z.string(),
-      results: z.array(domainLookupResultSchema),
-    }),
-    async handler(db, args) {
-      const domain = normalizeDomain(args.domain);
-      if (!domain) throw new ClientError(`Invalid domain: ${args.domain}`);
-      const customs = await db.select().from(schema.customProviders).orderBy(asc(schema.customProviders.label));
-      // Stored custom providers are re-validated at use time and pinned to
-      // the validated IPs; one that now resolves private becomes an error
-      // row instead of a fetch to an internal address.
-      const customTargets = await Promise.all(
-        customs.map(async (c) => {
-          const base = { key: `custom:${c.dohUrl}`, label: c.label, group: "custom", dohUrl: c.dohUrl };
-          try {
-            return { ...base, pinnedIps: (await resolveSafeDohUrl(c.dohUrl)).pinnedIps, invalid: null as string | null };
-          } catch (e) {
-            return { ...base, pinnedIps: undefined as string[] | undefined, invalid: sanitizeDnsError(e) };
-          }
-        }),
-      );
-      const targets = [
-        ...CATALOG.map((p) => ({
-          key: p.key, label: p.label, group: p.group, dohUrl: p.dohUrl,
-          pinnedIps: undefined as string[] | undefined, invalid: null as string | null,
-        })),
-        ...customTargets,
-      ];
-      const results = await pooled(targets, 10, async (t): Promise<DomainLookupResult> => {
-        const t0 = performance.now();
-        try {
-          if (t.invalid) throw new ClientError(t.invalid);
-          const ans = await dohQuery(t.dohUrl, domain, args.qtype, 4500, { pinnedIps: t.pinnedIps });
-          const latencyMs = Math.round((performance.now() - t0) * 10) / 10;
-          let canaryOk = true;
-          if (ans.rcode === 5) {
-            const c = await checkRefusedCanary(t.dohUrl, (name) =>
-              dohQuery(t.dohUrl, name, "A", undefined, { pinnedIps: t.pinnedIps }),
-            );
-            canaryOk = c.alive;
-          }
-          const hasBlockEde = ans.ede.includes(15) || ans.ede.includes(16) || ans.ede.includes(17);
-          const status =
-            ans.truncated || ans.ede.includes(18)
-              ? "error"
-              : hasBlockEde
-                ? "blocked"
-                : (args.qtype === "AAAA" || args.qtype === "CNAME") &&
-                    ans.rcode === 0 &&
-                    ans.ips.length === 0 &&
-                    ans.cnames.length === 0
-                  ? "allowed"
-                  : args.qtype === "CNAME" && ans.rcode === 0 && ans.cnames.length > 0 && ans.ips.length === 0
-                    ? "allowed"
-                    : classify(ans, canaryOk);
-          return {
-            provider_key: t.key,
-            label: t.label,
-            group: t.group,
-            doh_url: t.dohUrl,
-            status,
-            rcode: ans.rcode,
-            ede: ans.ede,
-            ips: ans.ips,
-            cnames: ans.cnames,
-            latency_ms: latencyMs,
-            error: null,
-          };
-        } catch (e) {
-          return {
-            provider_key: t.key,
-            label: t.label,
-            group: t.group,
-            doh_url: t.dohUrl,
-            status: "error",
-            rcode: null,
-            ede: [],
-            ips: [],
-            cnames: [],
-            latency_ms: null,
-            error: sanitizeDnsError(e),
-          };
-        }
-      });
-      return { domain, qtype: args.qtype, results };
-    },
-  }),
-
   probeProtocols: defineAction({
     request: z.object({
       providerKey: z.string().min(1).max(80),
@@ -930,18 +832,6 @@ export const Actions = {
       const domain = normalizeDomain(args.domain) ?? "example.com";
       const probes = await probeProviderProtocols(def, domain);
       return { provider_key: def.key, label: def.label, domain, probes };
-    },
-  }),
-
-  checkPrivacyProtocols: defineAction({
-    request: z.object({
-      providerKey: z.string().min(1).max(80),
-    }),
-    response: privacyCheckResultSchema,
-    async handler(_db, args) {
-      const def = CATALOG.find((p) => p.key === args.providerKey);
-      if (!def) throw new ClientError(`Unknown provider: ${args.providerKey}`);
-      return checkResolverPrivacy(def);
     },
   }),
 
