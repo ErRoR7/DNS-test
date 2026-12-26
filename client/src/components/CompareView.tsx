@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { Provider, Run } from "../../../shared/types";
-import { pct as calcPct, runBandLabel, scoreLabel, scoringEra } from "../format";
+import { pct as calcPct, providerIps, runBandLabel, scoreLabel, scoringEra } from "../format";
 import { trackForScope } from "../../../shared/scoring";
 
 function fmtMs(ms: number | null | undefined): string {
@@ -390,7 +390,9 @@ export function CompareView({
               <td>IPv4 Addresses</td>
               {cols.map(({ provider }) => (
                 <td key={provider.key}>
-                  <span className="mono small">{provider.ips}</span>
+                  <span className="mono small">
+                    {(() => { const { primary, secondary } = providerIps(provider); return primary ? (secondary ? `${primary} (primary) · ${secondary} (secondary)` : primary) : "—"; })()}
+                  </span>
                 </td>
               ))}
             </tr>

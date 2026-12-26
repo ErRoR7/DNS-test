@@ -150,10 +150,7 @@ export async function probeProviderProtocols(
   provider: ProviderDef,
   domain = "example.com",
 ): Promise<ProtocolProbeResult[]> {
-  const firstIp = provider.ips
-    .split(/[·,\s]+/)
-    .map((s) => s.trim())
-    .find((s) => /^\d+\.\d+\.\d+\.\d+$/.test(s));
+  const firstIp = provider.primaryIp;
 
   const probes: Array<Promise<ProtocolProbeResult>> = [];
 

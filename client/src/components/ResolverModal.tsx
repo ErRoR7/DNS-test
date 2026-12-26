@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Provider, Run } from "../../../shared/types";
-import { dnssecLabel, fmtTime, groupHeader, pct, scoreLabel, scoringEra } from "../format";
+import { dnssecLabel, fmtTime, groupHeader, pct, providerIps, scoreLabel, scoringEra } from "../format";
 import { RunStatsBlock, ScoreBadge } from "./RunPrimitives";
 import { TrendsChart } from "./TrendsChart";
 
@@ -96,7 +96,7 @@ export function ResolverModal({
 
   const dohUrl = provider?.dohUrl || latestRun.doh_url || "";
   const dotHost = provider?.dot || "";
-  const ips = provider?.ips || "";
+  const { primary: primaryIp, secondary: secondaryIp } = providerIps(provider);
   const groupKey = provider?.group ?? (latestRun.is_custom ? "custom" : latestRun.group_name);
   const hasRealValue = (v: string) => {
     const t = v.trim();
@@ -105,7 +105,8 @@ export function ResolverModal({
   const endpoints = [
     { label: "DoH URL", value: dohUrl },
     { label: "DoT hostname", value: dotHost },
-    { label: "IP addresses", value: ips },
+    { label: "Primary IP", value: primaryIp ?? "" },
+    { label: "Secondary IP", value: secondaryIp ?? "" },
   ].filter((e) => hasRealValue(e.value));
 
   const isOlderSnapshot =
