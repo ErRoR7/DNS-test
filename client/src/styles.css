@@ -1208,7 +1208,6 @@ label.btn:focus-within {
 .trends-chart-wrap {
   position: relative;
   width: 100%;
-  max-width: 680px;
 }
 
 .trends-svg-scroll {

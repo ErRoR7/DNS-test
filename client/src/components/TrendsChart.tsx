@@ -43,11 +43,18 @@ export function TrendsChart({ runs, fixedProviderKey, embedded }: TrendsChartPro
     );
   }
 
-  const width = 680;
-  const height = 200;
-  const padL = 36;
-  const padR = 16;
-  const padT = 16;
+  const shortEraLabel = (era: string): string => {
+    if (era.includes("pre-Dec 8")) return "v3 pre";
+    if (era.includes("post-Dec 8")) return "v3 post";
+    if (era.includes("baseline")) return era.replace(" baseline (partial)", " base");
+    return era;
+  };
+
+  const width = 960;
+  const height = 240;
+  const padL = 40;
+  const padR = 18;
+  const padT = 26;
   const padB = 28;
   const innerW = width - padL - padR;
   const innerH = height - padT - padB;
@@ -88,6 +95,28 @@ export function TrendsChart({ runs, fixedProviderKey, embedded }: TrendsChartPro
   const eraBreaks = series
     .map((r, i) => ({ r, i, era: scoringEra(r) }))
     .filter((x, idx, arr) => idx > 0 && x.era !== arr[idx - 1]!.era);
+
+  // Place short era labels above the top gridline without overlapping adjacent breaks.
+  const placedEraLabels: Array<{ r: Run; i: number; era: string; short: string; x: number; y: number; anchor: "start" | "end" }> = [];
+  {
+    let lastEndTop = -Infinity;
+    for (const b of eraBreaks) {
+      const x = xAt(b.i);
+      const short = `${shortEraLabel(b.era)} →`;
+      const estW = short.length * 6.8 + 8;
+      const anchor: "start" | "end" = x + 4 + estW > width - padR ? "end" : "start";
+      const startX = anchor === "start" ? x + 4 : x - 4 - estW;
+      const endX = startX + estW;
+      let y = 11;
+      if (startX < lastEndTop + 6) {
+        y = 22;
+      } else {
+        lastEndTop = Math.max(lastEndTop, endX);
+      }
+      placedEraLabels.push({ ...b, short, x, y, anchor });
+    }
+  }
+
   const erasPresent = [...new Set(series.map(scoringEra))];
   const activeLabel =
     series[0]?.label ?? providersWithHistory.find((x) => x.key === activeKey)?.label ?? activeKey;
@@ -108,7 +137,7 @@ export function TrendsChart({ runs, fixedProviderKey, embedded }: TrendsChartPro
   const activeRun = safeIdx !== null ? series[safeIdx]! : null;
   const activeX = safeIdx !== null ? xAt(safeIdx) : 0;
   const activePctX = (activeX / width) * 100;
-  const tooltipAlignRight = activePctX > 62;
+  const tooltipAlignRight = activePctX > 66;
 
   const fmtStat = (blocked: number, tested: number) => {
     const p = pct(blocked, tested);
@@ -162,7 +191,7 @@ export function TrendsChart({ runs, fixedProviderKey, embedded }: TrendsChartPro
                 strokeDasharray={tick === 0 || tick === 100 ? undefined : "3 3"}
               />
               <text
-                x={padL - 6}
+                x={padL - 8}
                 y={yAt(tick) + 4}
                 textAnchor="end"
                 fill="var(--dim)"
@@ -179,19 +208,28 @@ export function TrendsChart({ runs, fixedProviderKey, embedded }: TrendsChartPro
           {scoreSegments.map((d, i) => (
             <path key={i} d={d} fill="none" stroke="var(--accent)" strokeWidth="2.4" />
           ))}
-          {eraBreaks.map(({ r, i, era }) => (
-            <g key={`era-${r.id}`} pointerEvents="none">
+          {placedEraLabels.map(({ r, era, short, x, y, anchor }) => (
+            <g key={`era-${r.id}`}>
+              <title>{era}</title>
               <line
-                x1={xAt(i)}
-                x2={xAt(i)}
+                x1={x}
+                x2={x}
                 y1={padT}
                 y2={height - padB}
                 stroke="var(--amber)"
                 strokeDasharray="4 3"
                 strokeOpacity="0.8"
+                pointerEvents="none"
               />
-              <text x={xAt(i) + 4} y={padT + 10} fill="var(--amber)" fontSize="10.5" fontFamily="var(--font-mono)">
-                {era} →
+              <text
+                x={anchor === "start" ? x + 4 : x - 4}
+                y={y}
+                textAnchor={anchor}
+                fill="var(--amber)"
+                fontSize="10.5"
+                fontFamily="var(--font-mono)"
+              >
+                {short}
               </text>
             </g>
           ))}
