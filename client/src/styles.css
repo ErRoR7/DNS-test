@@ -813,12 +813,6 @@ select:focus-visible {
   margin-bottom: 12px;
 }
 
-.preset-row {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
 .compare-picker {
   display: flex;
   flex-wrap: wrap;
@@ -832,6 +826,41 @@ select:focus-visible {
 .compare-picker-group-title {
   font-size: 13px;
   margin: 0 0 6px;
+  color: var(--muted, inherit);
+}
+
+/* Group heading doubles as the group's auto-apply control: clicking it
+   selects that group's top 2 resolvers as the compare columns. */
+.compare-group-heading {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 2px 8px;
+  margin-left: -8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+
+.compare-group-heading:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.compare-group-heading-active {
+  background: var(--accent-dim);
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.compare-group-heading-hint {
+  font-size: 11px;
+  font-weight: 400;
   color: var(--muted, inherit);
 }
 

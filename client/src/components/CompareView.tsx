@@ -1,12 +1,12 @@
 import { useMemo, useState } from "react";
 import type { Provider, Run } from "../../../shared/types";
 import {
+  activeCompareGroup,
   adultCounts,
   correctnessCounts,
   defaultCompareKeys,
   groupTrackFor,
   groupedProvidersForCompare,
-  LEADERBOARD_GROUPS,
   pct as calcPct,
   phishingCounts,
   protocolPoints,
@@ -15,6 +15,7 @@ import {
   scoreLabel,
   scoringEra,
   subscoreMaxima,
+  topGroupCompareKeys,
   trackLabel,
 } from "../format";
 
@@ -40,14 +41,6 @@ interface CompareViewProps {
   onSelectKeys: (keys: string[]) => void;
 }
 
-const PRESETS: Array<{ label: string; keys: string[] }> = [
-  { label: "Top Privacy", keys: ["controld-p2", "hagezi-pro", "hagezi-ultimate", "x-adguard"] },
-  { label: "Family", keys: ["controld-family", "cloudflare-family", "cleanbrowsing-family", "opendns-familyshield"] },
-  { label: "HaGeZi Tiers", keys: ["hagezi-light", "hagezi-normal", "hagezi-pro", "hagezi-ultimate"] },
-  { label: "Security-Only", keys: ["quad9", "cloudflare-security", "opendns", "dns4eu"] },
-  { label: "Unfiltered", keys: ["cloudflare", "google", "quad9-unfiltered", "controld-p0"] },
-];
-
 export function CompareView({
   providers,
   latestByKey,
@@ -55,7 +48,6 @@ export function CompareView({
   onSelectKeys,
 }: CompareViewProps) {
   const [copied, setCopied] = useState<string | null>(null);
-  const [groupFilter, setGroupFilter] = useState<string>("all");
 
   const effectiveKeys = useMemo(() => {
     const valid = selectedKeys.filter((k) => providers.some((p) => p.key === k));
@@ -65,11 +57,16 @@ export function CompareView({
   }, [selectedKeys, providers, latestByKey]);
 
   const pickerSections = useMemo(
-    () =>
-      groupedProvidersForCompare(providers, latestByKey).filter(
-        (s) => groupFilter === "all" || s.key === groupFilter,
-      ),
-    [providers, latestByKey, groupFilter],
+    () => groupedProvidersForCompare(providers, latestByKey),
+    [providers, latestByKey],
+  );
+
+  // Active group is derived from the selection: it highlights only while
+  // the columns are exactly that group's auto-applied top 2, so manual
+  // chip toggles clear (or move) it without extra state to keep in sync.
+  const activeGroup = useMemo(
+    () => activeCompareGroup(providers, latestByKey, effectiveKeys),
+    [providers, latestByKey, effectiveKeys],
   );
 
   const cols = useMemo(
@@ -176,38 +173,25 @@ export function CompareView({
           <div>
             <h2>Side-by-Side Resolver Compare</h2>
             <p className="muted">
-              Pick 2 to 4 resolvers to compare blocking rates, latency, DNSSEC, overblocking, and setup endpoints.
+              Select a group to compare its top 2 resolvers, or pick 2 to 4 individual resolvers to compare blocking rates, latency, DNSSEC, overblocking, and setup endpoints.
             </p>
           </div>
-          <div className="preset-row" role="group" aria-label="Comparison presets">
-            {PRESETS.map((p) => (
-              <button
-                key={p.label}
-                className="btn btn-sm"
-                onClick={() => onSelectKeys(p.keys.filter((k) => providers.some((pr) => pr.key === k)))}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="preset-row" role="group" aria-label="Filter resolvers by group" style={{ marginBottom: 10 }}>
-          {[{ key: "all", header: "All" }, ...LEADERBOARD_GROUPS].map((g) => (
-            <button
-              key={g.key}
-              aria-pressed={groupFilter === g.key}
-              className={`btn btn-sm ${groupFilter === g.key ? "chip-active" : ""}`}
-              onClick={() => setGroupFilter(g.key)}
-            >
-              {g.header}
-            </button>
-          ))}
         </div>
 
         {pickerSections.map((section) => (
           <div key={section.key} className="compare-picker-group">
-            <h3 className="compare-picker-group-title">{section.header}</h3>
+            <h3 className="compare-picker-group-title">
+              <button
+                type="button"
+                aria-pressed={activeGroup === section.key}
+                className={`compare-group-heading ${activeGroup === section.key ? "compare-group-heading-active" : ""}`}
+                onClick={() => onSelectKeys(topGroupCompareKeys(providers, latestByKey, section.key))}
+                title={`Compare the top 2 ${section.header} resolvers`}
+              >
+                {section.header}
+                <span className="compare-group-heading-hint">top 2</span>
+              </button>
+            </h3>
             <div className="compare-picker" role="group" aria-label={`${section.header} resolvers to compare (pick 2 to 4)`}>
               {section.providers.map((p) => {
                 const active = effectiveKeys.includes(p.key);

@@ -3,12 +3,14 @@ import { base64UrlEncode, encodeQuery, hasRealA, isSinkhole, parseResponse, QTYP
 import { bandFor, classify, computeScore, DNSSEC_INVALID, DNSSEC_VALID, trackForScope } from "../../../shared/scoring";
 import { CATALOG } from "../data/catalog";
 import {
+  activeCompareGroup,
   defaultCompareKeys,
   groupedProvidersForCompare,
   groupedProvidersForTrends,
   leaderboardGroupOf,
   LEADERBOARD_GROUPS,
   selectLatestRuns,
+  topGroupCompareKeys,
 } from "../../../client/src/format";
 import type { Provider, Run } from "../../../shared/types";
 import { ipv4Blocked } from "../security/ssrf";
@@ -173,6 +175,16 @@ describe("Shared DNS wire & scoring parity (client/server)", () => {
     expect(sections[1]!.providers.map((p) => p.key)).toEqual(["fam-a", "fam-b"]);
     // Default load: top 2 Privacy (not the higher-scoring Family/Unfiltered).
     expect(defaultCompareKeys(providers, latest)).toEqual(["priv-top", "priv-mid"]);
+    // Group-heading auto-apply: each group's top 2 by latest score.
+    expect(topGroupCompareKeys(providers, latest, "privacy")).toEqual(["priv-top", "priv-mid"]);
+    expect(topGroupCompareKeys(providers, latest, "family")).toEqual(["fam-a", "fam-b"]);
+    expect(topGroupCompareKeys(providers, latest, "nope")).toEqual([]);
+    // Active group is derived from the selection: exact top-2 match only,
+    // order-independent; manual toggles (3 columns, or a mixed pair) clear it.
+    expect(activeCompareGroup(providers, latest, ["priv-mid", "priv-top"])).toBe("privacy");
+    expect(activeCompareGroup(providers, latest, ["fam-a", "fam-b"])).toBe("family");
+    expect(activeCompareGroup(providers, latest, ["priv-top", "priv-mid", "priv-low"])).toBeNull();
+    expect(activeCompareGroup(providers, latest, ["priv-top", "fam-a"])).toBeNull();
   });
 
   it("trends dropdown groups by group (incl. Family), ranked by latest score, 2+ runs only", () => {
