@@ -13,7 +13,7 @@ import { buildPinnedRequest, dohQuery, hasRealA } from "../dns/doh";
 import { pooled, shuffle, sleep } from "../engine/pacer";
 import { ClientError, ipBlocked, isIpLiteral, resolveSafeHost } from "../security/ssrf";
 
-const PHISHING_URL = "https://raw.githubusercontent.com/mitchellkrogza/Phishing.Database/master/phishing-domains-ACTIVE.txt";
+const PHISHING_URL = "https://phish.co.za/latest/phishing-domains-ACTIVE.txt";
 const CERTPL_URL = "https://hole.cert.pl/domains/v2/domains.txt";
 const OPENPHISH_URL = "https://openphish.com/feed.txt";
 const URLHAUS_URL = "https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-domains.txt";

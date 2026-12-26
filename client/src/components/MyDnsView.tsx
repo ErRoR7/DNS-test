@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import type { CustomDnsTestResult, Run, RunDetail } from "../../../shared/types";
-import { api } from "../api";
+import { api, isStaticMode, subscribeStaticMode } from "../api";
 import { saveRunLocally } from "../browserRunner";
 import {
   runCurrentDnsBlockingTest,
@@ -36,14 +36,17 @@ export function MyDnsView({ onSaveAndBenchmarkDoh, onSavedRun }: MyDnsViewProps)
   const [customAddr, setCustomAddr] = useState("");
   const [customLabel, setCustomLabel] = useState("");
   const [showCustomDetails, setShowCustomDetails] = useState(false);
+  const [staticMode, setStaticMode] = useState(() => isStaticMode());
 
   const mountedRef = useRef(true);
   const runTokenRef = useRef(0);
   useEffect(() => {
     mountedRef.current = true;
+    const unsub = subscribeStaticMode(() => setStaticMode(isStaticMode()));
     return () => {
       mountedRef.current = false;
       runTokenRef.current++;
+      unsub();
     };
   }, []);
 
@@ -90,7 +93,13 @@ export function MyDnsView({ onSaveAndBenchmarkDoh, onSavedRun }: MyDnsViewProps)
   };
 
   const customResult: CustomDnsTestResult | undefined = customTestMut.data;
-  const isCustomDoh = /^https:\/\//i.test(customAddr.trim());
+  const trimmedCustom = customAddr.trim();
+  const normalizedCustomDoh = /^https:\/\//i.test(trimmedCustom)
+    ? trimmedCustom
+    : !/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmedCustom) && /^[^/\s]+\.[a-z]{2,}\/\S+$/i.test(trimmedCustom)
+      ? `https://${trimmedCustom}`
+      : null;
+  const isCustomDoh = normalizedCustomDoh !== null;
 
   return (
     <div className="stack-lg">
@@ -546,13 +555,29 @@ export function MyDnsView({ onSaveAndBenchmarkDoh, onSavedRun }: MyDnsViewProps)
         <div className="panel-header">
           <h2>
             Test a custom DNS server
-            <span className="section-sub">DoH URL (https://…) · DoT (tls://host) · Plain IP (1.1.1.1)</span>
+            <span className="section-sub">
+              {staticMode
+                ? "HTTPS DoH URLs in browser · DoT / Plain IP require local server"
+                : "DoH URL (https://…) · DoT (tls://host) · Plain IP (1.1.1.1)"}
+            </span>
           </h2>
         </div>
         <p className="dim" style={{ margin: "0 0 12px" }}>
-          Enter any public DNS server — a DoH endpoint (<code>https://dns.nextdns.io/abc123</code>), a DoT hostname (
-          <code>tls://dns.quad9.net</code>), or a plain DNS IP (<code>9.9.9.9</code>) — to run an instant blocking,
-          DNSSEC, and latency check.
+          {staticMode ? (
+            <>
+              Enter any CORS-friendly DNS-over-HTTPS URL (e.g. <code>https://dns.nextdns.io/abc123</code> or{" "}
+              <code>https://dns.quad9.net/dns-query</code>) to run an instant blocking, DNSSEC, and latency check.{" "}
+              <span className="mono" style={{ fontSize: 12 }}>
+                Plain IP (port 53) and DoT (port 853) require running the local server (<code>bun run start</code>).
+              </span>
+            </>
+          ) : (
+            <>
+              Enter any public DNS server — a DoH endpoint (<code>https://dns.nextdns.io/abc123</code>), a DoT
+              hostname (<code>tls://dns.quad9.net</code>), or a plain DNS IP (<code>9.9.9.9</code>) — to run an instant
+              blocking, DNSSEC, and latency check.
+            </>
+          )}
         </p>
 
         <form
@@ -578,7 +603,7 @@ export function MyDnsView({ onSaveAndBenchmarkDoh, onSavedRun }: MyDnsViewProps)
           </div>
           <div>
             <label htmlFor="my-custom-addr" className="field-label">
-              DNS Address (DoH URL, DoT hostname, or IP)
+              {staticMode ? "DoH URL (https://…)" : "DNS Address (DoH URL, DoT hostname, or IP)"}
             </label>
             <input
               id="my-custom-addr"
@@ -588,7 +613,11 @@ export function MyDnsView({ onSaveAndBenchmarkDoh, onSavedRun }: MyDnsViewProps)
               required
               value={customAddr}
               onChange={(e) => setCustomAddr(e.target.value)}
-              placeholder="https://dns.nextdns.io/abc123  or  tls://dns.quad9.net  or  9.9.9.9"
+              placeholder={
+                staticMode
+                  ? "https://dns.nextdns.io/abc123"
+                  : "https://dns.nextdns.io/abc123  or  tls://dns.quad9.net  or  9.9.9.9"
+              }
             />
           </div>
           <button
@@ -604,14 +633,14 @@ export function MyDnsView({ onSaveAndBenchmarkDoh, onSavedRun }: MyDnsViewProps)
             disabled={!isCustomDoh || !customAddr.trim()}
             title="Save DoH endpoint and enqueue full benchmark"
             onClick={() => {
-              const raw = customAddr.trim();
-              let host = raw;
+              if (!normalizedCustomDoh) return;
+              let host = normalizedCustomDoh;
               try {
-                host = new URL(raw).hostname || raw;
+                host = new URL(normalizedCustomDoh).hostname || normalizedCustomDoh;
               } catch {
                 return;
               }
-              onSaveAndBenchmarkDoh(customLabel.trim() || host, raw);
+              onSaveAndBenchmarkDoh(customLabel.trim() || host, normalizedCustomDoh);
             }}
           >
             Save &amp; full run

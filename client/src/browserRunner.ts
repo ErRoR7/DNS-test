@@ -878,10 +878,9 @@ function getBrowserSampleBatch(): Promise<BrowserSampleBatch> {
         24,
       ),
       fetchBrowserFeedSample(
-        "https://raw.githubusercontent.com/mitchellkrogza/Phishing.Database/master/phishing-domains-ACTIVE.txt",
+        "https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-domains.txt",
         "domains",
         40,
-        3_500_000,
       ),
       fetchBrowserFeedSample("https://raw.githubusercontent.com/hagezi/nrd/main/domains/nrd7.txt", "domains", 36, 17_000_000),
     ]);
@@ -918,7 +917,7 @@ function getBrowserSampleBatch(): Promise<BrowserSampleBatch> {
         25,
       ),
       validateLiveCandidates(
-        phish.map((domain) => ({ domain, source: "phishing-db" })),
+        phish.map((domain) => ({ domain, source: "urlhaus" })),
         20,
       ),
       validateLiveCandidates(

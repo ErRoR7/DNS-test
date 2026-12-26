@@ -370,16 +370,51 @@ export async function runCurrentDnsBlockingTest(
   };
 }
 
+const KNOWN_DOH_SUGGESTIONS: Record<string, string> = {
+  "1.1.1.1": "https://cloudflare-dns.com/dns-query",
+  "1.0.0.1": "https://cloudflare-dns.com/dns-query",
+  "1.1.1.2": "https://security.cloudflare-dns.com/dns-query",
+  "1.1.1.3": "https://family.cloudflare-dns.com/dns-query",
+  "one.one.one.one": "https://cloudflare-dns.com/dns-query",
+  "9.9.9.9": "https://dns.quad9.net/dns-query",
+  "149.112.112.112": "https://dns.quad9.net/dns-query",
+  "dns.quad9.net": "https://dns.quad9.net/dns-query",
+  "dns9.quad9.net": "https://dns.quad9.net/dns-query",
+  "dns10.quad9.net": "https://dns10.quad9.net/dns-query",
+  "8.8.8.8": "https://dns.google/dns-query",
+  "8.8.4.4": "https://dns.google/dns-query",
+  "dns.google": "https://dns.google/dns-query",
+  "dns.adguard-dns.com": "https://dns.adguard-dns.com/dns-query",
+  "family.adguard-dns.com": "https://family.adguard-dns.com/dns-query",
+  "freedns.controld.com": "https://freedns.controld.com/p2",
+};
+
+function suggestDohForHost(raw: string): string | null {
+  const cleaned = raw
+    .trim()
+    .toLowerCase()
+    .replace(/^tls:\/\//, "")
+    .replace(/:\d+$/, "")
+    .replace(/\/.*$/, "");
+  return KNOWN_DOH_SUGGESTIONS[cleaned] ?? null;
+}
+
 /**
  * Browser-side fallback for `testCustomDns` when hosted statically:
  * supports DoH (`https://...`) endpoints; DoT/TCP-53 requires the local server.
  */
 export async function testCustomDnsInBrowser(rawAddress: string): Promise<CustomDnsTestResult> {
-  const input = rawAddress.trim();
+  let input = rawAddress.trim();
+  // Auto-prepend https:// when a user pastes a bare DoH host+path (e.g. dns.nextdns.io/abc123)
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(input) && /^[^/\s]+\.[a-z]{2,}\/\S+$/i.test(input)) {
+    input = `https://${input}`;
+  }
+
   if (!/^https:\/\//i.test(input)) {
+    const suggestion = suggestDohForHost(input);
     return {
       target: input,
-      protocol: input.startsWith("tls://") || input.endsWith(":853") ? "dot" : "tcp53",
+      protocol: input.toLowerCase().startsWith("tls://") || input.endsWith(":853") ? "dot" : "tcp53",
       reachable: false,
       latency_median_ms: null,
       ads_blocked: 0,
@@ -391,7 +426,8 @@ export async function testCustomDnsInBrowser(rawAddress: string): Promise<Custom
       dnssec_level: "unknown",
       details: [],
       error:
-        "Browsers can only query HTTPS (DoH) URLs directly. To test a plain IP (port 53) or DoT (port 853) server, run the local server (`bun run start`).",
+        "Browsers can only query HTTPS (DoH) URLs directly — plain IP (port 53) and DoT (port 853) require the local server (`bun run start`)." +
+        (suggestion ? ` Try entering ${suggestion} instead.` : ""),
     };
   }
 
@@ -407,6 +443,10 @@ export async function testCustomDnsInBrowser(rawAddress: string): Promise<Custom
       throw new Error("No real A record returned for example.com");
     }
   } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    const corsHint = /failed to fetch|networkerror|load failed/i.test(msg)
+      ? " The resolver may block browser CORS requests — try a CORS proxy or run the local server (`bun run start`)."
+      : "";
     return {
       target: input,
       protocol: "doh",
@@ -420,7 +460,7 @@ export async function testCustomDnsInBrowser(rawAddress: string): Promise<Custom
       overblock_tested: 0,
       dnssec_level: "unknown",
       details: [],
-      error: `Could not query ${input} from browser (${e instanceof Error ? e.message : String(e)}).`,
+      error: `Could not query ${input} from browser (${msg}).${corsHint}`,
     };
   }
 
