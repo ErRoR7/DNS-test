@@ -1,7 +1,7 @@
 import type { CustomDnsTestResult } from "../../../shared/types";
 import { ADS_DOMAINS, DNSSEC_INVALID, DNSSEC_VALID, OVERBLOCK_TIER1, TRACKER_DOMAINS } from "../data/catalog";
 import { dohQuery, hasRealA } from "../dns/doh";
-import { framedDnsQuery } from "../dns/dot";
+import { framedDnsQuery, sanitizeDnsError } from "../dns/dot";
 import { QTYPE, type DnsAnswer } from "../dns/wire";
 import { pooled } from "../engine/pacer";
 import { checkRefusedCanary, classify } from "../scoring/score";
@@ -150,7 +150,7 @@ export async function runCustomDnsQuickTest(rawAddress: string): Promise<CustomD
       overblock_tested: 0,
       dnssec_level: "unknown",
       details: [],
-      error: e instanceof Error ? e.message : String(e),
+      error: sanitizeDnsError(e),
     };
   }
 

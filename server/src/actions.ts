@@ -22,7 +22,7 @@ import type { AppDb } from "./db";
 import * as schema from "./schema";
 import { BASELINE, BASELINE_DATE, CATALOG, CONTROL_KEYS, scopeForKey } from "./data/catalog";
 import { dohQuery, hasRealA } from "./dns/doh";
-import { probeProviderProtocols } from "./dns/dot";
+import { probeProviderProtocols, sanitizeDnsError } from "./dns/dot";
 import { checkResolverPrivacy } from "./dns/privacy";
 import { fastRunnerFor, pooled } from "./engine/pacer";
 import { runCustomDnsQuickTest } from "./runner/customDns";
@@ -267,7 +267,7 @@ export const Actions = {
       try {
         pinnedIps = (await resolveSafeDohUrl(args.dohUrl)).pinnedIps;
       } catch (e) {
-        return { ok: false, message: e instanceof Error ? e.message : String(e) };
+        return { ok: false, message: sanitizeDnsError(e) };
       }
       try {
         const ans = await dohQuery(args.dohUrl, "example.com", "A", undefined, { pinnedIps });
@@ -278,7 +278,7 @@ export const Actions = {
       } catch (e) {
         return {
           ok: false,
-          message: `Endpoint did not answer a DNS query: ${e instanceof Error ? e.message : String(e)}`,
+          message: `Endpoint did not answer a DNS query: ${sanitizeDnsError(e)}`,
         };
       }
     },
@@ -816,7 +816,7 @@ export const Actions = {
           try {
             return { ...base, pinnedIps: (await resolveSafeDohUrl(c.dohUrl)).pinnedIps, invalid: null as string | null };
           } catch (e) {
-            return { ...base, pinnedIps: undefined as string[] | undefined, invalid: e instanceof Error ? e.message : String(e) };
+            return { ...base, pinnedIps: undefined as string[] | undefined, invalid: sanitizeDnsError(e) };
           }
         }),
       );
@@ -866,7 +866,7 @@ export const Actions = {
             ips: [],
             cnames: [],
             latency_ms: null,
-            error: e instanceof Error ? e.message : String(e),
+            error: sanitizeDnsError(e),
           };
         }
       });

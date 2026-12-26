@@ -2,8 +2,69 @@ import * as net from "node:net";
 import * as tls from "node:tls";
 import type { ProtocolProbeResult } from "../../../shared/types";
 import type { ProviderDef } from "../data/catalog";
-import { dohQuery, MAX_DOH_RESPONSE_BYTES } from "./doh";
+import { DohError, dohQuery, MAX_DOH_RESPONSE_BYTES } from "./doh";
+import { ClientError } from "../security/ssrf";
 import { encodeQuery, parseResponse, QTYPE, type DnsAnswer } from "./wire";
+
+/**
+ * Maps an internal error to a client-safe result-payload message: a useful
+ * category (timeout / refused / TLS / HTTP status / …) with NO raw
+ * e.message, so internal hostnames, resolved IPs, socket addresses, and
+ * library internals never leak into lookup/probe/custom result rows.
+ * ClientError messages are designed to be shown, except the resolve-failure
+ * form which embeds the endpoint host — that one is genericized.
+ */
+export function sanitizeDnsError(e: unknown): string {
+  if (e instanceof ClientError) {
+    if (/^Could not resolve the endpoint host/i.test(e.message)) {
+      return "Could not resolve the endpoint host.";
+    }
+    return e.message;
+  }
+  if (e instanceof DohError) {
+    switch (e.kind) {
+      case "http":
+        return e.status !== undefined ? `Endpoint returned HTTP ${e.status}.` : "Endpoint returned an HTTP error.";
+      case "timeout":
+        return "Request timed out.";
+      case "redirect":
+        return "Endpoint redirected (redirects are not followed).";
+      case "oversize":
+        return "Endpoint response exceeded the size cap.";
+      case "parse":
+        return "Endpoint returned an invalid DNS response.";
+      case "network":
+        return classifyNetworkError(e);
+    }
+  }
+  return classifyNetworkError(e);
+}
+
+function classifyNetworkError(e: unknown): string {
+  const code =
+    e && typeof e === "object" && "code" in e && typeof (e as { code?: unknown }).code === "string"
+      ? ((e as { code: string }).code as string)
+      : "";
+  const message = e instanceof Error ? e.message : "";
+  const haystack = `${code} ${message}`;
+  if (/ETIMEDOUT|ESOCKETTIMEDOUT|timed? ?out|timeout/i.test(haystack)) return "Request timed out.";
+  if (/CERT|UNABLE_TO_VERIFY|SELF_SIGNED|certificate/i.test(haystack)) {
+    return "TLS certificate validation failed.";
+  }
+  if (/ERR_TLS|EPROTO|handshake|\btls\b|\bssl\b/i.test(haystack)) return "TLS handshake failed.";
+  if (/ECONNREFUSED|connection refused/i.test(haystack)) return "Connection refused by the endpoint.";
+  if (/ENOTFOUND|EAI_AGAIN|getaddrinfo|name or service not known|no such host/i.test(haystack)) {
+    return "Could not resolve the endpoint host.";
+  }
+  if (/EHOSTUNREACH|ENETUNREACH|host is unreachable|network is unreachable/i.test(haystack)) {
+    return "Endpoint is unreachable.";
+  }
+  if (/ECONNRESET|EPIPE|connection (was )?reset/i.test(haystack)) return "Connection was reset by the endpoint.";
+  if (/exceeded .*cap/i.test(haystack)) return "Endpoint response exceeded the size cap.";
+  if (/connection closed/i.test(haystack)) return "Connection closed before a complete DNS response.";
+  if (/invalid DNS|parse/i.test(haystack)) return "Endpoint returned an invalid DNS response.";
+  return "Endpoint query failed (network error).";
+}
 
 /**
  * Sends a length-prefixed RFC 1035 DNS query over a TCP or TLS (DoT) socket.
@@ -119,7 +180,7 @@ export async function probeProviderProtocols(
           latency_ms: null,
           rcode: null,
           ips: [],
-          error: e instanceof Error ? e.message : String(e),
+          error: sanitizeDnsError(e),
         };
       }
     })(),
@@ -149,7 +210,7 @@ export async function probeProviderProtocols(
             latency_ms: null,
             rcode: null,
             ips: [],
-            error: e instanceof Error ? e.message : String(e),
+            error: sanitizeDnsError(e),
           };
         }
       })(),
@@ -179,7 +240,7 @@ export async function probeProviderProtocols(
             latency_ms: null,
             rcode: null,
             ips: [],
-            error: e instanceof Error ? e.message : String(e),
+            error: sanitizeDnsError(e),
           };
         }
       })(),

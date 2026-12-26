@@ -7,9 +7,40 @@ import { sleep } from "../engine/pacer";
 import { ensureWorkersRunning, getActiveWorkers, reapStaleJobs } from "../queue/scheduler";
 import { countCompletedProviders, evaluateSnapshotGate, writeFileAtomic } from "./snapshotGate";
 
-const MAX_WAIT_MS = 35 * 60 * 1000;
+export const MAX_WAIT_MS = 35 * 60 * 1000;
+
+/**
+ * Optional hard deadline for this attempt (epoch ms), set by the refresh
+ * workflow so a retry can never overrun the job budget: attempt 1 gets a
+ * capped deadline, and a retry is only started when enough budget remains
+ * for a full second attempt (see .github/workflows/refresh-benchmark.yml).
+ */
+export function snapshotDeadlineMs(raw: string | undefined): number | null {
+  if (!raw) return null;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/** Wait budget for the provider pass: the 35m cap, truncated at the deadline. */
+export function effectiveWaitMs(nowMs: number, deadlineMs: number | null, maxWaitMs = MAX_WAIT_MS): number {
+  if (deadlineMs === null) return maxWaitMs;
+  return Math.max(0, Math.min(maxWaitMs, deadlineMs - nowMs));
+}
+
+/**
+ * The in-process sample-refresh retry is only worthwhile with real budget
+ * left; near the deadline it would just burn the retry window the workflow
+ * is reserving for a fresh-DB second attempt.
+ */
+export function sampleRefreshRetryAllowed(nowMs: number, deadlineMs: number | null): boolean {
+  return deadlineMs === null || deadlineMs - nowMs > 10 * 60 * 1000;
+}
 
 async function main(): Promise<number> {
+  const deadlineMs = snapshotDeadlineMs(process.env.SNAPSHOT_DEADLINE_EPOCH_MS);
+  if (deadlineMs !== null) {
+    console.log(`[snapshot] Attempt deadline: ${new Date(deadlineMs).toISOString()}`);
+  }
   const { db, sqlite } = initDatabase();
   try {
     console.log("[snapshot] Building/refreshing sample sets…");
@@ -19,17 +50,25 @@ async function main(): Promise<number> {
     try {
       samples = await Actions.refreshSamples.handler(db, { force: true });
     } catch (err) {
+      if (!sampleRefreshRetryAllowed(Date.now(), deadlineMs)) {
+        console.warn("[snapshot] Sample refresh failed with <10m of attempt budget left; not retrying in-process.");
+        throw err;
+      }
       console.warn(`[snapshot] Sample refresh failed (${err instanceof Error ? err.message : String(err)}); retrying once in 30s…`);
       await sleep(30_000);
       samples = await Actions.refreshSamples.handler(db, { force: true });
     }
     console.log(`[snapshot] Sample set: ${samples.sample_set_id}`);
 
+    if (deadlineMs !== null && Date.now() >= deadlineMs) {
+      throw new Error("Attempt deadline reached before the provider pass; aborting without writing data.json.");
+    }
     console.log("[snapshot] Enqueueing baseline pass for all catalog providers…");
     const enq = await Actions.baselineAll.handler(db, {});
     console.log(`[snapshot] Enqueued ${enq.enqueued} providers (skipped ${enq.skipped_duplicates})`);
 
     const startedAt = Date.now();
+    const waitBudgetMs = effectiveWaitMs(startedAt, deadlineMs);
     let lastLogAt = 0;
     let timedOut = false;
 
@@ -65,8 +104,11 @@ async function main(): Promise<number> {
         );
       }
 
-      if (now - startedAt > MAX_WAIT_MS) {
-        console.warn(`[snapshot] Reached ${MAX_WAIT_MS / 60000}m timeout with ${queued} queued / ${running} running`);
+      if (now - startedAt > waitBudgetMs) {
+        console.warn(
+          `[snapshot] Reached ${Math.round(waitBudgetMs / 60000)}m wait budget` +
+            `${waitBudgetMs < MAX_WAIT_MS ? " (attempt deadline)" : ""} with ${queued} queued / ${running} running`,
+        );
         timedOut = true;
         break;
       }
@@ -115,9 +157,11 @@ async function main(): Promise<number> {
   }
 }
 
-main()
-  .then((code) => process.exit(code))
-  .catch((err) => {
-    console.error("[snapshot] FAILED:", err instanceof Error ? err.message : err);
-    process.exit(1);
-  });
+if (import.meta.main) {
+  main()
+    .then((code) => process.exit(code))
+    .catch((err) => {
+      console.error("[snapshot] FAILED:", err instanceof Error ? err.message : err);
+      process.exit(1);
+    });
+}

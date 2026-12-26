@@ -9,9 +9,9 @@ import {
   OVERBLOCK_TIER2,
   TRACKER_DOMAINS,
 } from "../data/catalog";
-import { dohQuery, hasRealA } from "../dns/doh";
+import { buildPinnedRequest, dohQuery, hasRealA } from "../dns/doh";
 import { pooled, shuffle, sleep } from "../engine/pacer";
-import { ClientError } from "../security/ssrf";
+import { ClientError, ipBlocked, isIpLiteral, resolveSafeHost } from "../security/ssrf";
 
 const PHISHING_URL = "https://raw.githubusercontent.com/mitchellkrogza/Phishing.Database/master/phishing-domains-ACTIVE.txt";
 const CERTPL_URL = "https://hole.cert.pl/domains/v2/domains.txt";
@@ -218,23 +218,121 @@ export function extractFeedDomain(line: string, format: "domains" | "hosts" | "u
  */
 const MAX_FEED_REDIRECTS = 3;
 
+export type FeedResolveFn = (host: string) => Promise<string[]>;
+
+export interface ValidatedFeedUrl {
+  url: URL;
+  hostname: string;
+  /**
+   * Validated public IPs to pin the connection to (empty for a public IP
+   * literal, where there is nothing to rebind). Pinning closes the
+   * check-then-fetch DNS-rebinding gap on every hop, initial URL included.
+   */
+  pinnedIps: string[];
+}
+
 /**
- * Feed fetch with capped, https-only redirects: a feed (or a compromised
- * feed host) must not bounce us to http:// or an internal/metadata URL.
- * Cross-host https redirects (CDNs) are allowed; downgrade is not.
+ * Validates one feed URL (the initial URL or a single redirect hop):
+ * https only, no embedded credentials, standard port, no local/internal
+ * hostname, literal IPs must be public, and a hostname must resolve ONLY
+ * to public addresses (any private/loopback/link-local/metadata/reserved
+ * answer refuses the hop — via resolveSafeHost, the same rules as custom
+ * DoH/DoT endpoints). Throws a plain Error; feed failures are internal
+ * (logged / category skipped), never client-facing.
+ */
+export async function validateFeedUrl(rawUrl: string, resolveFn?: FeedResolveFn): Promise<ValidatedFeedUrl> {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    throw new Error("feed URL is not a valid URL — refused");
+  }
+  if (parsed.protocol !== "https:") {
+    throw new Error(`feed redirect to non-https URL refused: ${parsed.protocol}//${parsed.host}`);
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error(`feed URL with embedded credentials refused: ${parsed.host}`);
+  }
+  if (parsed.port !== "" && parsed.port !== "443") {
+    throw new Error(`feed URL on non-standard port refused: ${parsed.host}`);
+  }
+  const hostname = parsed.hostname.toLowerCase().replace(/\.$/, "").replace(/^\[|\]$/g, "");
+  if (!hostname) throw new Error("feed URL has no host — refused");
+  if (isIpLiteral(hostname)) {
+    if (ipBlocked(hostname, true)) {
+      throw new Error(`feed URL on a private/loopback/link-local/reserved IP refused: ${hostname}`);
+    }
+    return { url: parsed, hostname, pinnedIps: [] };
+  }
+  let pinnedIps: string[];
+  try {
+    pinnedIps = await resolveSafeHost(hostname, resolveFn);
+    // Stricter than resolveSafeHost's resolved-address policy: public feeds
+    // have no business resolving into CGNAT (100.64/10) or benchmarking
+    // (198.18/15) space, which resolveSafeHost tolerates for DNS endpoints.
+    if (pinnedIps.some((ip) => ipBlocked(ip, true))) {
+      throw new Error("feed host resolves to a CGNAT/benchmarking address — not allowed");
+    }
+  } catch (e) {
+    // resolveSafeHost's message names the host but never a resolved IP.
+    throw new Error(`feed host validation failed for ${hostname}: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  return { url: parsed, hostname, pinnedIps };
+}
+
+/**
+ * Fetches one validated hop, pinned to a validated IP when there is one
+ * (Host header + TLS SNI keep the original hostname, as in dns/doh.ts).
+ * Validated IPs are tried in order on network errors only; an HTTP
+ * response (including a redirect) is returned as-is.
+ */
+async function fetchFeedHop(
+  target: ValidatedFeedUrl,
+  init: RequestInit,
+  fetchFn: typeof fetch,
+): Promise<Response> {
+  if (target.pinnedIps.length === 0) {
+    return fetchFn(target.url.toString(), { ...init, redirect: "manual" });
+  }
+  let lastErr: unknown;
+  for (const ip of target.pinnedIps) {
+    const pinned = buildPinnedRequest(target.url.toString(), ip);
+    const headers = new Headers(init.headers);
+    headers.set("host", pinned.hostHeader);
+    try {
+      return await fetchFn(pinned.url, {
+        ...init,
+        headers,
+        redirect: "manual",
+        // Bun fetch extension (verified in dns/doh.ts): SNI/cert name stays
+        // the validated hostname while TCP connects to the pinned IP.
+        tls: { serverName: pinned.serverName },
+      } as RequestInit);
+    } catch (e) {
+      lastErr = e;
+      if (init.signal?.aborted) throw e; // caller timeout: do not retry other IPs
+    }
+  }
+  throw lastErr;
+}
+
+/**
+ * Feed fetch with capped redirects where EVERY hop (initial URL included)
+ * is re-validated and IP-pinned via validateFeedUrl: a feed (or a
+ * compromised feed host) must not bounce us to http://, a non-standard
+ * port, or a host resolving to an internal/metadata address. Cross-host
+ * https redirects to public hosts (CDNs) are allowed; downgrade is not.
  */
 export async function fetchFeedWithSafeRedirects(
   url: string,
   init: RequestInit,
   fetchFn: typeof fetch = fetch,
+  opts: { resolveFn?: FeedResolveFn } = {},
 ): Promise<Response> {
   let current = url;
   for (let hop = 0; ; hop++) {
-    const parsed = new URL(current);
-    if (parsed.protocol !== "https:") {
-      throw new Error(`feed redirect to non-https URL refused: ${parsed.protocol}//${parsed.host}`);
-    }
-    const res = await fetchFn(current, { ...init, redirect: "manual" });
+    const target = await validateFeedUrl(current, opts.resolveFn);
+    const res = await fetchFeedHop(target, init, fetchFn);
     if (res.status < 300 || res.status >= 400) return res;
     const location = res.headers.get("location");
     try {

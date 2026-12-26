@@ -244,21 +244,24 @@ describe("Sample merge resilience", () => {
   it("feed redirects: https cross-host allowed, downgrade and loops refused", async () => {
     const redirectTo = (location: string) =>
       new Response(null, { status: 302, headers: { location } });
-    const okFetch = (async (url: string) =>
-      url.includes("old.example.com")
+    // Mock resolver: every hop validates + pins without real DNS. The fetch
+    // mock therefore sees the pinned IP URL and the original Host header.
+    const resolveFn = async () => ["93.184.216.34"];
+    const okFetch = (async (_url: string, init?: RequestInit) =>
+      new Headers(init?.headers).get("host") === "old.example.com"
         ? redirectTo("https://cdn.example.net/feed.txt")
         : new Response("a.example.com\n", { status: 200 })) as unknown as typeof fetch;
-    const res = await fetchFeedWithSafeRedirects("https://old.example.com/feed.txt", {}, okFetch);
+    const res = await fetchFeedWithSafeRedirects("https://old.example.com/feed.txt", {}, okFetch, { resolveFn });
     expect(res.status).toBe(200);
 
     const downgradeFetch = (async () => redirectTo("http://cdn.example.net/feed.txt")) as unknown as typeof fetch;
     await expect(
-      fetchFeedWithSafeRedirects("https://old.example.com/feed.txt", {}, downgradeFetch),
+      fetchFeedWithSafeRedirects("https://old.example.com/feed.txt", {}, downgradeFetch, { resolveFn }),
     ).rejects.toThrow(/non-https/);
 
     const loopFetch = (async () => redirectTo("https://old.example.com/feed.txt")) as unknown as typeof fetch;
     await expect(
-      fetchFeedWithSafeRedirects("https://old.example.com/feed.txt", {}, loopFetch),
+      fetchFeedWithSafeRedirects("https://old.example.com/feed.txt", {}, loopFetch, { resolveFn }),
     ).rejects.toThrow(/redirects/);
   });
 });

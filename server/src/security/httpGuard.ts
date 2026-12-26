@@ -35,13 +35,13 @@ export const SECURITY_HEADERS: Record<string, string> = {
   "cross-origin-opener-policy": "same-origin",
   "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=()",
   // connect-src https: is required for in-browser DoH lookups to arbitrary
-  // public resolvers / the optional CORS proxy. Fonts allowances cover the
-  // current Google Fonts @import; drop them if fonts become self-hosted.
+  // public resolvers / the optional CORS proxy. Fonts are self-hosted/system
+  // only — no Google Fonts allowances.
   "content-security-policy": [
     "default-src 'self'",
     "script-src 'self'",
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-    "font-src 'self' data: https://fonts.gstatic.com",
+    "style-src 'self' 'unsafe-inline'",
+    "font-src 'self' data:",
     "img-src 'self' data:",
     "connect-src 'self' https:",
     "worker-src 'self' blob:",
@@ -80,31 +80,95 @@ export interface RateLimitDecision {
   retryAfterMs: number;
 }
 
-/** Fixed-window per-key rate limiter with bounded memory (stale keys pruned). */
+/**
+ * Fixed-window per-key rate limiter with a HARD memory cap: at most
+ * `maxKeys` buckets are ever retained. Map insertion order doubles as LRU
+ * order (every check on a live bucket re-inserts it at the tail); inserting
+ * a new key at capacity first prunes expired buckets, then evicts the
+ * least-recently-used keys until there is room. Eviction resets that key's
+ * window — the accepted trade-off for a hard bound under key-flooding.
+ */
 export class RateLimiter {
   private buckets = new Map<string, { windowStart: number; count: number }>();
 
   constructor(
     private limit: number,
     private windowMs: number,
+    private maxKeys = 10_000,
   ) {}
 
+  /** Current number of retained buckets (never exceeds maxKeys). */
+  get size(): number {
+    return this.buckets.size;
+  }
+
   check(key: string, now = Date.now()): RateLimitDecision {
-    if (this.buckets.size > 10_000) {
+    const bucket = this.buckets.get(key);
+    if (bucket && now - bucket.windowStart < this.windowMs) {
+      // Refresh LRU position (also on a denied check: it is still activity).
+      this.buckets.delete(key);
+      this.buckets.set(key, bucket);
+      if (bucket.count >= this.limit) {
+        return { allowed: false, retryAfterMs: Math.max(0, bucket.windowStart + this.windowMs - now) };
+      }
+      bucket.count++;
+      return { allowed: true, retryAfterMs: 0 };
+    }
+    if (bucket) this.buckets.delete(key); // expired: replaced below
+    if (this.buckets.size >= this.maxKeys) {
       for (const [k, v] of this.buckets) {
         if (now - v.windowStart >= this.windowMs) this.buckets.delete(k);
       }
+      while (this.buckets.size >= this.maxKeys) {
+        const oldest = this.buckets.keys().next().value;
+        if (oldest === undefined) break;
+        this.buckets.delete(oldest);
+      }
     }
-    const bucket = this.buckets.get(key);
-    if (!bucket || now - bucket.windowStart >= this.windowMs) {
-      this.buckets.set(key, { windowStart: now, count: 1 });
-      return { allowed: true, retryAfterMs: 0 };
-    }
-    if (bucket.count >= this.limit) {
-      return { allowed: false, retryAfterMs: Math.max(0, bucket.windowStart + this.windowMs - now) };
-    }
-    bucket.count++;
+    this.buckets.set(key, { windowStart: now, count: 1 });
     return { allowed: true, retryAfterMs: 0 };
+  }
+}
+
+export type ConnectionCapDecision =
+  | { allowed: true; release: () => void }
+  | { allowed: false; scope: "global" | "per-key" };
+
+/**
+ * Concurrency cap for long-lived connections (SSE): a global ceiling plus a
+ * per-key (per-IP) ceiling, so one client cannot hold every stream slot and
+ * total held sockets/intervals stay bounded. `release` is idempotent.
+ */
+export class ConnectionCap {
+  private total = 0;
+  private perKey = new Map<string, number>();
+
+  constructor(
+    private maxTotal: number,
+    private maxPerKey: number,
+  ) {}
+
+  get size(): number {
+    return this.total;
+  }
+
+  tryAcquire(key: string): ConnectionCapDecision {
+    if ((this.perKey.get(key) ?? 0) >= this.maxPerKey) return { allowed: false, scope: "per-key" };
+    if (this.total >= this.maxTotal) return { allowed: false, scope: "global" };
+    this.total++;
+    this.perKey.set(key, (this.perKey.get(key) ?? 0) + 1);
+    let released = false;
+    return {
+      allowed: true,
+      release: () => {
+        if (released) return;
+        released = true;
+        this.total = Math.max(0, this.total - 1);
+        const remaining = (this.perKey.get(key) ?? 1) - 1;
+        if (remaining <= 0) this.perKey.delete(key);
+        else this.perKey.set(key, remaining);
+      },
+    };
   }
 }
 

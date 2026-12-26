@@ -8,6 +8,7 @@ import { subscribeEvents } from "./queue/events";
 import { ClientError } from "./security/ssrf";
 import {
   BodyTooLargeError,
+  ConnectionCap,
   GUARDED_ACTIONS,
   MAX_BODY_BYTES,
   RateLimiter,
@@ -31,6 +32,11 @@ const CLIENT_DIST = resolve(process.cwd(), "client/dist");
 const actionLimiter = new RateLimiter(180, 60_000);
 const guardedLimiter = new RateLimiter(30, 60_000);
 const eventsLimiter = new RateLimiter(60, 60_000);
+// SSE concurrency: the rate limiter above bounds connection *starts*, this
+// bounds streams held open at once (each holds a socket + keepalive timer).
+const MAX_SSE_CONNECTIONS = 100;
+const MAX_SSE_PER_IP = 5;
+const sseCap = new ConnectionCap(MAX_SSE_CONNECTIONS, MAX_SSE_PER_IP);
 
 const MIME_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -173,10 +179,23 @@ export function startServer() {
       if (url.pathname === "/api/events" && req.method === "GET") {
         const decision = eventsLimiter.check(ip);
         if (!decision.allowed) return rateLimited(decision.retryAfterMs);
+        const slot = sseCap.tryAcquire(ip);
+        if (!slot.allowed) {
+          return slot.scope === "per-key"
+            ? jsonResponse(
+                { error: `Too many event streams from this address (max ${MAX_SSE_PER_IP}).` },
+                429,
+                { "retry-after": "30" },
+              )
+            : jsonResponse({ error: "Too many event streams — try again shortly." }, 503, {
+                "retry-after": "30",
+              });
+        }
         const encoder = new TextEncoder();
         let cleanup: (() => void) | undefined;
         const stream = new ReadableStream({
           start(controller) {
+            let cleaned = false;
             const send = (data: unknown) => {
               try {
                 controller.enqueue(encoder.encode(`data: ${JSON.stringify(data)}\n\n`));
@@ -184,7 +203,6 @@ export function startServer() {
                 cleanup?.();
               }
             };
-            send({ type: "connected", ts: Date.now() });
             const unsub = subscribeEvents((evt) => send(evt));
             const ping = setInterval(() => {
               try {
@@ -194,9 +212,13 @@ export function startServer() {
               }
             }, 25_000);
             cleanup = () => {
+              if (cleaned) return;
+              cleaned = true;
               clearInterval(ping);
               unsub();
+              slot.release();
             };
+            send({ type: "connected", ts: Date.now() });
             req.signal.addEventListener("abort", () => {
               cleanup?.();
               try {

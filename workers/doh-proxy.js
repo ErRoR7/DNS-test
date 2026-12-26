@@ -35,6 +35,7 @@ export const MAX_RESPONSE_BYTES = 128 * 1024;
 export const UPSTREAM_TIMEOUT_MS = 5000;
 export const RATE_LIMIT = 120;
 export const RATE_WINDOW_MS = 60_000;
+export const RATE_MAX_KEYS = 10_000;
 
 const CORS_HEADERS = {
   "access-control-allow-origin": "*",
@@ -70,23 +71,40 @@ export function isMethodAllowed(method) {
   return method === "GET" || method === "POST" || method === "OPTIONS";
 }
 
-/** Fixed-window per-IP limiter (isolate-local; see header note). */
-export function createRateLimiter(limit = RATE_LIMIT, windowMs = RATE_WINDOW_MS) {
+/**
+ * Fixed-window per-IP limiter (isolate-local; see header note) with a HARD
+ * memory cap: at most `maxKeys` buckets are retained. Map insertion order
+ * doubles as LRU order (every check on a live bucket re-inserts it at the
+ * tail); inserting a new key at capacity first prunes expired buckets, then
+ * evicts least-recently-used keys until there is room.
+ */
+export function createRateLimiter(limit = RATE_LIMIT, windowMs = RATE_WINDOW_MS, maxKeys = RATE_MAX_KEYS) {
   const buckets = new Map();
   return {
+    size() {
+      return buckets.size;
+    },
     check(key, now = Date.now()) {
-      if (buckets.size > 10_000) {
-        for (const [k, v] of buckets) if (now - v.windowStart >= windowMs) buckets.delete(k);
-      }
       const bucket = buckets.get(key);
-      if (!bucket || now - bucket.windowStart >= windowMs) {
-        buckets.set(key, { windowStart: now, count: 1 });
+      if (bucket && now - bucket.windowStart < windowMs) {
+        buckets.delete(key);
+        buckets.set(key, bucket);
+        if (bucket.count >= limit) {
+          return { allowed: false, retryAfterMs: Math.max(0, bucket.windowStart + windowMs - now) };
+        }
+        bucket.count++;
         return { allowed: true, retryAfterMs: 0 };
       }
-      if (bucket.count >= limit) {
-        return { allowed: false, retryAfterMs: Math.max(0, bucket.windowStart + windowMs - now) };
+      if (bucket) buckets.delete(key); // expired: replaced below
+      if (buckets.size >= maxKeys) {
+        for (const [k, v] of buckets) if (now - v.windowStart >= windowMs) buckets.delete(k);
+        while (buckets.size >= maxKeys) {
+          const oldest = buckets.keys().next().value;
+          if (oldest === undefined) break;
+          buckets.delete(oldest);
+        }
       }
-      bucket.count++;
+      buckets.set(key, { windowStart: now, count: 1 });
       return { allowed: true, retryAfterMs: 0 };
     },
   };
@@ -133,6 +151,45 @@ export async function readCapped(body, maxBytes) {
   return out;
 }
 
+/**
+ * Fetches the upstream and reads its body (capped) under ONE timeout: the
+ * timer is cleared only after the body read completes, so a slow-drip body
+ * cannot hold the Worker past `timeoutMs`. Returns a discriminated result:
+ *   { kind: "ok", status, contentType, bytes }
+ *   { kind: "redirect" }   — 3xx, never followed/passed through
+ *   { kind: "too-large" }  — declared or streamed body over the cap
+ *   { kind: "timeout" } | { kind: "error" }
+ */
+export async function fetchUpstreamCapped(fetchFn, url, init, timeoutMs = UPSTREAM_TIMEOUT_MS, maxBytes = MAX_RESPONSE_BYTES) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetchFn(url, { ...init, redirect: "manual", signal: ctrl.signal });
+    // Never pass redirects through: a Location could point anywhere.
+    if (res.status >= 300 && res.status < 400) {
+      try {
+        await res.body?.cancel();
+      } catch { /* ignore */ }
+      return { kind: "redirect" };
+    }
+    const declaredLen = Number(res.headers.get("content-length"));
+    if (Number.isFinite(declaredLen) && declaredLen > maxBytes) {
+      try {
+        await res.body?.cancel();
+      } catch { /* ignore */ }
+      return { kind: "too-large" };
+    }
+    const bytes = await readCapped(res.body, maxBytes);
+    if (bytes === null) return { kind: "too-large" };
+    return { kind: "ok", status: res.status, contentType: res.headers.get("content-type"), bytes };
+  } catch (e) {
+    const timedOut = ctrl.signal.aborted || (e && (e.name === "AbortError" || e.name === "TimeoutError"));
+    return { kind: timedOut ? "timeout" : "error" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export default {
   async fetch(request) {
     if (request.method === "OPTIONS") {
@@ -170,50 +227,26 @@ export default {
       if (body === null) return jsonError(413, "Request body too large");
     }
 
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), UPSTREAM_TIMEOUT_MS);
-    let res;
-    try {
-      res = await fetch(upstream.toString(), {
-        method: request.method,
-        headers: {
-          accept: request.headers.get("accept") || "application/dns-message",
-          ...(request.method === "POST"
-            ? { "content-type": request.headers.get("content-type") || "application/dns-message" }
-            : {}),
-        },
-        body,
-        redirect: "manual",
-        signal: ctrl.signal,
-      });
-    } catch (e) {
-      const timedOut = e && (e.name === "AbortError" || e.name === "TimeoutError");
-      return jsonError(502, timedOut ? "Upstream DoH request timed out" : "Upstream DoH request failed");
-    } finally {
-      clearTimeout(timer);
-    }
-
-    // Never pass redirects through: a Location could point anywhere.
-    if (res.status >= 300 && res.status < 400) {
-      try {
-        await res.body?.cancel();
-      } catch { /* ignore */ }
+    // One timeout covers connect + headers + body read (see helper).
+    const upstreamResult = await fetchUpstreamCapped(fetch, upstream.toString(), {
+      method: request.method,
+      headers: {
+        accept: request.headers.get("accept") || "application/dns-message",
+        ...(request.method === "POST"
+          ? { "content-type": request.headers.get("content-type") || "application/dns-message" }
+          : {}),
+      },
+      body,
+    });
+    if (upstreamResult.kind === "timeout") return jsonError(502, "Upstream DoH request timed out");
+    if (upstreamResult.kind === "error") return jsonError(502, "Upstream DoH request failed");
+    if (upstreamResult.kind === "redirect") {
       return jsonError(502, "Upstream DoH endpoint redirected — not followed");
     }
-
-    const declaredLen = Number(res.headers.get("content-length"));
-    if (Number.isFinite(declaredLen) && declaredLen > MAX_RESPONSE_BYTES) {
-      try {
-        await res.body?.cancel();
-      } catch { /* ignore */ }
-      return jsonError(502, "Upstream DoH response too large");
-    }
-    const bytes = await readCapped(res.body, MAX_RESPONSE_BYTES);
-    if (bytes === null) return jsonError(502, "Upstream DoH response too large");
+    if (upstreamResult.kind === "too-large") return jsonError(502, "Upstream DoH response too large");
 
     const outHeaders = new Headers(CORS_HEADERS);
-    const ct = res.headers.get("content-type");
-    if (ct) outHeaders.set("content-type", ct);
-    return new Response(bytes, { status: res.status, headers: outHeaders });
+    if (upstreamResult.contentType) outHeaders.set("content-type", upstreamResult.contentType);
+    return new Response(upstreamResult.bytes, { status: upstreamResult.status, headers: outHeaders });
   },
 };
