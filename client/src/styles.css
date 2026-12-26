@@ -1305,6 +1305,50 @@ label.btn:focus-within {
   text-decoration: underline;
 }
 
+.resolver-chevron {
+  display: inline-block;
+  margin-left: 2px;
+  color: var(--dim);
+  font-weight: 400;
+  transition: transform 120ms ease, color 120ms ease;
+}
+
+.clickable-row {
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.clickable-row:hover .resolver-link,
+.clickable-latency-row:hover .resolver-link {
+  color: var(--accent);
+}
+
+.clickable-row:hover .resolver-chevron,
+.clickable-latency-row:hover .resolver-chevron {
+  color: var(--accent);
+  transform: translateX(2px);
+}
+
+.clickable-latency-row {
+  cursor: pointer;
+  padding: 6px 8px;
+  margin: -6px -8px;
+  border-radius: var(--radius-sm);
+  transition: background-color 120ms ease;
+}
+
+.clickable-latency-row:hover {
+  background: var(--surface-hover);
+}
+
+@media (max-width: 680px) {
+  .leaderboard-table tr.clickable-row:hover,
+  .leaderboard-table tr.clickable-row:active {
+    border-color: var(--accent);
+    background: var(--surface-hover);
+  }
+}
+
 /* Resolver Detail Modal */
 .modal-backdrop {
   position: fixed;

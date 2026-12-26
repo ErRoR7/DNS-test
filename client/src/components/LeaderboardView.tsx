@@ -203,7 +203,15 @@ export function LeaderboardView({
               const trkP = pct(r.trackers_blocked, r.trackers_tested);
               const malP = pct(r.malware_blocked, r.malware_tested);
               return (
-                <tr key={r.id}>
+                <tr
+                  key={r.id}
+                  className="clickable-row"
+                  onClick={(e) => {
+                    if ((e.target as HTMLElement).closest("button, a, input, select, textarea")) return;
+                    if (window.getSelection()?.toString()) return;
+                    setSelectedProviderKey(r.provider_key);
+                  }}
+                >
                   <td className="mono dim lb-rank" data-label="Rank">
                     {r.score !== null ? i + 1 : "—"}
                   </td>
@@ -215,7 +223,7 @@ export function LeaderboardView({
                         onClick={() => setSelectedProviderKey(r.provider_key)}
                         title="View resolver details, history & trends"
                       >
-                        {r.label}
+                        {r.label} <span className="resolver-chevron" aria-hidden="true">›</span>
                       </button>
                       {job && (
                         <span style={{ marginLeft: 8 }}>
@@ -380,7 +388,15 @@ export function LeaderboardView({
                     );
                   };
                   return (
-                    <tr key={r.provider_key}>
+                    <tr
+                      key={r.provider_key}
+                      className="clickable-row"
+                      onClick={(e) => {
+                        if ((e.target as HTMLElement).closest("button, a, input, select, textarea")) return;
+                        if (window.getSelection()?.toString()) return;
+                        setSelectedProviderKey(r.provider_key);
+                      }}
+                    >
                       <td style={{ fontFamily: "var(--font-sans)", fontWeight: 600 }}>
                         <button
                           type="button"
@@ -388,7 +404,7 @@ export function LeaderboardView({
                           onClick={() => setSelectedProviderKey(r.provider_key)}
                           title="View resolver details, history & trends"
                         >
-                          {r.label}
+                          {r.label} <span className="resolver-chevron" aria-hidden="true">›</span>
                         </button>
                       </td>
                       <td>
@@ -561,7 +577,7 @@ export function LeaderboardView({
           </p>
         )}
         <p className="mono" style={{ fontSize: 12, color: "var(--amber)", margin: 0 }}>
-          Differences under ~7 points are within measurement noise (daily resampling swings scores by about ±7) at current sample sizes. Click any provider name for
+          Differences under ~7 points are within measurement noise (daily resampling swings scores by about ±7) at current sample sizes. Click any row for
           details, history &amp; trends, or click Re-run to test live.
         </p>
       </section>
@@ -582,10 +598,25 @@ export function LeaderboardView({
         ) : (
           <div className="stack-sm">
             {latencyRows.map((r) => (
-              <div key={r.id}>
+              <div
+                key={r.id}
+                className="clickable-latency-row"
+                onClick={(e) => {
+                  if ((e.target as HTMLElement).closest("button, a")) return;
+                  if (window.getSelection()?.toString()) return;
+                  setSelectedProviderKey(r.provider_key);
+                }}
+              >
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10 }}>
                   <span>
-                    <strong>{r.label}</strong>
+                    <button
+                      type="button"
+                      className="resolver-link"
+                      onClick={() => setSelectedProviderKey(r.provider_key)}
+                      title="View resolver details, history & trends"
+                    >
+                      {r.label} <span className="resolver-chevron" aria-hidden="true">›</span>
+                    </button>
                     {r.latency_warm_median_ms !== null && (
                       <span className="mono dim" style={{ fontSize: 11, marginLeft: 8 }}>
                         warm {r.latency_warm_median_ms} ms
