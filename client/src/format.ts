@@ -260,3 +260,17 @@ export function buildRunsCsv(runs: Run[]): string {
   );
   return [header, ...lines].join("\n");
 }
+
+/**
+ * Scoring-era label for a run. The v3 formula changed on 2026-12-08 without a
+ * scoring_version bump, so v3 runs split into two non-comparable eras; v4 is
+ * the next formula. Scores must not be trended/compared across an era break
+ * as if they were one series.
+ */
+export function scoringEra(run: Pick<Run, "scoring_version" | "created_at">): string {
+  if (run.scoring_version >= 4) return `v${run.scoring_version}`;
+  if (run.scoring_version === 3) {
+    return run.created_at < "2026-12-08" ? "v3 (pre-Dec 8 formula)" : "v3 (post-Dec 8 formula)";
+  }
+  return `v${run.scoring_version}`;
+}

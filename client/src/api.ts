@@ -189,11 +189,23 @@ async function callAction<K extends SharedActionName>(
 
   let res: Response;
   try {
+    const token = globalThis.localStorage?.getItem("dns-test-token") ?? undefined;
     res = await fetch(`./api/actions/${encodeURIComponent(name)}`, {
       method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json" },
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json",
+        ...(token ? { "x-dns-test-token": token } : {}),
+      },
       body: JSON.stringify(args ?? {}),
     });
+    if (res.status === 401 && typeof globalThis.prompt === "function") {
+      const entered = globalThis.prompt("This server requires an access token (DNS_TEST_TOKEN):");
+      if (entered) {
+        globalThis.localStorage?.setItem("dns-test-token", entered);
+        return callAction(name, args);
+      }
+    }
   } catch (networkErr) {
     return browserFallback(name, args, networkErr);
   }

@@ -13,6 +13,7 @@ import {
   reliabilityPct,
   safeAccuracyPct,
   scoreLabel,
+  scoringEra,
   wilson,
 } from "../format";
 
@@ -77,7 +78,21 @@ export function ScoreBadge({ run, large }: { run: Run; large?: boolean }) {
 export function StatusBadges({ run }: { run: Run }) {
   return (
     <span className="chip-row">
-      <span className="chip">{run.scope || "—"}</span>
+      {run.scope === "Family" ? (
+        <span
+          className="chip"
+          title="Family scope: also blocks adult content / enforces safe search. The score uses the privacy-track formula and does not measure family-filtering quality."
+        >
+          Family (adult-content)
+        </span>
+      ) : (
+        <span className="chip">{run.scope || "—"}</span>
+      )}
+      {run.score !== null && (
+        <span className="chip" title="Scoring formula era — scores are not directly comparable across era breaks">
+          {scoringEra(run)}
+        </span>
+      )}
       {run.score_status === "partial" && <span className="chip chip-amber">PARTIAL</span>}
       {(run.score_status === "incomplete" || (run.score === null && run.is_baseline)) &&
         run.score_status !== "control" && <span className="chip chip-amber">INCOMPLETE</span>}
@@ -103,11 +118,13 @@ export function SubPills({ run }: { run: Run }) {
   const threatsOnly = run.scope === "Security-Only";
   return (
     <span className="chip-row">
-      <span className="chip chip-bg">Security {run.security_score ?? "—"}/50</span>
+      <span className="chip chip-bg">
+        Security {run.security_score ?? "—"}/{threatsOnly && run.scoring_version >= 4 ? 100 : 30}
+      </span>
       {threatsOnly ? (
         <span className="chip chip-bg dim">Privacy n/a</span>
       ) : (
-        <span className="chip chip-bg">Privacy {run.privacy_score ?? "—"}/40</span>
+        <span className="chip chip-bg">Privacy {run.privacy_score ?? "—"}/70</span>
       )}
       {run.scoring_version >= 3 ? (
         <span className="chip chip-bg dim">

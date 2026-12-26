@@ -58,6 +58,8 @@ export function LeaderboardView({
 
   const sortIndicator = (field: SortField) =>
     sortField === field ? (sortDir === "desc" ? " ↓" : " ↑") : "";
+  const ariaSort = (fields: SortField[]): "ascending" | "descending" | undefined =>
+    fields.includes(sortField) ? (sortDir === "desc" ? "descending" : "ascending") : undefined;
 
   const groupOfRun = (r: Run): string => providers.find((p) => p.key === r.provider_key)?.group ?? "custom";
 
@@ -152,32 +154,32 @@ export function LeaderboardView({
             <tr>
               <th>#</th>
               <th>Provider</th>
-              <th>
-                <button type="button" style={thSortStyle} onClick={() => toggleSort("score")}>
+              <th aria-sort={ariaSort(["score"])}>
+                <button type="button" style={thSortStyle} aria-label="Sort by score" onClick={() => toggleSort("score")}>
                   Score{sortIndicator("score")}
                 </button>
               </th>
               <th>Sub-scores</th>
-              <th>
-                <button type="button" style={thSortStyle} onClick={() => toggleSort("ads")}>
+              <th aria-sort={ariaSort(["ads", "trackers", "malware"])}>
+                <button type="button" style={thSortStyle} aria-label="Sort by ads blocked" onClick={() => toggleSort("ads")}>
                   Ads{sortIndicator("ads")}
                 </button>
                 {" / "}
-                <button type="button" style={thSortStyle} onClick={() => toggleSort("trackers")}>
+                <button type="button" style={thSortStyle} aria-label="Sort by trackers blocked" onClick={() => toggleSort("trackers")}>
                   Trk{sortIndicator("trackers")}
                 </button>
                 {" / "}
-                <button type="button" style={thSortStyle} onClick={() => toggleSort("malware")}>
+                <button type="button" style={thSortStyle} aria-label="Sort by malware blocked" onClick={() => toggleSort("malware")}>
                   Mal{sortIndicator("malware")}
                 </button>
               </th>
-              <th>
-                <button type="button" style={thSortStyle} onClick={() => toggleSort("latency")}>
+              <th aria-sort={ariaSort(["latency"])}>
+                <button type="button" style={thSortStyle} aria-label="Sort by latency" onClick={() => toggleSort("latency")}>
                   Latency{sortIndicator("latency")}
                 </button>
               </th>
-              <th>
-                <button type="button" style={thSortStyle} onClick={() => toggleSort("when")}>
+              <th aria-sort={ariaSort(["when"])}>
+                <button type="button" style={thSortStyle} aria-label="Sort by run time" onClick={() => toggleSort("when")}>
                   When{sortIndicator("when")}
                 </button>
               </th>
@@ -432,6 +434,7 @@ export function LeaderboardView({
             <button
               key={g.key}
               type="button"
+              aria-pressed={groupFilter === g.key}
               className={`pill-btn${groupFilter === g.key ? " active" : ""}`}
               onClick={() => onGroupFilterChange(g.key)}
             >
@@ -468,8 +471,15 @@ export function LeaderboardView({
           </div>
         )}
 
+        {filtered.some((r) => r.scope === "Family") && (
+          <p className="dim" style={{ fontSize: 12, margin: 0 }}>
+            Family-scope resolvers (labelled “Family (adult-content)”) also block adult content and enforce
+            safe search, but are scored on the same privacy-track formula as other Privacy &amp; Ad Blocking
+            resolvers — the band does not measure family-filtering quality.
+          </p>
+        )}
         <p className="mono" style={{ fontSize: 12, color: "var(--amber)", margin: 0 }}>
-          Differences under ~5 points are within measurement noise at current sample sizes. Click any provider name to
+          Differences under ~7 points are within measurement noise (daily resampling swings scores by about ±7) at current sample sizes. Click any provider name to
           inspect per-domain results, or click Re-run to test live.
         </p>
       </section>

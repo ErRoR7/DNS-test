@@ -12,6 +12,7 @@ import {
   pct,
   rcodeName,
   scoreLabel,
+  scoringEra,
   sourceLabel,
   wilson,
 } from "../format";
@@ -108,6 +109,12 @@ export function HistoryView({
               </button>
             )}
           </div>
+{new Set(compareRuns.map(scoringEra)).size > 1 && (
+            <div className="banner banner-amber" role="alert">
+              These runs were scored under different formula eras ({compareRuns.map(scoringEra).join(" vs ")}).
+              Composite scores are not directly comparable across an era break.
+            </div>
+          )}
           {compareSampleMismatch && (
             <div className="banner banner-amber" role="alert">
               These runs used different sample sets ({compareRuns.map((r) => r.sample_set_id || "—").join(" vs ")}).
@@ -394,6 +401,21 @@ export function HistoryView({
             </>
           )}
         </section>
+      )}
+
+{new Set(runs.filter((r) => r.score !== null).map(scoringEra)).size > 1 && (
+        <div className="banner banner-amber" role="note">
+          Scores below span multiple scoring-formula eras (
+          {[...new Set(runs.filter((r) => r.score !== null).map(scoringEra))].join(" · ")}). The v3 formula
+          changed on Dec 8, 2026 without a version bump, and v4 changes weights again — scores are not
+          directly comparable across an era break. Each run is labelled with its era.
+        </div>
+      )}
+      {runs.some((r) => r.scope === "Family") && (
+        <p className="dim" style={{ fontSize: 12, margin: 0 }}>
+          Family-scope resolvers also block adult content and enforce safe search, but are scored on the
+          privacy-track formula — the band does not measure family-filtering quality.
+        </p>
       )}
 
       {/* History table */}

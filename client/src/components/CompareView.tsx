@@ -100,7 +100,7 @@ export function CompareView({
               Pick 2 to 4 resolvers to compare blocking rates, latency, DNSSEC, overblocking, and setup endpoints.
             </p>
           </div>
-          <div className="preset-row">
+          <div className="preset-row" role="group" aria-label="Comparison presets">
             {PRESETS.map((p) => (
               <button
                 key={p.label}
@@ -113,12 +113,14 @@ export function CompareView({
           </div>
         </div>
 
-        <div className="compare-picker">
+        <div className="compare-picker" role="group" aria-label="Resolvers to compare (pick 2 to 4)">
           {providers.map((p) => {
             const active = effectiveKeys.includes(p.key);
             return (
               <button
                 key={p.key}
+                aria-pressed={active}
+                aria-label={`${active ? "Remove" : "Add"} ${p.label} ${active ? "from" : "to"} comparison`}
                 className={`chip ${active ? "chip-active" : ""}`}
                 onClick={() => toggleKey(p.key)}
                 title={active ? "Remove from comparison" : "Add to comparison (max 4)"}
@@ -139,7 +141,16 @@ export function CompareView({
                 <th key={provider.key} style={{ minWidth: 190 }}>
                   <div className="compare-col-head">
                     <strong>{provider.label}</strong>
-                    <span className="badge">{provider.scope}</span>
+                    <span
+                      className="badge"
+                      title={
+                        provider.scope === "Family"
+                          ? "Family scope: also blocks adult content; scored on the privacy-track formula"
+                          : undefined
+                      }
+                    >
+                      {provider.scope === "Family" ? "Family (adult-content)" : provider.scope}
+                    </span>
                     <button
                       className="btn btn-xs"
                       onClick={() => onRerunProvider(provider)}

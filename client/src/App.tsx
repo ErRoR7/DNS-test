@@ -1,18 +1,30 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Job, Run } from "../../shared/types";
 import { api, isStaticMode, subscribeStaticMode } from "./api";
 import { clearLocalRuns, getLocalRuns, importRunsLocally, retryFailedBrowserJobs, subscribeBrowserQueue } from "./browserRunner";
 import { buildRunsCsv, downloadFile } from "./format";
-import { CompareView } from "./components/CompareView";
-import { HistoryView } from "./components/HistoryView";
+const CompareView = lazy(() =>
+  import("./components/CompareView").then((m) => ({ default: m.CompareView })),
+);
+const HistoryView = lazy(() =>
+  import("./components/HistoryView").then((m) => ({ default: m.HistoryView })),
+);
 import { LeaderboardView } from "./components/LeaderboardView";
-import { LookupView } from "./components/LookupView";
-import { MethodologyView } from "./components/MethodologyView";
-import { MyDnsView } from "./components/MyDnsView";
+const LookupView = lazy(() =>
+  import("./components/LookupView").then((m) => ({ default: m.LookupView })),
+);
+const MethodologyView = lazy(() =>
+  import("./components/MethodologyView").then((m) => ({ default: m.MethodologyView })),
+);
+const MyDnsView = lazy(() =>
+  import("./components/MyDnsView").then((m) => ({ default: m.MyDnsView })),
+);
 import { ProvidersView } from "./components/ProvidersView";
 import { QueuePanel } from "./components/QueuePanel";
-import { SamplesView } from "./components/SamplesView";
+const SamplesView = lazy(() =>
+  import("./components/SamplesView").then((m) => ({ default: m.SamplesView })),
+);
 
 type TabKey = "leaderboard" | "compare" | "my-dns" | "providers" | "lookup" | "history" | "samples" | "methodology";
 const VALID_TABS = new Set<TabKey>([
@@ -453,7 +465,7 @@ export function App() {
             </div>
           </div>
 
-          <nav className="tab-nav" aria-label="Primary sections">
+          <nav className="tab-nav" aria-label="Primary sections" role="tablist">
             {(
               [
                 { key: "leaderboard", label: "Leaderboard", count: leaderboard.length },
@@ -469,6 +481,9 @@ export function App() {
               <button
                 key={item.key}
                 type="button"
+                role="tab"
+                aria-selected={tab === item.key}
+                aria-current={tab === item.key ? "page" : undefined}
                 className={`tab-btn${tab === item.key ? " active" : ""}`}
                 onClick={() => setTab(item.key)}
               >
@@ -550,6 +565,7 @@ export function App() {
           }
         />
 
+        <Suspense fallback={<div className="empty-box" role="status">Loading…</div>}>
         {tab === "leaderboard" && (
           <LeaderboardView
             leaderboard={leaderboard}
@@ -670,6 +686,7 @@ export function App() {
         )}
 
         {tab === "methodology" && <MethodologyView />}
+        </Suspense>
       </main>
     </div>
   );
