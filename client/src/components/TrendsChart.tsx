@@ -51,11 +51,11 @@ export function TrendsChart({ runs, fixedProviderKey, embedded }: TrendsChartPro
   };
 
   const width = 960;
-  const height = 240;
-  const padL = 40;
+  const height = 248;
+  const padL = 42;
   const padR = 18;
-  const padT = 26;
-  const padB = 28;
+  const padT = 30;
+  const padB = 30;
   const innerW = width - padL - padR;
   const innerH = height - padT - padB;
 
@@ -103,13 +103,13 @@ export function TrendsChart({ runs, fixedProviderKey, embedded }: TrendsChartPro
     for (const b of eraBreaks) {
       const x = xAt(b.i);
       const short = `${shortEraLabel(b.era)} →`;
-      const estW = short.length * 6.8 + 8;
+      const estW = short.length * 7.8 + 10;
       const anchor: "start" | "end" = x + 4 + estW > width - padR ? "end" : "start";
       const startX = anchor === "start" ? x + 4 : x - 4 - estW;
       const endX = startX + estW;
-      let y = 11;
+      let y = 12;
       if (startX < lastEndTop + 6) {
-        y = 22;
+        y = 25;
       } else {
         lastEndTop = Math.max(lastEndTop, endX);
       }
@@ -195,7 +195,7 @@ export function TrendsChart({ runs, fixedProviderKey, embedded }: TrendsChartPro
                 y={yAt(tick) + 4}
                 textAnchor="end"
                 fill="var(--dim)"
-                fontSize="11"
+                fontSize="13"
                 fontFamily="var(--font-mono)"
               >
                 {tick}
@@ -203,10 +203,10 @@ export function TrendsChart({ runs, fixedProviderKey, embedded }: TrendsChartPro
             </g>
           ))}
 
-          {adsPath && <path d={adsPath} fill="none" stroke="var(--amber)" strokeWidth="1.8" strokeOpacity="0.85" />}
-          {malPath && <path d={malPath} fill="none" stroke="var(--coral)" strokeWidth="1.8" strokeOpacity="0.85" />}
+          {adsPath && <path d={adsPath} fill="none" stroke="var(--amber)" strokeWidth="2" strokeOpacity="0.88" />}
+          {malPath && <path d={malPath} fill="none" stroke="var(--coral)" strokeWidth="2" strokeOpacity="0.88" />}
           {scoreSegments.map((d, i) => (
-            <path key={i} d={d} fill="none" stroke="var(--accent)" strokeWidth="2.4" />
+            <path key={i} d={d} fill="none" stroke="var(--accent)" strokeWidth="2.6" />
           ))}
           {placedEraLabels.map(({ r, era, short, x, y, anchor }) => (
             <g key={`era-${r.id}`}>
@@ -226,7 +226,7 @@ export function TrendsChart({ runs, fixedProviderKey, embedded }: TrendsChartPro
                 y={y}
                 textAnchor={anchor}
                 fill="var(--amber)"
-                fontSize="10.5"
+                fontSize="12"
                 fontFamily="var(--font-mono)"
               >
                 {short}
@@ -299,7 +299,7 @@ export function TrendsChart({ runs, fixedProviderKey, embedded }: TrendsChartPro
                     y={height - 6}
                     textAnchor={i === 0 ? "start" : i === series.length - 1 ? "end" : "middle"}
                     fill="var(--dim)"
-                    fontSize="11"
+                    fontSize="13"
                     fontFamily="var(--font-mono)"
                     pointerEvents="none"
                   >
@@ -350,7 +350,7 @@ export function TrendsChart({ runs, fixedProviderKey, embedded }: TrendsChartPro
               <span style={{ color: "var(--accent)" }}>Score</span>
               <strong>
                 {activeRun.score !== null
-                  ? `${activeRun.score}${runBandLabel(activeRun) ? ` (${runBandLabel(activeRun)})` : ""}`
+                  ? `${activeRun.score}${runBandLabel(activeRun) ? ` · ${runBandLabel(activeRun)}` : ""}`
                   : scoreLabel(activeRun)}
               </strong>
 

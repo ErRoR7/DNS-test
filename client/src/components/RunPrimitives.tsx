@@ -63,18 +63,31 @@ export function ScoreBadge({ run, large }: { run: Run; large?: boolean }) {
   }
   // Band always carries its scope caveat (Family: privacy track, adult
   // content not scored; Security-Only: threats track) — never the bare band.
+  // Keep the score, main band word, and letter grade on one crisp row, and
+  // wrap long parenthetical scope caveats neatly underneath so tables never
+  // overflow horizontally on desktop or drop the grade chip on mobile.
   const label = runBandLabel(run);
+  const parenIdx = label ? label.indexOf(" (") : -1;
+  const bandMain = parenIdx >= 0 ? label!.slice(0, parenIdx) : label;
+  const bandCaveat = parenIdx >= 0 ? label!.slice(parenIdx + 1) : null;
   return (
-    <span className="score-inline">
-      <span className={`score-num${large ? " large" : ""}`} style={{ color: bandColor(run.band) }}>
-        {run.score}
+    <span className="score-stack">
+      <span className="score-top-row">
+        <span className={`score-num${large ? " large" : ""}`} style={{ color: bandColor(run.band) }}>
+          {run.score}
+        </span>
+        {bandMain && (
+          <span className="mono score-band-label" style={{ color: bandColor(run.band) }}>
+            {bandMain}
+          </span>
+        )}
+        <GradeChip score={run.score} />
       </span>
-      {label && (
-        <span className="mono score-band-label" style={{ color: bandColor(run.band) }}>
-          {label}
+      {bandCaveat && (
+        <span className="mono score-caveat" style={{ color: bandColor(run.band) }}>
+          {bandCaveat}
         </span>
       )}
-      <GradeChip score={run.score} />
     </span>
   );
 }
@@ -171,12 +184,20 @@ export function ScoreBar({
   const p = pct(blocked, tested);
   const ciText = ci ? wilson(blocked, tested) : null;
   return (
-    <div style={{ minWidth: 0 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 6 }}>
+    <div style={{ minWidth: 0, display: "flex", flexDirection: "column" }}>
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "flex-end",
+          gap: 6,
+          minHeight: 32,
+        }}
+      >
         <span className="dim" style={{ fontSize: 12 }}>
           {label}
         </span>
-        <span className="mono" style={{ fontSize: 12 }}>
+        <span className="mono" style={{ fontSize: 12, textAlign: "right" }}>
           {p === null ? "—" : `${p}%`}{" "}
           <span className="dim">
             {blocked}/{tested}

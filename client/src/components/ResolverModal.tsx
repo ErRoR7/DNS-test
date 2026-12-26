@@ -106,11 +106,15 @@ export function ResolverModal({
   const dotHost = provider?.dot || "";
   const ips = provider?.ips || "";
   const groupKey = provider?.group ?? (latestRun.is_custom ? "custom" : latestRun.group_name);
+  const hasRealValue = (v: string) => {
+    const t = v.trim();
+    return t.length > 0 && t !== "—" && t !== "-" && t.toLowerCase() !== "n/a";
+  };
   const endpoints = [
     { label: "DoH URL", value: dohUrl },
     { label: "DoT hostname", value: dotHost },
     { label: "IP addresses", value: ips },
-  ].filter((e) => e.value.trim().length > 0);
+  ].filter((e) => hasRealValue(e.value));
 
   const isOlderSnapshot =
     Boolean(activeSetId) &&
