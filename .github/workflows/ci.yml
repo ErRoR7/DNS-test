@@ -50,5 +50,5 @@ jobs:
       - name: Check Pages assets are in sync
         run: |
           bun ./client/build.mjs --pages
-          git diff --exit-code -- index.html assets/ manifest.webmanifest favicon.ico favicon-16x16.png favicon-32x32.png apple-touch-icon.png android-chrome-192x192.png android-chrome-512x512.png
-          test -z "$(git status --porcelain -- index.html assets/ manifest.webmanifest favicon.ico favicon-16x16.png favicon-32x32.png apple-touch-icon.png android-chrome-192x192.png android-chrome-512x512.png)"
+          git diff --exit-code -- index.html assets/ manifest.webmanifest favicon.ico favicon-16x16.png favicon-32x32.png apple-touch-icon.png android-chrome-192x192.png android-chrome-512x512.png android-chrome-maskable-192x192.png android-chrome-maskable-512x512.png
+          test -z "$(git status --porcelain -- index.html assets/ manifest.webmanifest favicon.ico favicon-16x16.png favicon-32x32.png apple-touch-icon.png android-chrome-192x192.png android-chrome-512x512.png android-chrome-maskable-192x192.png android-chrome-maskable-512x512.png)"

@@ -16,6 +16,7 @@ import {
 import { getSampleBuildsInFlight, sampleSetId, spreadSample, validateWithControls, type SampleSet } from "../samples/store";
 import { checkRefusedCanary, computeScore, scoredErrorRate, SCORING_VERSION, trackForScope } from "../scoring/score";
 import { ClientError, resolveSafeDohUrl } from "../security/ssrf";
+import { sanitizeDnsError } from "../dns/dot";
 import {
   aaaaSpotCheck,
   emptyCategoryResult,
@@ -184,7 +185,7 @@ async function executeRunInner(
       : dohUrl.includes("dns4eu")
         ? " DNS4EU did not complete a TLS handshake from this server's network."
         : "";
-    throw new ClientError(`Endpoint did not answer a DNS query: ${e instanceof Error ? e.message : String(e)}.${hint}`);
+    throw new ClientError(`Endpoint did not answer a DNS query: ${sanitizeDnsError(e)}${hint}`);
   }
   tick();
 

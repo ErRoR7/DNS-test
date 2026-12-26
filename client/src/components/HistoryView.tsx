@@ -11,6 +11,7 @@ import {
   latencyBand,
   pct,
   rcodeName,
+  runBandLabel,
   scoreLabel,
   scoringEra,
   sourceLabel,
@@ -143,7 +144,7 @@ export function HistoryView({
                 <tr>
                   <td style={{ fontFamily: "var(--font-sans)" }}>Composite score</td>
                   {compareRuns.map((r) => (
-                    <td key={r.id}>{r.score !== null ? `${r.score} (${r.band ?? ""})` : scoreLabel(r)}</td>
+                    <td key={r.id}>{r.score !== null ? `${r.score} (${runBandLabel(r) ?? ""})` : scoreLabel(r)}</td>
                   ))}
                 </tr>
                 <tr>

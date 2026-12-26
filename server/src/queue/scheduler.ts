@@ -14,6 +14,7 @@ import {
 import { getSampleBuildsInFlight, getSamples, type SampleSet } from "../samples/store";
 import { ClientError, resolveSafeDohUrl } from "../security/ssrf";
 import { churnNoteFor, executeRun, type RunProgress, type RunTarget } from "../runner/execute";
+import { sanitizeDnsError } from "../dns/dot";
 import { emitEvent } from "./events";
 
 export type JobRow = typeof schema.testJobs.$inferSelect;
@@ -359,7 +360,7 @@ async function runOneJob(db: AppDb, job: JobRow, setsCache: Map<string, SampleSe
           status: "failed",
           phase: "Throttled — no score published",
           error:
-            e.message +
+            sanitizeDnsError(e) +
             (willRequeue
               ? " It has been re-queued once at the tail of the queue at reduced speed (3 concurrent / 8 QPS)."
               : " This was already the reduced-speed re-run, so it was not re-queued again."),
@@ -390,7 +391,7 @@ async function runOneJob(db: AppDb, job: JobRow, setsCache: Map<string, SampleSe
         .set({
           status: "failed",
           phase: "Failed",
-          error: e instanceof Error ? e.message : String(e),
+          error: sanitizeDnsError(e),
           throttleRetries: statsBox.current?.throttleRetries ?? job.throttleRetries,
           finishedAt: new Date(),
           heartbeatAt: new Date(),

@@ -48,6 +48,11 @@ import {
 import { checkRefusedCanary, classify, computeScore, SCORING_VERSION, trackForScope } from "./scoring/score";
 import { ClientError, csvCell, hashString, normalizeDomain, normalizeDomainList, resolveSafeDohUrl } from "./security/ssrf";
 
+function parseScoreFlags(raw: string | null): string[] | null {
+  if (!raw) return null;
+  try { const v = JSON.parse(raw); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : null; } catch { return null; }
+}
+
 function runToApi(r: RunRow): Run {
   return {
     id: r.id,
@@ -97,6 +102,7 @@ function runToApi(r: RunRow): Run {
     privacy_score: r.privacyScore,
     performance_score: r.performanceScore,
     band: r.band,
+    score_flags: parseScoreFlags(r.scoreFlags),
     scope: r.scope || scopeForKey(r.providerKey.startsWith("custom:") ? undefined : r.providerKey, r.isCustom === 1),
     // Baseline imports are partial historical counts, labeled distinctly as
     // partial (also relabels rows stored as legacy/incomplete/complete by
@@ -614,7 +620,7 @@ export const Actions = {
         .limit(300);
       const api = rows.map(runToApi);
       const header =
-        "id,label,provider_key,score,band,scope,score_status,scoring_version,runner_config_version,throttle_retries,security,privacy,performance,latency_median_ms,latency_p95_ms,latency_connect_ms,latency_p90_ms,latency_warm_median_ms,latency_uncached_median_ms,latency_pop,latency_probe_failures,ads,trackers,malware,nrd,tier1_blocked,tier2_blocked,dnssec_pass,dnssec_level,error_rate,sample_set_id,created_at";
+        "id,label,provider_key,score,band,scope,score_status,scoring_version,runner_config_version,throttle_retries,security,privacy,performance,latency_median_ms,latency_p95_ms,latency_connect_ms,latency_p90_ms,latency_warm_median_ms,latency_uncached_median_ms,latency_pop,latency_probe_failures,ads,trackers,malware,nrd,tier1_blocked,tier2_blocked,dnssec_pass,dnssec_level,error_rate,score_flags,sample_set_id,created_at";
       const lines = api.map((r) =>
         [
           r.id,
@@ -647,6 +653,7 @@ export const Actions = {
           r.dnssec_pass ?? "",
           r.dnssec_level ?? "",
           r.error_rate ?? "",
+          (r.score_flags ?? []).join(";"),
           r.sample_set_id,
           r.created_at,
         ]

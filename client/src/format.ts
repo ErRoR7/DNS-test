@@ -236,7 +236,7 @@ function csvCell(v: unknown): string {
 /** Client-side CSV generator so Export works even in static snapshot mode. */
 export function buildRunsCsv(runs: Run[]): string {
   const header =
-    "id,label,provider_key,score,band,scope,score_status,scoring_version,runner_config_version,throttle_retries,security,privacy,performance,latency_median_ms,latency_p95_ms,latency_connect_ms,latency_p90_ms,latency_warm_median_ms,latency_uncached_median_ms,latency_pop,latency_probe_failures,ads,trackers,malware,nrd,tier1_blocked,tier2_blocked,dnssec_pass,dnssec_level,error_rate,sample_set_id,created_at";
+    "id,label,provider_key,score,band,scope,score_status,scoring_version,runner_config_version,throttle_retries,security,privacy,performance,latency_median_ms,latency_p95_ms,latency_connect_ms,latency_p90_ms,latency_warm_median_ms,latency_uncached_median_ms,latency_pop,latency_probe_failures,ads,trackers,malware,nrd,tier1_blocked,tier2_blocked,dnssec_pass,dnssec_level,error_rate,score_flags,sample_set_id,created_at";
   const lines = runs.map((r) =>
     [
       r.id,
@@ -269,6 +269,7 @@ export function buildRunsCsv(runs: Run[]): string {
       r.dnssec_pass ?? "",
       r.dnssec_level ?? "",
       r.error_rate ?? "",
+      (r.score_flags ?? []).join(";"),
       r.sample_set_id,
       r.created_at,
     ]

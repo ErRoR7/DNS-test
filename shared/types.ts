@@ -63,6 +63,7 @@ export const runSchema = z.object({
   privacy_score: z.number().nullable(),
   performance_score: z.number().nullable(),
   band: z.string().nullable(),
+  score_flags: z.array(z.string()).nullable().optional(),
   scope: z.string(),
   score_status: z.string(),
   degraded: z.boolean(),

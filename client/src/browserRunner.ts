@@ -188,14 +188,16 @@ async function attemptDohOnce(
     Question?: Array<{ name: string; type: number }>;
     Answer?: Array<{ type: number; data: string }>;
   };
+  if (!Number.isInteger(data.Status)) throw new Error("DNS JSON answer missing integer Status");
+  if (data.TC !== undefined && typeof data.TC !== "boolean") throw new Error("DNS JSON answer has non-boolean TC");
   const q = data.Question?.[0];
-  if (q && (q.type !== qtype || q.name.replace(/\.$/, "").toLowerCase() !== domain.replace(/\.$/, "").toLowerCase())) {
-    throw new Error(`DNS JSON question mismatch: expected ${domain}/${qtype}, got ${q.name}/${q.type}`);
+  if (!q || q.type !== qtype || q.name.replace(/\.$/, "").toLowerCase() !== domain.replace(/\.$/, "").toLowerCase()) {
+    throw new Error(`DNS JSON question mismatch: expected ${domain}/${qtype}, got ${q?.name}/${q?.type}`);
   }
   const ips = (data.Answer ?? [])
     .filter((a) => a.type === qtype && (qtype === 1 || qtype === 28))
     .map((a) => a.data);
-  return { rcode: data.Status ?? 0, truncated: data.TC === true, ips, cnames: [], ede: [], nsid: null };
+  return { rcode: data.Status as number, truncated: data.TC === true, ips, cnames: [], ede: [], nsid: null };
 }
 
 export async function browserDohQuery(
@@ -444,6 +446,7 @@ function recomputeImportedScore(run: Run): Run {
     privacy_score: scored.privacy,
     performance_score: scored.performance,
     band: scored.band,
+    score_flags: scored.flags,
     score_status: scored.status,
     degraded: scored.degraded,
     scoring_version: SCORING_VERSION,
@@ -1290,6 +1293,7 @@ async function executeBrowserJob(item: BrowserJobInternal): Promise<void> {
       privacy_score: privacyScore,
       performance_score: null,
       band,
+      score_flags: scored.flags,
       scope: item.scope,
       score_status: scoreStatus,
       degraded: scored.degraded,

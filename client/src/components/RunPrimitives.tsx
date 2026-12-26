@@ -122,6 +122,11 @@ export function StatusBadges({ run }: { run: Run }) {
           BASELINE · PARTIAL · Dec 3
         </span>
       )}
+      {run.score_flags && run.score_flags.length > 0 && (
+        <span className="chip chip-amber" title={`Score flags: ${run.score_flags.join(", ")}`}>
+          {run.score_flags.length} FLAG{run.score_flags.length === 1 ? "" : "S"}
+        </span>
+      )}
       {run.is_custom && <span className="chip">CUSTOM</span>}
     </span>
   );

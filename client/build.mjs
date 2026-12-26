@@ -114,6 +114,8 @@ const ROOT_FILES = [
   "apple-touch-icon.png",
   "android-chrome-192x192.png",
   "android-chrome-512x512.png",
+  "android-chrome-maskable-192x192.png",
+  "android-chrome-maskable-512x512.png",
   "manifest.webmanifest",
 ];
 for (const name of ROOT_FILES) {
