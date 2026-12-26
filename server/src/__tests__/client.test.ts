@@ -77,7 +77,7 @@ describe("Shared DNS wire & scoring parity (client/server)", () => {
     expect(ipv4Blocked("1.1.1.1", false)).toBe(false);
   });
 
-  it("puts Family-scope providers in their own leaderboard subgroup", () => {
+  it("puts Family-scope providers in their own top-level leaderboard group", () => {
     const family = CATALOG.filter((p) => p.scope === "Family");
     expect(family.map((p) => p.key).sort()).toEqual([
       "cleanbrowsing-family",
@@ -90,8 +90,10 @@ describe("Shared DNS wire & scoring parity (client/server)", () => {
     for (const p of CATALOG.filter((x) => x.scope !== "Family")) {
       expect(leaderboardGroupOf(p.scope, p.group)).toBe(p.group);
     }
-    // Family subgroup sits directly under Privacy & Ad Blocking.
+    // Family is a top-level group directly after Privacy & Ad Blocking,
+    // with the same shape as every other group (no nesting flag).
     expect(LEADERBOARD_GROUPS.map((g) => g.key)).toEqual(["privacy", "family", "threats", "unfiltered"]);
-    expect(LEADERBOARD_GROUPS.find((g) => g.key === "family")?.subgroup).toBe(true);
+    expect(LEADERBOARD_GROUPS.find((g) => g.key === "family")).toEqual({ key: "family", header: "Family" });
+    for (const g of LEADERBOARD_GROUPS) expect(Object.keys(g).sort()).toEqual(["header", "key"]);
   });
 });
