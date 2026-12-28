@@ -503,251 +503,171 @@
     "samples": [
       {
         "category": "ads",
-        "valid_domains": 156,
+        "valid_domains": 154,
         "raw_count": 210,
-        "source_date": "random sample (2026-12-27)",
-        "fetched_at": "2026-12-27T12:58:31.398Z"
+        "source_date": "random sample (2026-12-28)",
+        "fetched_at": "2026-12-28T16:09:45.707Z"
       },
       {
         "category": "trackers",
-        "valid_domains": 141,
+        "valid_domains": 149,
         "raw_count": 205,
-        "source_date": "random sample (2026-12-27)",
-        "fetched_at": "2026-12-27T12:58:31.398Z"
+        "source_date": "random sample (2026-12-28)",
+        "fetched_at": "2026-12-28T16:09:45.707Z"
       },
       {
         "category": "malware",
-        "valid_domains": 183,
-        "raw_count": 286789,
-        "source_date": "2026-12-27",
-        "fetched_at": "2026-12-27T12:58:31.398Z"
+        "valid_domains": 192,
+        "raw_count": 279340,
+        "source_date": "2026-12-28",
+        "fetched_at": "2026-12-28T16:09:45.707Z"
       },
       {
         "category": "phishing",
         "valid_domains": 220,
-        "raw_count": 154523,
-        "source_date": "2026-12-27",
-        "fetched_at": "2026-12-27T12:58:31.398Z"
+        "raw_count": 154022,
+        "source_date": "2026-12-28",
+        "fetched_at": "2026-12-28T16:09:45.707Z"
       },
       {
         "category": "adult",
         "valid_domains": 160,
-        "raw_count": 261897,
-        "source_date": "2026-12-27",
-        "fetched_at": "2026-12-27T12:58:31.398Z"
+        "raw_count": 261942,
+        "source_date": "2026-12-28",
+        "fetched_at": "2026-12-28T16:09:45.707Z"
       },
       {
         "category": "nrd",
-        "valid_domains": 147,
-        "raw_count": 262441,
-        "source_date": "2026-12-27",
-        "fetched_at": "2026-12-27T12:58:31.398Z"
+        "valid_domains": 145,
+        "raw_count": 252740,
+        "source_date": "2026-12-28",
+        "fetched_at": "2026-12-28T16:09:45.707Z"
       },
       {
         "category": "overblock1",
         "valid_domains": 25,
         "raw_count": 25,
         "source_date": "curated list",
-        "fetched_at": "2026-12-27T12:58:31.398Z"
+        "fetched_at": "2026-12-28T16:09:45.707Z"
       },
       {
         "category": "overblock2",
         "valid_domains": 24,
         "raw_count": 25,
         "source_date": "curated list",
-        "fetched_at": "2026-12-27T12:58:31.398Z"
+        "fetched_at": "2026-12-28T16:09:45.707Z"
       },
       {
         "category": "cname",
         "valid_domains": 14,
         "raw_count": 79,
         "source_date": "curated list",
-        "fetched_at": "2026-12-27T12:58:31.398Z"
+        "fetched_at": "2026-12-28T16:09:45.707Z"
       }
     ],
-    "sample_set_id": "ss-2026-12-27-12:58:31",
+    "sample_set_id": "ss-2026-12-28-16:09:45",
     "note": null
   },
   "getSampleDomains": {
-    "sample_set_id": "ss-2026-12-27-12:58:31",
+    "sample_set_id": "ss-2026-12-28-16:09:45",
     "categories": [
       {
         "category": "ads",
         "domains": [
           {
-            "domain": "ads.linkedin.com",
+            "domain": "ssspatngdkfrg.space",
+            "source": "firebog-adguard"
+          },
+          {
+            "domain": "ads.pinterest.com",
+            "source": "pgl-yoyo"
+          },
+          {
+            "domain": "ads-api.tiktok.com",
             "source": "curated"
+          },
+          {
+            "domain": "business-api.tiktok.com",
+            "source": "d3ward"
+          },
+          {
+            "domain": "do-not-tracker.org",
+            "source": "firebog-adguard"
+          },
+          {
+            "domain": "l.page.worldvision.ca",
+            "source": "firebog-adguard"
+          },
+          {
+            "domain": "linkbuddies.com",
+            "source": "pgl-yoyo"
+          },
+          {
+            "domain": "valerie.forbes.com",
+            "source": "pgl-yoyo"
+          },
+          {
+            "domain": "popub.com",
+            "source": "pgl-yoyo"
+          },
+          {
+            "domain": "sandboxsectrk.dnv.com",
+            "source": "firebog-adguard"
+          },
+          {
+            "domain": "api.bugsnag.com",
+            "source": "d3ward"
+          },
+          {
+            "domain": "untd.com",
+            "source": "pgl-yoyo"
+          },
+          {
+            "domain": "clickrtrckr.com",
+            "source": "stevenblack"
+          },
+          {
+            "domain": "api.truthrevealapp.online",
+            "source": "firebog-adguard"
+          },
+          {
+            "domain": "gtm.jarvispeugeot.com.au",
+            "source": "firebog-adguard"
+          },
+          {
+            "domain": "sst.vitals.nl",
+            "source": "firebog-adguard"
+          },
+          {
+            "domain": "smetrics.nissaninfinitiremarketing.com",
+            "source": "firebog-adguard"
+          },
+          {
+            "domain": "sonygs.112.2o7.net",
+            "source": "stevenblack"
+          },
+          {
+            "domain": "ads.openx.net",
+            "source": "curated"
+          },
+          {
+            "domain": "partner.googleadservices.com",
+            "source": "curated"
+          },
+          {
+            "domain": "bavbfmokxwqtn.space",
+            "source": "firebog-adguard"
+          },
+          {
+            "domain": "load.gtm.chevroletfacil.com.br",
+            "source": "firebog-adguard"
           },
           {
             "domain": "ads.spotify.com",
             "source": "curated"
           },
           {
-            "domain": "cdn.adsafeprotected.com",
-            "source": "curated"
-          },
-          {
-            "domain": "ads.snapchat.com",
-            "source": "curated"
-          },
-          {
-            "domain": "ib.adnxs.com",
-            "source": "curated"
-          },
-          {
-            "domain": "energeticladybug.com",
-            "source": "pgl-yoyo"
-          },
-          {
-            "domain": "s4.histats.com",
-            "source": "stevenblack"
-          },
-          {
-            "domain": "amazon-adsystem.com",
-            "source": "curated"
-          },
-          {
-            "domain": "trc.taboola.com",
-            "source": "curated"
-          },
-          {
-            "domain": "analytics.thehartford.com",
-            "source": "firebog-adguard"
-          },
-          {
-            "domain": "ads.mopub.com",
-            "source": "curated"
-          },
-          {
-            "domain": "upstampmoxas.com",
-            "source": "firebog-adguard"
-          },
-          {
-            "domain": "chilyregistrycleaner.com",
-            "source": "stevenblack"
-          },
-          {
-            "domain": "ads.yieldmo.com",
-            "source": "curated"
-          },
-          {
-            "domain": "an.facebook.com",
-            "source": "d3ward"
-          },
-          {
-            "domain": "ads.valnetinc.com",
-            "source": "curated"
-          },
-          {
-            "domain": "app.griztix.umt.edu",
-            "source": "firebog-adguard"
-          },
-          {
-            "domain": "adreactor.com",
-            "source": "pgl-yoyo"
-          },
-          {
-            "domain": "data.ads.oppomobile.com",
-            "source": "d3ward"
-          },
-          {
-            "domain": "panickypancake.com",
-            "source": "pgl-yoyo"
-          },
-          {
-            "domain": "ads.hearst.com",
-            "source": "curated"
-          },
-          {
-            "domain": "ads.facebook.com",
-            "source": "curated"
-          },
-          {
-            "domain": "srepdata.coloradoan.com",
-            "source": "firebog-adguard"
-          },
-          {
-            "domain": "s.moatads.com",
-            "source": "curated"
-          },
-          {
-            "domain": "btloader.com",
-            "source": "curated"
-          },
-          {
-            "domain": "events3alt.adcolony.com",
-            "source": "d3ward"
-          },
-          {
-            "domain": "adtech.de",
-            "source": "pgl-yoyo"
-          },
-          {
-            "domain": "ay.delivery",
-            "source": "pgl-yoyo"
-          },
-          {
-            "domain": "adx.ads.oppomobile.com",
-            "source": "d3ward"
-          },
-          {
-            "domain": "nmetrics.samsung.com",
-            "source": "d3ward"
-          },
-          {
-            "domain": "sprint-47cdn.stape.dev",
-            "source": "firebog-adguard"
-          },
-          {
-            "domain": "m.doubleclick.net",
-            "source": "d3ward"
-          },
-          {
-            "domain": "rizdb.briggs-riley.com",
-            "source": "firebog-adguard"
-          },
-          {
-            "domain": "leftliquid.com",
-            "source": "pgl-yoyo"
-          },
-          {
-            "domain": "fabric.io",
-            "source": "pgl-yoyo"
-          },
-          {
-            "domain": "odb.outbrain.com",
-            "source": "curated"
-          },
-          {
-            "domain": "sst.progardia.dk",
-            "source": "firebog-adguard"
-          },
-          {
-            "domain": "godfather.yorck.de",
-            "source": "firebog-adguard"
-          },
-          {
-            "domain": "analytics.pointdrive.linkedin.com",
-            "source": "d3ward"
-          },
-          {
-            "domain": "somni.tatacard.com",
-            "source": "firebog-adguard"
-          },
-          {
-            "domain": "smetrics.sdcvisit.com",
-            "source": "stevenblack"
-          },
-          {
-            "domain": "ads.newmedia.cz",
-            "source": "pgl-yoyo"
-          },
-          {
-            "domain": "aax.amazon-adsystem.com",
-            "source": "curated"
-          },
-          {
-            "domain": "ads.hulu.com",
+            "domain": "ads.pubmatic.com",
             "source": "curated"
           },
           {
@@ -755,64 +675,144 @@
             "source": "curated"
           },
           {
-            "domain": "udcm.yahoo.com",
-            "source": "d3ward"
-          },
-          {
-            "domain": "truly1-officiis72.cfd",
-            "source": "stevenblack"
-          },
-          {
-            "domain": "app.bugsnag.com",
-            "source": "d3ward"
-          },
-          {
-            "domain": "app.wvusports.com",
-            "source": "firebog-adguard"
-          },
-          {
-            "domain": "track.kitchenxperts.com",
-            "source": "firebog-adguard"
-          },
-          {
-            "domain": "samsung-com.112.2o7.net",
-            "source": "d3ward"
-          },
-          {
-            "domain": "ad.doubleclick.net",
+            "domain": "adx.adform.net",
             "source": "curated"
+          },
+          {
+            "domain": "analytics.pointdrive.linkedin.com",
+            "source": "d3ward"
+          },
+          {
+            "domain": "energeticladybug.com",
+            "source": "pgl-yoyo"
+          },
+          {
+            "domain": "ssl.google-analytics.com",
+            "source": "d3ward"
+          },
+          {
+            "domain": "sxgbln.adzuna.nl",
+            "source": "firebog-adguard"
+          },
+          {
+            "domain": "adx.ads.oppomobile.com",
+            "source": "d3ward"
+          },
+          {
+            "domain": "tccd.douglas.bg",
+            "source": "firebog-adguard"
+          },
+          {
+            "domain": "survey.communication.qualfon.com",
+            "source": "firebog-adguard"
+          },
+          {
+            "domain": "gum.criteo.com",
+            "source": "curated"
+          },
+          {
+            "domain": "crowdgravity.com",
+            "source": "pgl-yoyo"
+          },
+          {
+            "domain": "epitrack.com",
+            "source": "firebog-adguard"
+          },
+          {
+            "domain": "tss.fundora.fr",
+            "source": "firebog-adguard"
+          },
+          {
+            "domain": "pubmatic-winners-us-east-1-rtb.adroll.com",
+            "source": "stevenblack"
           },
           {
             "domain": "metrics2.data.hicloud.com",
             "source": "d3ward"
           },
           {
-            "domain": "webmail.lplnow.com",
-            "source": "firebog-adguard"
-          },
-          {
-            "domain": "ads.undertone.com",
-            "source": "curated"
-          },
-          {
-            "domain": "tpc.googlesyndication.com",
-            "source": "curated"
-          },
-          {
-            "domain": "viglink.com",
-            "source": "pgl-yoyo"
-          },
-          {
-            "domain": "adserver.unityads.unity3d.com",
+            "domain": "api.mouseflow.com",
             "source": "d3ward"
           },
           {
-            "domain": "log.outbrainimg.com",
+            "domain": "s1.adform.net",
             "source": "curated"
           },
           {
-            "domain": "tracking.lcsdriven.com",
+            "domain": "exhibit.ubm-events.com",
             "source": "firebog-adguard"
+          },
+          {
+            "domain": "synonymoussticks.com",
+            "source": "firebog-adguard"
+          },
+          {
+            "domain": "partnerads.ysm.yahoo.com",
+            "source": "d3ward"
+          },
+          {
+            "domain": "ads.paramount.com",
+            "source": "curated"
+          },
+          {
+            "domain": "cs.luckyorange.net",
+            "source": "d3ward"
+          },
+          {
+            "domain": "extmaps-api.yandex.net",
+            "source": "d3ward"
+          },
+          {
+            "domain": "ads.tiktok.com",
+            "source": "curated"
+          },
+          {
+            "domain": "ads.amazon.com",
+            "source": "curated"
+          },
+          {
+            "domain": "logservice.hicloud.com",
+            "source": "d3ward"
+          },
+          {
+            "domain": "r.casalemedia.com.edgekey.net",
+            "source": "stevenblack"
+          },
+          {
+            "domain": "s.moatads.com",
+            "source": "curated"
+          },
+          {
+            "domain": "adsrvr.org",
+            "source": "curated"
+          },
+          {
+            "domain": "pubads.g.doubleclick.net",
+            "source": "curated"
+          },
+          {
+            "domain": "assets-v2.yieldify.com",
+            "source": "stevenblack"
+          },
+          {
+            "domain": "stats.lightsbytena.nl",
+            "source": "firebog-adguard"
+          },
+          {
+            "domain": "tealium.com",
+            "source": "pgl-yoyo"
+          },
+          {
+            "domain": "pixel.rubiconproject.com",
+            "source": "curated"
+          },
+          {
+            "domain": "adc3-launch.adcolony.com",
+            "source": "d3ward"
+          },
+          {
+            "domain": "pagead2.googleadservices.com",
+            "source": "curated"
           }
         ]
       },
@@ -820,103 +820,59 @@
         "category": "trackers",
         "domains": [
           {
-            "domain": "qnayqnqdcuatz.space",
-            "source": "oisd-small"
-          },
-          {
-            "domain": "analytics.twitter.com",
+            "domain": "graph.facebook.com",
             "source": "curated"
           },
           {
-            "domain": "analytics.bianca-oita.jp",
-            "source": "oisd-small"
-          },
-          {
-            "domain": "track.hubspot.com",
+            "domain": "js.hsforms.net",
             "source": "curated"
           },
           {
-            "domain": "v20.vortex-win.data.microsoft.com",
+            "domain": "cm.gammaplatform.com",
+            "source": "stevenblack"
+          },
+          {
+            "domain": "c.clarity.ms",
+            "source": "curated"
+          },
+          {
+            "domain": "gihubbmspxnmm.space",
+            "source": "oisd-small"
+          },
+          {
+            "domain": "fpkph.cdnpk.net",
+            "source": "firebog-easyprivacy"
+          },
+          {
+            "domain": "monorail-edge.shopifysvc.com",
+            "source": "curated"
+          },
+          {
+            "domain": "logx.optimizely.com",
+            "source": "curated"
+          },
+          {
+            "domain": "dzforp.buscape.com.br",
+            "source": "firebog-easyprivacy"
+          },
+          {
+            "domain": "m.adnxs.com",
             "source": "windowsspyblocker"
           },
           {
-            "domain": "an.facebook.com",
+            "domain": "cdn.attn.tv",
             "source": "curated"
           },
           {
-            "domain": "tracking.emsmobile.de",
+            "domain": "velerotokendesia.com",
+            "source": "stevenblack"
+          },
+          {
+            "domain": "share.yugengamers.com",
             "source": "firebog-easyprivacy"
           },
           {
-            "domain": "cqvhnypbtyheb.space",
-            "source": "oisd-small"
-          },
-          {
-            "domain": "fwtracks.freshmarketer.com",
-            "source": "d3ward"
-          },
-          {
-            "domain": "qahxwy.goosecreekcandle.com",
-            "source": "firebog-easyprivacy"
-          },
-          {
-            "domain": "c.bing.com",
-            "source": "curated"
-          },
-          {
-            "domain": "vskfhfqsvurqy.online",
-            "source": "oisd-small"
-          },
-          {
-            "domain": "cdn.logrocket.com",
-            "source": "curated"
-          },
-          {
-            "domain": "api.amplitude.com",
-            "source": "curated"
-          },
-          {
-            "domain": "metrics.target.com",
-            "source": "firebog-easyprivacy"
-          },
-          {
-            "domain": "grow.powerstep.com",
-            "source": "oisd-small"
-          },
-          {
-            "domain": "cdn.drift.com",
-            "source": "curated"
-          },
-          {
-            "domain": "furcaltonic.com",
-            "source": "oisd-small"
-          },
-          {
-            "domain": "marketing.thebasiccompanies.com",
-            "source": "firebog-easyprivacy"
-          },
-          {
-            "domain": "pagead2.googleadservices.com",
-            "source": "d3ward"
-          },
-          {
-            "domain": "cdn.livechatinc.com",
-            "source": "curated"
-          },
-          {
-            "domain": "ceuswatcab02.blob.core.windows.net",
-            "source": "windowsspyblocker"
-          },
-          {
-            "domain": "go.germansingles.ignite.technology",
-            "source": "firebog-easyprivacy"
-          },
-          {
-            "domain": "smetrics.ticketmaster.com",
-            "source": "firebog-easyprivacy"
-          },
-          {
-            "domain": "px.ads.linkedin.com",
+            "domain": "api.livechatinc.com",
             "source": "curated"
           },
           {
@@ -924,139 +880,183 @@
             "source": "curated"
           },
           {
-            "domain": "myprofile.panasonic.eu",
+            "domain": "bdapi-ads.realmemobile.com",
+            "source": "d3ward"
+          },
+          {
+            "domain": "www.wppluginspro.com",
+            "source": "stevenblack"
+          },
+          {
+            "domain": "sstats.bonappetit.com",
             "source": "firebog-easyprivacy"
           },
           {
-            "domain": "edge.fullstory.com",
-            "source": "curated"
+            "domain": "analytics.theuws.com",
+            "source": "oisd-small"
+          },
+          {
+            "domain": "ometrics.warnerbros.com",
+            "source": "stevenblack"
           },
           {
             "domain": "tag.getdrip.com",
             "source": "curated"
           },
           {
-            "domain": "tr.snapchat.com",
-            "source": "curated"
+            "domain": "events3alt.adcolony.com",
+            "source": "d3ward"
           },
           {
-            "domain": "cdn.attn.tv",
-            "source": "curated"
-          },
-          {
-            "domain": "zgtlbqmomygtn.site",
-            "source": "oisd-small"
-          },
-          {
-            "domain": "tr.xlead.digital",
+            "domain": "a8track.bizdigi.jp",
             "source": "firebog-easyprivacy"
           },
           {
-            "domain": "tags.tiqcdn.com",
+            "domain": "preview.msn.com",
+            "source": "windowsspyblocker"
+          },
+          {
+            "domain": "test.activity.windows.com",
+            "source": "windowsspyblocker"
+          },
+          {
+            "domain": "scripts.clarity.ms",
             "source": "curated"
+          },
+          {
+            "domain": "ywrcqa.12news.com",
+            "source": "firebog-easyprivacy"
+          },
+          {
+            "domain": "smetrics.identityguard.com",
+            "source": "firebog-easyprivacy"
+          },
+          {
+            "domain": "smetrics.bestdrive.cz",
+            "source": "firebog-easyprivacy"
+          },
+          {
+            "domain": "sonar6-arn2-1.xx.fbcdn.net.iberostar.com",
+            "source": "firebog-easyprivacy"
+          },
+          {
+            "domain": "smetrics.gomastercard.com.au",
+            "source": "stevenblack"
           },
           {
             "domain": "api2.branch.io",
             "source": "curated"
           },
           {
-            "domain": "bat.r.msn.com",
+            "domain": "px.ads.linkedin.com",
             "source": "curated"
           },
           {
-            "domain": "api-adservices.apple.com",
+            "domain": "hpbrqr.daihatsu.co.jp",
+            "source": "firebog-easyprivacy"
+          },
+          {
+            "domain": "cdn.logrocket.io",
+            "source": "curated"
+          },
+          {
+            "domain": "smetrics.viega.com",
+            "source": "firebog-easyprivacy"
+          },
+          {
+            "domain": "lhasalimited.actonservice.com",
+            "source": "firebog-easyprivacy"
+          },
+          {
+            "domain": "cdn.trackjs.com",
+            "source": "curated"
+          },
+          {
+            "domain": "w1.luckyorange.com",
             "source": "d3ward"
           },
           {
-            "domain": "analytics-sg.tiktok.com",
+            "domain": "mc.yandex.com",
             "source": "curated"
           },
           {
-            "domain": "seethisinaction.com",
-            "source": "stevenblack"
+            "domain": "zkdvaodpyoxvd.online",
+            "source": "oisd-small"
           },
           {
-            "domain": "data.marketing.stark.dk",
-            "source": "firebog-easyprivacy"
+            "domain": "matomo.kevinolivieri.eu",
+            "source": "oisd-small"
           },
           {
-            "domain": "smetric.hti24.pl",
-            "source": "firebog-easyprivacy"
-          },
-          {
-            "domain": "bat.bing.com",
-            "source": "curated"
-          },
-          {
-            "domain": "1oavsblobprodcus350.blob.core.windows.net",
+            "domain": "umwatsonc.events.data.microsoft.com",
             "source": "windowsspyblocker"
           },
           {
-            "domain": "metrics.beyondwords.io",
-            "source": "firebog-easyprivacy"
-          },
-          {
-            "domain": "smetrics.kone.com",
-            "source": "firebog-easyprivacy"
-          },
-          {
-            "domain": "static.media.net",
-            "source": "d3ward"
-          },
-          {
-            "domain": "download.yuehlia.com",
-            "source": "firebog-easyprivacy"
-          },
-          {
-            "domain": "api-iam.intercom.io",
+            "domain": "track.hubspot.com",
             "source": "curated"
           },
           {
-            "domain": "smetrics.myspringfield.com",
+            "domain": "adat.life.hu",
             "source": "firebog-easyprivacy"
           },
           {
-            "domain": "mc.yandex.md",
+            "domain": "web-sdk.smartlook.com",
+            "source": "curated"
+          },
+          {
+            "domain": "never2never.com",
             "source": "oisd-small"
           },
           {
-            "domain": "sms-vbs.branch.rocks",
-            "source": "firebog-easyprivacy"
-          },
-          {
-            "domain": "sessions.bugsnag.com",
-            "source": "d3ward"
-          },
-          {
-            "domain": "dc.reiseversicherung.de",
-            "source": "firebog-easyprivacy"
-          },
-          {
-            "domain": "cdn.optimizely.com",
+            "domain": "ct.pinterest.com",
             "source": "curated"
           },
           {
-            "domain": "jpqnvgjnxyjdt.site",
+            "domain": "adtago.s3.amazonaws.com",
+            "source": "d3ward"
+          },
+          {
+            "domain": "vnmfvnkd.win",
             "source": "oisd-small"
           },
           {
-            "domain": "js.stripe.com",
+            "domain": "pixel.quantserve.com",
             "source": "curated"
           },
           {
-            "domain": "adservice.google.com",
-            "source": "d3ward"
+            "domain": "cdn.matomo.cloud",
+            "source": "curated"
           },
           {
-            "domain": "a25683.actonservice.com",
+            "domain": "onlywoofs.com",
             "source": "firebog-easyprivacy"
           },
           {
-            "domain": "app.pendo.io",
+            "domain": "smetrics.marketing.lighting.philips.com.mx",
+            "source": "firebog-easyprivacy"
+          },
+          {
+            "domain": "aenwynsol.com",
+            "source": "oisd-small"
+          },
+          {
+            "domain": "affiliateer.com",
+            "source": "oisd-small"
+          },
+          {
+            "domain": "redemptionengine.com",
+            "source": "stevenblack"
+          },
+          {
+            "domain": "notify.bugsnag.com",
             "source": "curated"
           },
           {
-            "domain": "stats.realdeal.deals",
+            "domain": "a17691.actonservice.com",
+            "source": "firebog-easyprivacy"
+          },
+          {
+            "domain": "cpx.smind.si",
             "source": "oisd-small"
           }
         ]
@@ -1065,244 +1065,244 @@
         "category": "malware",
         "domains": [
           {
-            "domain": "canewsmatrix.com",
+            "domain": "powerandpower.com",
             "source": "cert-pl"
           },
           {
-            "domain": "pillar-equitora.online",
+            "domain": "teleksdrag.beer",
             "source": "cert-pl"
           },
           {
-            "domain": "morcartu.gifts",
+            "domain": "arpirlfoolsroblox.blogspot.co.ke",
             "source": "blocklist-malware"
           },
           {
-            "domain": "prisma-vlastaneia.org",
+            "domain": "bewailedbots.xyz",
+            "source": "blocklist-malware"
+          },
+          {
+            "domain": "asechka.ru",
+            "source": "blocklist-malware"
+          },
+          {
+            "domain": "att-loggin2465.weeblysite.com",
+            "source": "blocklist-malware"
+          },
+          {
+            "domain": "atarone.com",
+            "source": "blocklist-malware"
+          },
+          {
+            "domain": "baymanagers.com",
+            "source": "blocklist-malware"
+          },
+          {
+            "domain": "axerys-finance.com",
+            "source": "blocklist-malware"
+          },
+          {
+            "domain": "ricnaylor.com",
             "source": "cert-pl"
           },
           {
-            "domain": "nbazaixiangaoqingmianfeizhiboshuoqiu.lol",
-            "source": "blocklist-malware"
-          },
-          {
-            "domain": "onecoldoutbound.pro",
-            "source": "blocklist-malware"
-          },
-          {
-            "domain": "depannero.com",
+            "domain": "trovaldino.shop",
             "source": "cert-pl"
           },
           {
-            "domain": "my-upcoming-checkin1.com",
+            "domain": "b5bb52cb206302e5.top",
             "source": "blocklist-malware"
           },
           {
-            "domain": "caspercrosteamworkscbeae.myclickfunnels.com",
+            "domain": "arabengineers.net",
+            "source": "blocklist-malware"
+          },
+          {
+            "domain": "almacensantangel.com",
+            "source": "blocklist-malware"
+          },
+          {
+            "domain": "sintevora.com",
             "source": "cert-pl"
           },
           {
-            "domain": "pilier-fundalispro-com.pages.dev",
+            "domain": "bitelectricsystems.com",
             "source": "cert-pl"
           },
           {
-            "domain": "toscanosignalai.net",
+            "domain": "ariesflexo.com",
+            "source": "blocklist-malware"
+          },
+          {
+            "domain": "amsfsds.top",
+            "source": "blocklist-malware"
+          },
+          {
+            "domain": "finalopoweko.pro",
             "source": "cert-pl"
           },
           {
-            "domain": "nekatwinpalembang.asia",
+            "domain": "bb5ee422f0.top",
             "source": "blocklist-malware"
           },
           {
-            "domain": "createonbraviox.com",
+            "domain": "bandari.ir",
+            "source": "blocklist-malware"
+          },
+          {
+            "domain": "bell-100059.weeblysite.com",
+            "source": "blocklist-malware"
+          },
+          {
+            "domain": "attebenefits.com",
+            "source": "blocklist-malware"
+          },
+          {
+            "domain": "apkunovegas.com",
+            "source": "blocklist-malware"
+          },
+          {
+            "domain": "bacloudserver.beer",
+            "source": "blocklist-malware"
+          },
+          {
+            "domain": "axifin.com",
+            "source": "blocklist-malware"
+          },
+          {
+            "domain": "app---bitbuy---ca--cdn.webflow.io",
+            "source": "blocklist-malware"
+          },
+          {
+            "domain": "assuredtrademark.com",
+            "source": "blocklist-malware"
+          },
+          {
+            "domain": "ammunitionstoreonline.com",
+            "source": "blocklist-malware"
+          },
+          {
+            "domain": "saphirrendelle.com",
             "source": "cert-pl"
           },
           {
-            "domain": "nzgrq.blogspot.tw",
-            "source": "blocklist-malware"
-          },
-          {
-            "domain": "moymoon.com",
-            "source": "blocklist-malware"
-          },
-          {
-            "domain": "ztaxllc.com",
+            "domain": "vediya.org.in",
             "source": "cert-pl"
           },
           {
-            "domain": "noteclearyou.info",
-            "source": "blocklist-malware"
-          },
-          {
-            "domain": "nbalehuzhibomianfei.lol",
-            "source": "blocklist-malware"
-          },
-          {
-            "domain": "muddyhonorarymy.com",
-            "source": "blocklist-malware"
-          },
-          {
-            "domain": "norevanto.com",
+            "domain": "galgoemsampa.com",
             "source": "cert-pl"
           },
           {
-            "domain": "peacesell.com",
+            "domain": "alpha365al-liance.digital",
+            "source": "blocklist-malware"
+          },
+          {
+            "domain": "b281eda619d5bce59d19.xyz",
+            "source": "blocklist-malware"
+          },
+          {
+            "domain": "alto-mercivex.live",
             "source": "cert-pl"
           },
           {
-            "domain": "notesnowthe.info",
-            "source": "blocklist-malware"
-          },
-          {
-            "domain": "obsidianledgers.com",
-            "source": "blocklist-malware"
-          },
-          {
-            "domain": "impetugainvero.net",
+            "domain": "ruskyvanolqepha.net",
             "source": "cert-pl"
           },
           {
-            "domain": "onlinestatus.de",
+            "domain": "bfscontainersales.com",
             "source": "blocklist-malware"
           },
           {
-            "domain": "nbazhibomianfeiguankanzhibozaixianhu.lol",
-            "source": "blocklist-malware"
-          },
-          {
-            "domain": "visioneprexneo.net",
+            "domain": "ipriwaw9a0aa.help",
             "source": "cert-pl"
           },
           {
-            "domain": "onrshop.com",
+            "domain": "bestfuture.lol",
             "source": "blocklist-malware"
           },
           {
-            "domain": "affinexisagenttrade.com",
+            "domain": "prestigiomarketdex.shop",
             "source": "cert-pl"
           },
           {
-            "domain": "noticemynewee.godaddysites.com",
+            "domain": "aolcomm1.weebly.com",
             "source": "blocklist-malware"
           },
           {
-            "domain": "osblkho.com",
-            "source": "blocklist-malware"
-          },
-          {
-            "domain": "mycollisiondata.com",
-            "source": "blocklist-malware"
-          },
-          {
-            "domain": "celadon-poulaine.shop",
+            "domain": "velariotrace-it.live",
             "source": "cert-pl"
           },
           {
-            "domain": "olx.pl-oferta396024.click",
-            "source": "blocklist-malware"
-          },
-          {
-            "domain": "orbit101ent-erprise.digital",
-            "source": "blocklist-malware"
-          },
-          {
-            "domain": "musang1788sip.online",
-            "source": "blocklist-malware"
-          },
-          {
-            "domain": "vestenurance.net",
+            "domain": "goldbitcore.pro",
             "source": "cert-pl"
           },
           {
-            "domain": "texecorexo.club",
+            "domain": "baji555live.net",
+            "source": "blocklist-malware"
+          },
+          {
+            "domain": "anx.ac",
+            "source": "blocklist-malware"
+          },
+          {
+            "domain": "bclub.cm",
+            "source": "blocklist-malware"
+          },
+          {
+            "domain": "beritagadgetsamsung.blogspot.com",
+            "source": "blocklist-malware"
+          },
+          {
+            "domain": "mycalvero-spark.net",
             "source": "cert-pl"
           },
           {
-            "domain": "netzero-net-site.webflow.io",
+            "domain": "asennamianfeizhibo9.lol",
             "source": "blocklist-malware"
           },
           {
-            "domain": "novaprimeteam.com",
+            "domain": "artfrontend.com",
             "source": "blocklist-malware"
           },
           {
-            "domain": "optusnet-com.blogspot.ae",
-            "source": "blocklist-malware"
-          },
-          {
-            "domain": "office-wrap.com",
-            "source": "blocklist-malware"
-          },
-          {
-            "domain": "bayridge-finvexsoft-com.pages.dev",
+            "domain": "veenboldmeer-nl.com",
             "source": "cert-pl"
           },
           {
-            "domain": "onwardcargodelivery.com",
+            "domain": "arqj5.pro",
             "source": "blocklist-malware"
           },
           {
-            "domain": "teleproxsa.shop",
+            "domain": "lunaskarbtin.digital",
             "source": "cert-pl"
           },
           {
-            "domain": "jumpeffects.com",
+            "domain": "baukomps.com",
+            "source": "blocklist-malware"
+          },
+          {
+            "domain": "asinspire.com",
+            "source": "blocklist-malware"
+          },
+          {
+            "domain": "bacon.dating",
+            "source": "blocklist-malware"
+          },
+          {
+            "domain": "checks-portal.com",
             "source": "cert-pl"
           },
           {
-            "domain": "beautifulme.online",
+            "domain": "northaccruance.live",
             "source": "cert-pl"
           },
           {
-            "domain": "my-sso--uphold--com--cdn-web-auth.webflow.io",
+            "domain": "bellsouth-server-management.webflow.io",
             "source": "blocklist-malware"
           },
           {
-            "domain": "njoba.lk",
+            "domain": "at-ts-groovy-site-ab70ba.webflow.io",
             "source": "blocklist-malware"
-          },
-          {
-            "domain": "northwesthorizons.com",
-            "source": "blocklist-malware"
-          },
-          {
-            "domain": "peakluxentriasolution.com",
-            "source": "cert-pl"
-          },
-          {
-            "domain": "truly5-enim8.cfd",
-            "source": "cert-pl"
-          },
-          {
-            "domain": "nacerglobal.com.mx",
-            "source": "blocklist-malware"
-          },
-          {
-            "domain": "danskspil.online",
-            "source": "cert-pl"
-          },
-          {
-            "domain": "msngrroom47.blogspot.co.ke",
-            "source": "blocklist-malware"
-          },
-          {
-            "domain": "motoworld.co.id",
-            "source": "blocklist-malware"
-          },
-          {
-            "domain": "myfit.online",
-            "source": "blocklist-malware"
-          },
-          {
-            "domain": "n3tro.com",
-            "source": "blocklist-malware"
-          },
-          {
-            "domain": "pybiboy.lovable.app",
-            "source": "cert-pl"
-          },
-          {
-            "domain": "kapitrenwecs.shop",
-            "source": "cert-pl"
           }
         ]
       },
@@ -1310,243 +1310,243 @@
         "category": "phishing",
         "domains": [
           {
-            "domain": "notarat.anouarbekhouche5.workers.dev",
-            "source": "urlhaus"
-          },
-          {
-            "domain": "aramex.track-eb.com",
+            "domain": "boost-coinbase-verify.firebaseapp.com",
             "source": "openphish"
           },
           {
-            "domain": "dashijie2026.oss-ap-southeast-7.aliyuncs.com",
+            "domain": "meteor-sites-one.vercel.app",
             "source": "urlhaus"
           },
           {
-            "domain": "stanarcservice.com",
-            "source": "urlhaus"
-          },
-          {
-            "domain": "jacksonjarvisstudio.com",
+            "domain": "mail.cdn03-whatsapp.69.ocry.com",
             "source": "phishing-db"
           },
           {
-            "domain": "roblox.com.et",
+            "domain": "wangyebandevvvv.vip",
             "source": "openphish"
           },
           {
-            "domain": "cyber.gerhodd.com",
-            "source": "urlhaus"
+            "domain": "www.roblox.com.pt",
+            "source": "openphish"
           },
           {
-            "domain": "metamqaskwalelete.webflow.io",
+            "domain": "login-instagram-project.vercel.app",
             "source": "phishing-db"
           },
           {
-            "domain": "goofy-wiles-8c4702.netlify.app",
+            "domain": "my-commbank-com-au.web.app",
             "source": "phishing-db"
           },
           {
-            "domain": "dx.fixlow.shop",
+            "domain": "ardguisser.com",
             "source": "urlhaus"
           },
           {
-            "domain": "6jiiuhqspyrz.s3.me-central-1.amazonaws.com",
+            "domain": "cpc188.day",
             "source": "urlhaus"
           },
           {
-            "domain": "xiazairj.oss-cn-qingdao.aliyuncs.com",
-            "source": "urlhaus"
+            "domain": "s.teaqey.homes",
+            "source": "openphish"
           },
           {
-            "domain": "blogs.sokun.jp",
-            "source": "urlhaus"
+            "domain": "www-redirection-utilisateur.com",
+            "source": "openphish"
           },
           {
-            "domain": "logon-ladgeer.webflow.io",
+            "domain": "kucoinn-logi.godaddysites.com",
             "source": "phishing-db"
           },
           {
-            "domain": "start-trezra-io.pages.dev",
+            "domain": "guanwang1688.oss-ap-southeast-1.aliyuncs.com",
+            "source": "urlhaus"
+          },
+          {
+            "domain": "aramex.consignment-track.com",
             "source": "openphish"
           },
           {
-            "domain": "maxsecurityvzla.com",
-            "source": "openphish"
-          },
-          {
-            "domain": "finemomstribe.com",
+            "domain": "lareggiadelladanza.it",
             "source": "phishing-db"
           },
           {
-            "domain": "seo-audit-pro.surge.sh",
-            "source": "urlhaus"
-          },
-          {
-            "domain": "6xi488gt19dx9m.s3.ap-south-1.amazonaws.com",
-            "source": "urlhaus"
-          },
-          {
-            "domain": "huzz-client.com",
-            "source": "urlhaus"
-          },
-          {
-            "domain": "homse-worlds.weeblysite.com",
+            "domain": "opensea-luckybox19.vercel.app",
             "source": "phishing-db"
           },
           {
-            "domain": "meta-business-case-52040.web.app",
+            "domain": "msfolders-dyw4vj.codesandbox.io",
             "source": "phishing-db"
           },
           {
-            "domain": "9h2uawhvxkk0pc.s3.ap-south-1.amazonaws.com",
+            "domain": "bnet-api.playm8ru.win",
             "source": "urlhaus"
           },
           {
-            "domain": "geniusdev95.github.io",
+            "domain": "emilianopardo.com.ar",
+            "source": "openphish"
+          },
+          {
+            "domain": "active.optimizedworddocuments.com",
+            "source": "urlhaus"
+          },
+          {
+            "domain": "fzsapvpslhme8j.s3.ap-south-1.amazonaws.com",
+            "source": "urlhaus"
+          },
+          {
+            "domain": "instagram-front.vercel.app",
             "source": "phishing-db"
           },
           {
-            "domain": "twilight-boat-9670.renae-tanxy.workers.dev",
-            "source": "openphish"
-          },
-          {
-            "domain": "collectpubgmnews11.ygto.com",
+            "domain": "jna.nxb.mybluehost.me",
             "source": "phishing-db"
           },
           {
-            "domain": "kzjbeqpzosllyypd-dot-millinium.ey.r.appspot.com",
+            "domain": "pacificdove.co.uk",
             "source": "phishing-db"
           },
           {
-            "domain": "geminiastrosite.pages.dev",
+            "domain": "7b06c9ayc75lbhns.s3.ap-south-1.amazonaws.com",
             "source": "urlhaus"
           },
           {
-            "domain": "db-connectors.vercel.app",
+            "domain": "oedturk.com",
             "source": "urlhaus"
           },
           {
-            "domain": "eb5sxvh8jxdlloxstuj5b.blogspot.com",
-            "source": "openphish"
-          },
-          {
-            "domain": "fe6w7-c2t-rdqu-6gumf-04-10-2026-hh.pages.dev",
-            "source": "openphish"
-          },
-          {
-            "domain": "oringo-client.net",
-            "source": "urlhaus"
-          },
-          {
-            "domain": "controliumbt.com",
-            "source": "urlhaus"
-          },
-          {
-            "domain": "help.valverestore.com",
-            "source": "openphish"
-          },
-          {
-            "domain": "gosalair.com",
+            "domain": "lernende.weebly.com",
             "source": "phishing-db"
           },
           {
-            "domain": "45.61.178.110.sslip.io",
-            "source": "urlhaus"
-          },
-          {
-            "domain": "deviceinstall.itupdates.support",
+            "domain": "rajit.net",
             "source": "phishing-db"
           },
           {
-            "domain": "bright-tarsier-4d96ff.netlify.app",
-            "source": "openphish"
-          },
-          {
-            "domain": "face-book.com.vn",
-            "source": "openphish"
-          },
-          {
-            "domain": "myvcart.com",
+            "domain": "d44k7bub334f4yd9.s3.ap-south-1.amazonaws.com",
             "source": "urlhaus"
           },
           {
-            "domain": "mavdavi-yelvuko-korvemi.pages.dev",
+            "domain": "b.9-9-11.com",
+            "source": "urlhaus"
+          },
+          {
+            "domain": "robloxsend.app",
             "source": "openphish"
           },
           {
-            "domain": "roblox.com.ps",
+            "domain": "www.hub-epargne-vercel.vercel.app",
             "source": "openphish"
           },
           {
-            "domain": "1215a197.dlt961go.top",
-            "source": "urlhaus"
-          },
-          {
-            "domain": "mpariseva-govt.duckdns.org",
-            "source": "urlhaus"
-          },
-          {
-            "domain": "aegis.best",
-            "source": "urlhaus"
-          },
-          {
-            "domain": "roblox.com.tl",
-            "source": "openphish"
-          },
-          {
-            "domain": "daveperrymiller.screenconnect.com",
-            "source": "urlhaus"
-          },
-          {
-            "domain": "generatorfreeaccounts.blogspot.se",
+            "domain": "japantravely.weebly.com",
             "source": "phishing-db"
           },
           {
-            "domain": "www.instagram-three-xi.vercel.app",
-            "source": "openphish"
-          },
-          {
-            "domain": "verificationrequiredinstall.club",
+            "domain": "funny-map.org",
             "source": "urlhaus"
           },
           {
-            "domain": "fseryy.pages.dev",
-            "source": "openphish"
-          },
-          {
-            "domain": "comlieggr-start.gitbook.io",
-            "source": "openphish"
-          },
-          {
-            "domain": "agent.fleetdeck.io",
+            "domain": "jonathanelsteinlaw.com",
             "source": "urlhaus"
           },
           {
-            "domain": "exchange-pairs.live",
-            "source": "openphish"
+            "domain": "rightwork.net",
+            "source": "urlhaus"
           },
           {
-            "domain": "korra-hold.pages.dev",
+            "domain": "bndes-app.netlify.app",
+            "source": "urlhaus"
+          },
+          {
+            "domain": "dyvlqw2ipay3ho.s3.eu-south-2.amazonaws.com",
+            "source": "urlhaus"
+          },
+          {
+            "domain": "2cfc0222.salamanderprocessing.pages.dev",
+            "source": "urlhaus"
+          },
+          {
+            "domain": "itrustcapitalxloginv.webflow.io",
             "source": "phishing-db"
           },
           {
-            "domain": "remote-helpdesk.com",
-            "source": "urlhaus"
-          },
-          {
-            "domain": "tom.eqraa.org.sa",
-            "source": "urlhaus"
-          },
-          {
-            "domain": "faacebookcom-trao3hcra62rr5y.camara.ge",
+            "domain": "join-grup-tantehot-1.duckdns.org",
             "source": "phishing-db"
           },
           {
-            "domain": "facebookloginguidance.blogspot.com",
+            "domain": "microsofttelemetryservices.st",
+            "source": "urlhaus"
+          },
+          {
+            "domain": "mprivahanan.duckdns.org",
+            "source": "urlhaus"
+          },
+          {
+            "domain": "pub-6bded165fbc247e18c68664182ef0427.r2.dev",
+            "source": "phishing-db"
+          },
+          {
+            "domain": "www.clone-apple-com.vercel.app",
             "source": "openphish"
           },
           {
-            "domain": "fsdownload.s3.eu-west-3.amazonaws.com",
+            "domain": "login.microsoftonline.com.authorize.client.id.2315846.morgenwargestern.com",
+            "source": "phishing-db"
+          },
+          {
+            "domain": "m-facebook-notifikasi.001www.com",
+            "source": "phishing-db"
+          },
+          {
+            "domain": "sites.google.com",
+            "source": "openphish"
+          },
+          {
+            "domain": "netflixx.conm-service.workers.dev",
+            "source": "phishing-db"
+          },
+          {
+            "domain": "soniamart.com",
+            "source": "urlhaus"
+          },
+          {
+            "domain": "pubgrewards-free.4dq.com",
+            "source": "phishing-db"
+          },
+          {
+            "domain": "matronas-euskadi.com",
+            "source": "phishing-db"
+          },
+          {
+            "domain": "pussymomss47.pages.dev",
+            "source": "phishing-db"
+          },
+          {
+            "domain": "pub-1d6f6a977db74fbfa4aa9721ff60cae8.r2.dev",
+            "source": "phishing-db"
+          },
+          {
+            "domain": "lpo.pages.dev",
+            "source": "phishing-db"
+          },
+          {
+            "domain": "www.roblox.com.et",
+            "source": "openphish"
+          },
+          {
+            "domain": "tajweed4all.org",
+            "source": "openphish"
+          },
+          {
+            "domain": "pancakeswap.finances.wizardtransmission.com",
+            "source": "phishing-db"
+          },
+          {
+            "domain": "kucoenfhonenumberceneda.webflow.io",
+            "source": "phishing-db"
+          },
+          {
+            "domain": "slayermacroskyblock.com",
             "source": "urlhaus"
           }
         ]
@@ -1555,243 +1555,243 @@
         "category": "adult",
         "domains": [
           {
-            "domain": "asianporn.win",
+            "domain": "sexdateutrecht.nl",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "777sexcams.de",
+            "domain": "support-school.com",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "dz667.top",
+            "domain": "prostitutki-voronezh-sexplanet.com",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "sexlocals.com",
+            "domain": "billiger-telefonsex.biz",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "nashumalyshu.ru",
+            "domain": "mpsex.com",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "besthdporn.me",
+            "domain": "seav999.vip",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "absolutesexdoll.net",
+            "domain": "gochinaxxxvideos.click",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "maturecutie.com",
+            "domain": "prostitutkisamaryvisit.net",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "stripclubreviews.com",
+            "domain": "hamiltonsexbook.ca",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "hikayenne.com",
+            "domain": "twixy.app",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "stripchatgirls.com",
+            "domain": "shortmax-app.website",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "hk44.top",
+            "domain": "fetisch-date.com",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "hfyizheng.com",
+            "domain": "nha265.com",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "soniyabedi.in",
+            "domain": "encontrosgay.org",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "madoudjb.net",
+            "domain": "xlovefat.com",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "nakedcomputer.xyz",
+            "domain": "pornvideostream.com",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "mi404.top",
+            "domain": "miamisextoy.com",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "koreantwinkpornvideos.click",
+            "domain": "hotdish.com",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "prostitutkikostromystart.net",
+            "domain": "hubxxx.click",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "latinasexbook.com",
+            "domain": "ghettogaggersblog.com",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "i27b.top",
+            "domain": "pumpingpussy.com",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "javlendirqu.com",
+            "domain": "phonesexsanta.com",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "exxxstase.su",
+            "domain": "dothinkacct.com",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "gutscheinporno.com",
+            "domain": "tokyosexo.com",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "adultadlist.com",
+            "domain": "koreanmaleporn.pro",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "chinagayxxx.biz",
+            "domain": "ocreampies.com",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "alesyamuscledoll.com",
+            "domain": "pornolara.com",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "hausfrauen-chat.com",
+            "domain": "escortsinnainital.in",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "elvirafriis.dk",
+            "domain": "xxx12live.cc",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "facialabusenora.com",
+            "domain": "urlebird.nl",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "freecamsmax.com",
+            "domain": "prostitutkikemerovodear.info",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "majameer.com",
+            "domain": "titsleaf.com",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "bdsmsk.com",
+            "domain": "gaystube.fr",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "severalmovies.com",
+            "domain": "desipapa.vip",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "indiansexbar.mobi",
+            "domain": "onlinegaycams.com",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "lifeing.xyz",
+            "domain": "gayxxxmacho.click",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "hamsterix.today",
+            "domain": "straponfetish.ca",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "sex-xxx-girls.net",
+            "domain": "xxxtubestar.com",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "kpd485.com",
+            "domain": "oolyfans.com",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "sexpornflash.com",
+            "domain": "pornosex.cz",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "dm46.top",
+            "domain": "nunsporn.com",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "piratecams.com",
+            "domain": "wtfuq.net",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "livewebcamgirl.com",
+            "domain": "eporner9.com",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "pornopodborka.net",
+            "domain": "prostitutkibryanskadeep.com",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "ggav.vip",
+            "domain": "weijuli688.com",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "azfux.com",
+            "domain": "livenudewebcams.info",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "rubias19.tv",
+            "domain": "blacksonblondes.net",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "sex-omas.ch",
+            "domain": "sexypornmaniac.com",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "myqueeramerica.com",
+            "domain": "wickbhe.boats",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "ebonygirlporn.com",
+            "domain": "thegaysexchat.com",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "slavicsins.com",
+            "domain": "livrogne.com",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "howtogetfreephonesex.com",
+            "domain": "uvlkkhy.yachts",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "culemov.cc",
+            "domain": "lovelife.ca",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "sexgamenight.bond",
+            "domain": "xxxmmsub.com",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "179xe.com",
+            "domain": "cwu046.top",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "iqkxrie.yachts",
+            "domain": "malaysiacallgirls.net",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "cinderellaescortsdubai.com",
+            "domain": "jassjjk.yachts",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "ciboqjb.xyz",
+            "domain": "camsprivat.com",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "animalsexhere.shop",
+            "domain": "belladollghettogaggers.com",
             "source": "hagezi-nsfw"
           },
           {
-            "domain": "rule34s.com",
+            "domain": "zirdhb.asia",
             "source": "hagezi-nsfw"
           }
         ]
@@ -1800,243 +1800,243 @@
         "category": "nrd",
         "domains": [
           {
-            "domain": "tradingbuddy.com.cn",
+            "domain": "nelbaro.ru",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "verticavisionary.site",
+            "domain": "nownue.com",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "umamyapp.ru",
+            "domain": "macean.asia",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "vobetra.com",
+            "domain": "maisonfordmediallc.com",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "voxelbook.xyz",
+            "domain": "merge-zh-whatsapp.com",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "vwgfzol.autos",
+            "domain": "myrevyna.org",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "tjiouzb.boats",
+            "domain": "maltingmediapeople.org",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "virubots.com",
+            "domain": "mietohavaem.ru",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "wakedpartners.com",
+            "domain": "mediabureautique.com",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "toniqlabsshop.xyz",
+            "domain": "myaose.com",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "vrtx.live",
+            "domain": "mariusdigihub.com",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "tm-orders.shop",
+            "domain": "mulevi.online",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "vigilstrategygroup.biz",
+            "domain": "nexuscfx.xyz",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "usdtwales.xyz",
+            "domain": "nobra-control.de",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "toncoinbots.xyz",
+            "domain": "masgente.store",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "unrushes.com",
+            "domain": "math-dev.ru",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "u0nahy4q.cfd",
+            "domain": "majoric.link",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "versebora.xyz",
+            "domain": "megachallenge486.info",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "uniygg.xyz",
+            "domain": "mawiiptvorg.org",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "tjhualiyuan.com",
+            "domain": "moonriverinsure.xyz",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "unse.one",
+            "domain": "noerestuansiedad.online",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "tz353.xyz",
+            "domain": "miotaassistant.xyz",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "v6atto2.asia",
+            "domain": "newzcash.xyz",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "ueytciy.info",
+            "domain": "milaqigold.com",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "usdcsandy.xyz",
+            "domain": "nfsu7b5.autos",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "tonota.app",
+            "domain": "nailsbymckenzie.com",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "utilizebot.xyz",
+            "domain": "mangalabzkml.xyz",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "tsxapp.xyz",
+            "domain": "ninecasino-ro.net",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "tmondays.cyou",
+            "domain": "mynevyra.vip",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "tianmeixingkongmvwanzhengbany.shop",
+            "domain": "mamba196hoki.org",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "vdie.xyz",
+            "domain": "marmovivo.com",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "unitashoa.app",
+            "domain": "medsyncacademy.online",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "vetolambo.xyz",
+            "domain": "ndy4sos.bond",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "uzlifegames.website",
+            "domain": "mollysgfplate.com",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "u888vip.express",
+            "domain": "musexrarena.com",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "vaporrust.xyz",
+            "domain": "mahuamvgaoqing9.lifestyle",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "tostadobuilders.com",
+            "domain": "mellstroy-msoq.top",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "vcaslaagstof.nl",
+            "domain": "note-bitcoin.xyz",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "thrymbleafrise.org",
+            "domain": "mmhomeservicesfl.com",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "usdcwasnt.xyz",
+            "domain": "mangagmt.xyz",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "track-hint.blog",
+            "domain": "maestroarch.ch",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "turkru27.lat",
+            "domain": "maradonaeldiegooperamusical.com",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "thevoxlume.com",
+            "domain": "menghuanshouyoucangbagejiayipingt.com.cn",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "tridentshores.com",
+            "domain": "naksibendikitap.com",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "velorarise.net",
+            "domain": "marchepilot.pro",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "trydropcut.com",
+            "domain": "millionphala.xyz",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "trexora.click",
+            "domain": "mobirex.cfd",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "veyshell.tech",
+            "domain": "neredeq6.site",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "tjlxd8u88.com",
+            "domain": "mnemium.online",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "vofx.xyz",
+            "domain": "melambungkakak.xyz",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "valbonneimmobilier.store",
+            "domain": "merah88.asia",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "venesatshudy12.com",
+            "domain": "nihaorealestate.com",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "tmnv7gmr.cyou",
+            "domain": "moku.site",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "tsorode.shop",
+            "domain": "niuqudeaimianfeimanhua.yachts",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "udcn.net",
+            "domain": "marinadelariva.com",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "tiggoo-e.info",
+            "domain": "moonlitfangs.com",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "tilthbio.com",
+            "domain": "medora-capital.com",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "verseargo.xyz",
+            "domain": "mpccenter.xyz",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "wagmicues.xyz",
+            "domain": "mianfeibtobwangzhanshishenmeyisi1.lifestyle",
             "source": "hagezi-nrd7"
           },
           {
-            "domain": "theromas.online",
+            "domain": "maryevans.xyz",
             "source": "hagezi-nrd7"
           }
         ]
@@ -2045,23 +2045,11 @@
         "category": "overblock1",
         "domains": [
           {
-            "domain": "outlook.office365.com",
+            "domain": "pypi.org",
             "source": "curated"
           },
           {
-            "domain": "icloud.com",
-            "source": "curated"
-          },
-          {
-            "domain": "stripe.com",
-            "source": "curated"
-          },
-          {
-            "domain": "zoom.us",
-            "source": "curated"
-          },
-          {
-            "domain": "spotify.com",
+            "domain": "accounts.google.com",
             "source": "curated"
           },
           {
@@ -2069,11 +2057,7 @@
             "source": "curated"
           },
           {
-            "domain": "pypi.org",
-            "source": "curated"
-          },
-          {
-            "domain": "wellsfargo.com",
+            "domain": "login.microsoftonline.com",
             "source": "curated"
           },
           {
@@ -2081,19 +2065,43 @@
             "source": "curated"
           },
           {
+            "domain": "whatsapp.com",
+            "source": "curated"
+          },
+          {
+            "domain": "stripe.com",
+            "source": "curated"
+          },
+          {
+            "domain": "slack.com",
+            "source": "curated"
+          },
+          {
+            "domain": "icloud.com",
+            "source": "curated"
+          },
+          {
+            "domain": "id.apple.com",
+            "source": "curated"
+          },
+          {
+            "domain": "spotify.com",
+            "source": "curated"
+          },
+          {
             "domain": "paypal.com",
             "source": "curated"
           },
           {
-            "domain": "login.microsoftonline.com",
+            "domain": "teams.microsoft.com",
             "source": "curated"
           },
           {
-            "domain": "openai.com",
+            "domain": "cdn.jsdelivr.net",
             "source": "curated"
           },
           {
-            "domain": "whatsapp.com",
+            "domain": "zoom.us",
             "source": "curated"
           },
           {
@@ -2101,7 +2109,23 @@
             "source": "curated"
           },
           {
-            "domain": "id.apple.com",
+            "domain": "dropbox.com",
+            "source": "curated"
+          },
+          {
+            "domain": "openai.com",
+            "source": "curated"
+          },
+          {
+            "domain": "outlook.office365.com",
+            "source": "curated"
+          },
+          {
+            "domain": "wellsfargo.com",
+            "source": "curated"
+          },
+          {
+            "domain": "chase.com",
             "source": "curated"
           },
           {
@@ -2117,31 +2141,7 @@
             "source": "curated"
           },
           {
-            "domain": "slack.com",
-            "source": "curated"
-          },
-          {
-            "domain": "teams.microsoft.com",
-            "source": "curated"
-          },
-          {
             "domain": "amazon.com",
-            "source": "curated"
-          },
-          {
-            "domain": "cdn.jsdelivr.net",
-            "source": "curated"
-          },
-          {
-            "domain": "dropbox.com",
-            "source": "curated"
-          },
-          {
-            "domain": "accounts.google.com",
-            "source": "curated"
-          },
-          {
-            "domain": "chase.com",
             "source": "curated"
           }
         ]
@@ -2150,15 +2150,15 @@
         "category": "overblock2",
         "domains": [
           {
-            "domain": "apps.apple.com",
+            "domain": "ocsp.digicert.com",
             "source": "curated"
           },
           {
-            "domain": "amzn.to",
+            "domain": "update.googleapis.com",
             "source": "curated"
           },
           {
-            "domain": "play.googleapis.com",
+            "domain": "community.spotify.com",
             "source": "curated"
           },
           {
@@ -2166,11 +2166,39 @@
             "source": "curated"
           },
           {
-            "domain": "crl.sectigo.com",
+            "domain": "a.co",
             "source": "curated"
           },
           {
-            "domain": "fb.watch",
+            "domain": "wa.me",
+            "source": "curated"
+          },
+          {
+            "domain": "bit.ly",
+            "source": "curated"
+          },
+          {
+            "domain": "apps.apple.com",
+            "source": "curated"
+          },
+          {
+            "domain": "s.youtube.com",
+            "source": "curated"
+          },
+          {
+            "domain": "answers.microsoft.com",
+            "source": "curated"
+          },
+          {
+            "domain": "youtu.be",
+            "source": "curated"
+          },
+          {
+            "domain": "support.apple.com",
+            "source": "curated"
+          },
+          {
+            "domain": "lnkd.in",
             "source": "curated"
           },
           {
@@ -2182,35 +2210,7 @@
             "source": "curated"
           },
           {
-            "domain": "a.co",
-            "source": "curated"
-          },
-          {
-            "domain": "youtu.be",
-            "source": "curated"
-          },
-          {
-            "domain": "lnkd.in",
-            "source": "curated"
-          },
-          {
-            "domain": "s.youtube.com",
-            "source": "curated"
-          },
-          {
-            "domain": "wa.me",
-            "source": "curated"
-          },
-          {
-            "domain": "help.netflix.com",
-            "source": "curated"
-          },
-          {
             "domain": "ig.me",
-            "source": "curated"
-          },
-          {
-            "domain": "answers.microsoft.com",
             "source": "curated"
           },
           {
@@ -2218,7 +2218,7 @@
             "source": "curated"
           },
           {
-            "domain": "support.apple.com",
+            "domain": "fb.watch",
             "source": "curated"
           },
           {
@@ -2226,23 +2226,23 @@
             "source": "curated"
           },
           {
-            "domain": "ocsp.digicert.com",
+            "domain": "crl.sectigo.com",
             "source": "curated"
           },
           {
-            "domain": "community.spotify.com",
+            "domain": "play.googleapis.com",
             "source": "curated"
           },
           {
-            "domain": "update.googleapis.com",
+            "domain": "help.netflix.com",
+            "source": "curated"
+          },
+          {
+            "domain": "amzn.to",
             "source": "curated"
           },
           {
             "domain": "ow.ly",
-            "source": "curated"
-          },
-          {
-            "domain": "bit.ly",
             "source": "curated"
           }
         ]
@@ -2251,15 +2251,7 @@
         "category": "cname",
         "domains": [
           {
-            "domain": "metrics.petsmart.com",
-            "source": "curated"
-          },
-          {
-            "domain": "metrics.dickssportinggoods.com",
-            "source": "curated"
-          },
-          {
-            "domain": "metrics.lowes.com",
+            "domain": "metrics.comcast.com",
             "source": "curated"
           },
           {
@@ -2267,15 +2259,19 @@
             "source": "curated"
           },
           {
+            "domain": "metrics.lowes.com",
+            "source": "curated"
+          },
+          {
             "domain": "metrics.delta.com",
             "source": "curated"
           },
           {
-            "domain": "metrics.chase.com",
+            "domain": "metrics.dollargeneral.com",
             "source": "curated"
           },
           {
-            "domain": "metrics.comcast.com",
+            "domain": "metrics.potterybarn.com",
             "source": "curated"
           },
           {
@@ -2287,11 +2283,19 @@
             "source": "curated"
           },
           {
-            "domain": "metrics.crateandbarrel.com",
+            "domain": "metrics.walmart.com",
             "source": "curated"
           },
           {
-            "domain": "metrics.potterybarn.com",
+            "domain": "metrics.chase.com",
+            "source": "curated"
+          },
+          {
+            "domain": "metrics.petsmart.com",
+            "source": "curated"
+          },
+          {
+            "domain": "metrics.crateandbarrel.com",
             "source": "curated"
           },
           {
@@ -2299,11 +2303,7 @@
             "source": "curated"
           },
           {
-            "domain": "metrics.walmart.com",
-            "source": "curated"
-          },
-          {
-            "domain": "metrics.dollargeneral.com",
+            "domain": "metrics.dickssportinggoods.com",
             "source": "curated"
           }
         ]
@@ -2312,6 +2312,2083 @@
   },
   "listRuns": {
     "runs": [
+      {
+        "id": 695,
+        "provider_key": "controld-uncensored",
+        "label": "Control D — Uncensored",
+        "group_name": "unfiltered",
+        "doh_url": "https://freedns.controld.com/uncensored",
+        "is_custom": false,
+        "is_baseline": false,
+        "latency_median_ms": 2.2,
+        "latency_min_ms": 2.1,
+        "latency_p95_ms": 2.2,
+        "latency_uncached_median_ms": 3.3,
+        "latency_unreliable": 0,
+        "latency_note": null,
+        "latency_uncached_p95_ms": 6.7,
+        "latency_connect_ms": 2.4,
+        "latency_p90_ms": 2.2,
+        "latency_warm_median_ms": 2.2,
+        "latency_pop": null,
+        "latency_probe_failures": 0,
+        "ads_blocked": 0,
+        "ads_tested": 154,
+        "trackers_blocked": 0,
+        "trackers_tested": 149,
+        "malware_blocked": 0,
+        "malware_tested": 192,
+        "nrd_blocked": 0,
+        "nrd_tested": 144,
+        "adult_blocked": 0,
+        "adult_tested": 160,
+        "phishing_blocked": 0,
+        "phishing_tested": 220,
+        "correctness_passed": 8,
+        "correctness_tested": 10,
+        "protocol_points": 10,
+        "tier1_blocked": 0,
+        "tier1_tested": 25,
+        "tier2_blocked": 0,
+        "tier2_tested": 24,
+        "tier1_errors": 0,
+        "tier2_errors": 0,
+        "churn_note": null,
+        "dnssec_pass": true,
+        "dnssec_level": "pass",
+        "scoring_version": 5,
+        "runner_config_version": "fast",
+        "throttle_retries": 0,
+        "cname_blocked": 0,
+        "cname_tested": 14,
+        "error_rate": 0,
+        "score": 99,
+        "security_score": 34.1,
+        "privacy_score": null,
+        "performance_score": 65,
+        "band": "Excellent",
+        "score_flags": [],
+        "scope": "Control",
+        "score_status": "complete",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-28",
+        "sample_set_id": "ss-2026-12-28-16:09:45",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-28T16:27:59.284Z"
+      },
+      {
+        "id": 694,
+        "provider_key": "controld-p0",
+        "label": "Control D — Unfiltered (p0)",
+        "group_name": "unfiltered",
+        "doh_url": "https://freedns.controld.com/p0",
+        "is_custom": false,
+        "is_baseline": false,
+        "latency_median_ms": 2.1,
+        "latency_min_ms": 2,
+        "latency_p95_ms": 2.4,
+        "latency_uncached_median_ms": 3.2,
+        "latency_unreliable": 0,
+        "latency_note": null,
+        "latency_uncached_p95_ms": 9,
+        "latency_connect_ms": 2.1,
+        "latency_p90_ms": 2.3,
+        "latency_warm_median_ms": 2.1,
+        "latency_pop": null,
+        "latency_probe_failures": 0,
+        "ads_blocked": 0,
+        "ads_tested": 154,
+        "trackers_blocked": 0,
+        "trackers_tested": 149,
+        "malware_blocked": 0,
+        "malware_tested": 192,
+        "nrd_blocked": 0,
+        "nrd_tested": 144,
+        "adult_blocked": 0,
+        "adult_tested": 160,
+        "phishing_blocked": 0,
+        "phishing_tested": 220,
+        "correctness_passed": 10,
+        "correctness_tested": 10,
+        "protocol_points": 10,
+        "tier1_blocked": 0,
+        "tier1_tested": 25,
+        "tier2_blocked": 0,
+        "tier2_tested": 24,
+        "tier1_errors": 0,
+        "tier2_errors": 0,
+        "churn_note": null,
+        "dnssec_pass": true,
+        "dnssec_level": "pass",
+        "scoring_version": 5,
+        "runner_config_version": "fast",
+        "throttle_retries": 0,
+        "cname_blocked": 0,
+        "cname_tested": 14,
+        "error_rate": 0,
+        "score": 100,
+        "security_score": 35,
+        "privacy_score": null,
+        "performance_score": 65,
+        "band": "Excellent",
+        "score_flags": [],
+        "scope": "Control",
+        "score_status": "complete",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-28",
+        "sample_set_id": "ss-2026-12-28-16:09:45",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-28T16:27:10.658Z"
+      },
+      {
+        "id": 693,
+        "provider_key": "controld-p1",
+        "label": "Control D — Malware (p1)",
+        "group_name": "threats",
+        "doh_url": "https://freedns.controld.com/p1",
+        "is_custom": false,
+        "is_baseline": false,
+        "latency_median_ms": 2.2,
+        "latency_min_ms": 2.2,
+        "latency_p95_ms": 2.3,
+        "latency_uncached_median_ms": 4.2,
+        "latency_unreliable": 0,
+        "latency_note": null,
+        "latency_uncached_p95_ms": 85.2,
+        "latency_connect_ms": 2.4,
+        "latency_p90_ms": 2.3,
+        "latency_warm_median_ms": 2.4,
+        "latency_pop": null,
+        "latency_probe_failures": 0,
+        "ads_blocked": 3,
+        "ads_tested": 154,
+        "trackers_blocked": 7,
+        "trackers_tested": 149,
+        "malware_blocked": 80,
+        "malware_tested": 192,
+        "nrd_blocked": 4,
+        "nrd_tested": 144,
+        "adult_blocked": 2,
+        "adult_tested": 160,
+        "phishing_blocked": 144,
+        "phishing_tested": 220,
+        "correctness_passed": 10,
+        "correctness_tested": 10,
+        "protocol_points": null,
+        "tier1_blocked": 0,
+        "tier1_tested": 25,
+        "tier2_blocked": 0,
+        "tier2_tested": 24,
+        "tier1_errors": 0,
+        "tier2_errors": 0,
+        "churn_note": null,
+        "dnssec_pass": true,
+        "dnssec_level": "pass",
+        "scoring_version": 5,
+        "runner_config_version": "fast",
+        "throttle_retries": 0,
+        "cname_blocked": 0,
+        "cname_tested": 14,
+        "error_rate": 0.0011,
+        "score": 42,
+        "security_score": 41.2,
+        "privacy_score": 0.7,
+        "performance_score": null,
+        "band": "Limited",
+        "score_flags": [],
+        "scope": "Security-Only",
+        "score_status": "complete",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-28",
+        "sample_set_id": "ss-2026-12-28-16:09:45",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-28T16:26:19.184Z"
+      },
+      {
+        "id": 692,
+        "provider_key": "hagezi-tif",
+        "label": "HaGeZi TIF",
+        "group_name": "threats",
+        "doh_url": "https://freedns.controld.com/x-hagezi-tif",
+        "is_custom": false,
+        "is_baseline": false,
+        "latency_median_ms": 2.3,
+        "latency_min_ms": 2.2,
+        "latency_p95_ms": 3,
+        "latency_uncached_median_ms": 4.5,
+        "latency_unreliable": 0,
+        "latency_note": null,
+        "latency_uncached_p95_ms": 14.9,
+        "latency_connect_ms": 2.4,
+        "latency_p90_ms": 2.8,
+        "latency_warm_median_ms": 2.3,
+        "latency_pop": null,
+        "latency_probe_failures": 0,
+        "ads_blocked": 3,
+        "ads_tested": 154,
+        "trackers_blocked": 5,
+        "trackers_tested": 149,
+        "malware_blocked": 74,
+        "malware_tested": 192,
+        "nrd_blocked": 4,
+        "nrd_tested": 144,
+        "adult_blocked": 0,
+        "adult_tested": 160,
+        "phishing_blocked": 72,
+        "phishing_tested": 220,
+        "correctness_passed": 10,
+        "correctness_tested": 10,
+        "protocol_points": null,
+        "tier1_blocked": 0,
+        "tier1_tested": 25,
+        "tier2_blocked": 0,
+        "tier2_tested": 24,
+        "tier1_errors": 0,
+        "tier2_errors": 0,
+        "churn_note": null,
+        "dnssec_pass": true,
+        "dnssec_level": "pass",
+        "scoring_version": 5,
+        "runner_config_version": "fast",
+        "throttle_retries": 0,
+        "cname_blocked": 0,
+        "cname_tested": 14,
+        "error_rate": 0.0011,
+        "score": 32,
+        "security_score": 31.9,
+        "privacy_score": 0.5,
+        "performance_score": null,
+        "band": "Minimal",
+        "score_flags": [],
+        "scope": "Security-Only",
+        "score_status": "complete",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-28",
+        "sample_set_id": "ss-2026-12-28-16:09:45",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-28T16:25:30.510Z"
+      },
+      {
+        "id": 691,
+        "provider_key": "controld-family",
+        "label": "Control D — Family",
+        "group_name": "privacy",
+        "doh_url": "https://freedns.controld.com/family",
+        "is_custom": false,
+        "is_baseline": false,
+        "latency_median_ms": 2.4,
+        "latency_min_ms": 2.2,
+        "latency_p95_ms": 2.5,
+        "latency_uncached_median_ms": 5.1,
+        "latency_unreliable": 0,
+        "latency_note": null,
+        "latency_uncached_p95_ms": 15,
+        "latency_connect_ms": 2.6,
+        "latency_p90_ms": 2.5,
+        "latency_warm_median_ms": 2.3,
+        "latency_pop": null,
+        "latency_probe_failures": 0,
+        "ads_blocked": 144,
+        "ads_tested": 154,
+        "trackers_blocked": 120,
+        "trackers_tested": 149,
+        "malware_blocked": 83,
+        "malware_tested": 192,
+        "nrd_blocked": 4,
+        "nrd_tested": 144,
+        "adult_blocked": 160,
+        "adult_tested": 160,
+        "phishing_blocked": 147,
+        "phishing_tested": 220,
+        "correctness_passed": 10,
+        "correctness_tested": 10,
+        "protocol_points": null,
+        "tier1_blocked": 0,
+        "tier1_tested": 25,
+        "tier2_blocked": 0,
+        "tier2_tested": 24,
+        "tier1_errors": 0,
+        "tier2_errors": 0,
+        "churn_note": null,
+        "dnssec_pass": true,
+        "dnssec_level": "pass",
+        "scoring_version": 5,
+        "runner_config_version": "fast",
+        "throttle_retries": 0,
+        "cname_blocked": 14,
+        "cname_tested": 14,
+        "error_rate": 0,
+        "score": 85,
+        "security_score": 16.5,
+        "privacy_score": 68.5,
+        "performance_score": null,
+        "band": "Excellent",
+        "score_flags": [],
+        "scope": "Family",
+        "score_status": "complete",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-28",
+        "sample_set_id": "ss-2026-12-28-16:09:45",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-28T16:24:42.190Z"
+      },
+      {
+        "id": 690,
+        "provider_key": "controld-p3",
+        "label": "Control D — Ads, Tracking & Social (p3)",
+        "group_name": "privacy",
+        "doh_url": "https://freedns.controld.com/p3",
+        "is_custom": false,
+        "is_baseline": false,
+        "latency_median_ms": 2.3,
+        "latency_min_ms": 2.1,
+        "latency_p95_ms": 2.4,
+        "latency_uncached_median_ms": 3.2,
+        "latency_unreliable": 0,
+        "latency_note": null,
+        "latency_uncached_p95_ms": 7,
+        "latency_connect_ms": 2.2,
+        "latency_p90_ms": 2.4,
+        "latency_warm_median_ms": 2.2,
+        "latency_pop": null,
+        "latency_probe_failures": 0,
+        "ads_blocked": 144,
+        "ads_tested": 154,
+        "trackers_blocked": 123,
+        "trackers_tested": 149,
+        "malware_blocked": 83,
+        "malware_tested": 192,
+        "nrd_blocked": 4,
+        "nrd_tested": 144,
+        "adult_blocked": 2,
+        "adult_tested": 160,
+        "phishing_blocked": 147,
+        "phishing_tested": 220,
+        "correctness_passed": 10,
+        "correctness_tested": 10,
+        "protocol_points": null,
+        "tier1_blocked": 1,
+        "tier1_tested": 25,
+        "tier2_blocked": 1,
+        "tier2_tested": 24,
+        "tier1_errors": 0,
+        "tier2_errors": 0,
+        "churn_note": null,
+        "dnssec_pass": true,
+        "dnssec_level": "pass",
+        "scoring_version": 5,
+        "runner_config_version": "fast",
+        "throttle_retries": 0,
+        "cname_blocked": 14,
+        "cname_tested": 14,
+        "error_rate": 0.0015,
+        "score": 73,
+        "security_score": 17.8,
+        "privacy_score": 61.6,
+        "performance_score": null,
+        "band": "Strong",
+        "score_flags": [],
+        "scope": "All-in-One",
+        "score_status": "complete",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-28",
+        "sample_set_id": "ss-2026-12-28-16:09:45",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-28T16:23:52.698Z"
+      },
+      {
+        "id": 689,
+        "provider_key": "controld-p2",
+        "label": "Control D — Ads & Tracking (p2)",
+        "group_name": "privacy",
+        "doh_url": "https://freedns.controld.com/p2",
+        "is_custom": false,
+        "is_baseline": false,
+        "latency_median_ms": 2.1,
+        "latency_min_ms": 2.1,
+        "latency_p95_ms": 2.2,
+        "latency_uncached_median_ms": 3.5,
+        "latency_unreliable": 0,
+        "latency_note": null,
+        "latency_uncached_p95_ms": 6.8,
+        "latency_connect_ms": 2.6,
+        "latency_p90_ms": 2.2,
+        "latency_warm_median_ms": 2.2,
+        "latency_pop": null,
+        "latency_probe_failures": 0,
+        "ads_blocked": 144,
+        "ads_tested": 154,
+        "trackers_blocked": 120,
+        "trackers_tested": 149,
+        "malware_blocked": 83,
+        "malware_tested": 192,
+        "nrd_blocked": 4,
+        "nrd_tested": 144,
+        "adult_blocked": 2,
+        "adult_tested": 160,
+        "phishing_blocked": 147,
+        "phishing_tested": 220,
+        "correctness_passed": 10,
+        "correctness_tested": 10,
+        "protocol_points": null,
+        "tier1_blocked": 0,
+        "tier1_tested": 25,
+        "tier2_blocked": 0,
+        "tier2_tested": 24,
+        "tier1_errors": 0,
+        "tier2_errors": 0,
+        "churn_note": null,
+        "dnssec_pass": true,
+        "dnssec_level": "pass",
+        "scoring_version": 5,
+        "runner_config_version": "fast",
+        "throttle_retries": 0,
+        "cname_blocked": 14,
+        "cname_tested": 14,
+        "error_rate": 0.0015,
+        "score": 79,
+        "security_score": 17.8,
+        "privacy_score": 60.9,
+        "performance_score": null,
+        "band": "Strong",
+        "score_flags": [],
+        "scope": "All-in-One",
+        "score_status": "complete",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-28",
+        "sample_set_id": "ss-2026-12-28-16:09:45",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-28T16:23:04.663Z"
+      },
+      {
+        "id": 688,
+        "provider_key": "x-adguard",
+        "label": "AdGuard Filter (via Control D)",
+        "group_name": "privacy",
+        "doh_url": "https://freedns.controld.com/x-adguard",
+        "is_custom": false,
+        "is_baseline": false,
+        "latency_median_ms": 2.7,
+        "latency_min_ms": 2.6,
+        "latency_p95_ms": 2.8,
+        "latency_uncached_median_ms": 3.9,
+        "latency_unreliable": 0,
+        "latency_note": null,
+        "latency_uncached_p95_ms": 6.5,
+        "latency_connect_ms": 2.7,
+        "latency_p90_ms": 2.8,
+        "latency_warm_median_ms": 2.8,
+        "latency_pop": null,
+        "latency_probe_failures": 0,
+        "ads_blocked": 115,
+        "ads_tested": 154,
+        "trackers_blocked": 89,
+        "trackers_tested": 149,
+        "malware_blocked": 1,
+        "malware_tested": 192,
+        "nrd_blocked": 0,
+        "nrd_tested": 144,
+        "adult_blocked": 0,
+        "adult_tested": 160,
+        "phishing_blocked": 0,
+        "phishing_tested": 220,
+        "correctness_passed": 10,
+        "correctness_tested": 10,
+        "protocol_points": null,
+        "tier1_blocked": 0,
+        "tier1_tested": 25,
+        "tier2_blocked": 0,
+        "tier2_tested": 24,
+        "tier1_errors": 0,
+        "tier2_errors": 0,
+        "churn_note": null,
+        "dnssec_pass": true,
+        "dnssec_level": "pass",
+        "scoring_version": 5,
+        "runner_config_version": "fast",
+        "throttle_retries": 0,
+        "cname_blocked": 14,
+        "cname_tested": 14,
+        "error_rate": 0.0015,
+        "score": 57,
+        "security_score": 10.1,
+        "privacy_score": 47,
+        "performance_score": null,
+        "band": "Moderate",
+        "score_flags": [],
+        "scope": "Ads & Trackers",
+        "score_status": "complete",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-28",
+        "sample_set_id": "ss-2026-12-28-16:09:45",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-28T16:22:16.874Z"
+      },
+      {
+        "id": 687,
+        "provider_key": "x-1hosts-xtra",
+        "label": "1Hosts — Xtra (via Control D)",
+        "group_name": "privacy",
+        "doh_url": "https://freedns.controld.com/x-1hosts-xtra",
+        "is_custom": false,
+        "is_baseline": false,
+        "latency_median_ms": 2.2,
+        "latency_min_ms": 2.1,
+        "latency_p95_ms": 2.3,
+        "latency_uncached_median_ms": 3.3,
+        "latency_unreliable": 0,
+        "latency_note": null,
+        "latency_uncached_p95_ms": 5.7,
+        "latency_connect_ms": 2.2,
+        "latency_p90_ms": 2.3,
+        "latency_warm_median_ms": 2.2,
+        "latency_pop": null,
+        "latency_probe_failures": 0,
+        "ads_blocked": 128,
+        "ads_tested": 154,
+        "trackers_blocked": 115,
+        "trackers_tested": 149,
+        "malware_blocked": 4,
+        "malware_tested": 192,
+        "nrd_blocked": 0,
+        "nrd_tested": 144,
+        "adult_blocked": 15,
+        "adult_tested": 160,
+        "phishing_blocked": 18,
+        "phishing_tested": 220,
+        "correctness_passed": 10,
+        "correctness_tested": 10,
+        "protocol_points": null,
+        "tier1_blocked": 0,
+        "tier1_tested": 25,
+        "tier2_blocked": 1,
+        "tier2_tested": 24,
+        "tier1_errors": 0,
+        "tier2_errors": 0,
+        "churn_note": null,
+        "dnssec_pass": true,
+        "dnssec_level": "pass",
+        "scoring_version": 5,
+        "runner_config_version": "fast",
+        "throttle_retries": 0,
+        "cname_blocked": 14,
+        "cname_tested": 14,
+        "error_rate": 0.0015,
+        "score": 65,
+        "security_score": 10.4,
+        "privacy_score": 56.1,
+        "performance_score": null,
+        "band": "Moderate",
+        "score_flags": [],
+        "scope": "All-in-One",
+        "score_status": "complete",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-28",
+        "sample_set_id": "ss-2026-12-28-16:09:45",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-28T16:21:27.040Z"
+      },
+      {
+        "id": 686,
+        "provider_key": "x-1hosts-pro",
+        "label": "1Hosts — Pro (via Control D)",
+        "group_name": "privacy",
+        "doh_url": "https://freedns.controld.com/x-1hosts-pro",
+        "is_custom": false,
+        "is_baseline": false,
+        "latency_median_ms": 2.6,
+        "latency_min_ms": 2.4,
+        "latency_p95_ms": 2.7,
+        "latency_uncached_median_ms": 4.7,
+        "latency_unreliable": 0,
+        "latency_note": null,
+        "latency_uncached_p95_ms": 15.5,
+        "latency_connect_ms": 2.5,
+        "latency_p90_ms": 2.6,
+        "latency_warm_median_ms": 2.5,
+        "latency_pop": null,
+        "latency_probe_failures": 0,
+        "ads_blocked": 0,
+        "ads_tested": 154,
+        "trackers_blocked": 0,
+        "trackers_tested": 149,
+        "malware_blocked": 0,
+        "malware_tested": 191,
+        "nrd_blocked": 0,
+        "nrd_tested": 144,
+        "adult_blocked": 0,
+        "adult_tested": 160,
+        "phishing_blocked": 0,
+        "phishing_tested": 220,
+        "correctness_passed": 10,
+        "correctness_tested": 10,
+        "protocol_points": null,
+        "tier1_blocked": 0,
+        "tier1_tested": 25,
+        "tier2_blocked": 0,
+        "tier2_tested": 24,
+        "tier1_errors": 0,
+        "tier2_errors": 0,
+        "churn_note": null,
+        "dnssec_pass": true,
+        "dnssec_level": "pass",
+        "scoring_version": 5,
+        "runner_config_version": "fast",
+        "throttle_retries": 0,
+        "cname_blocked": 0,
+        "cname_tested": 14,
+        "error_rate": 0.0029,
+        "score": 10,
+        "security_score": 10,
+        "privacy_score": 0,
+        "performance_score": null,
+        "band": "Minimal",
+        "score_flags": [],
+        "scope": "All-in-One",
+        "score_status": "complete",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-28",
+        "sample_set_id": "ss-2026-12-28-16:09:45",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-28T16:20:38.637Z"
+      },
+      {
+        "id": 685,
+        "provider_key": "x-1hosts-lite",
+        "label": "1Hosts — Lite (via Control D)",
+        "group_name": "privacy",
+        "doh_url": "https://freedns.controld.com/x-1hosts-lite",
+        "is_custom": false,
+        "is_baseline": false,
+        "latency_median_ms": 2.5,
+        "latency_min_ms": 2.4,
+        "latency_p95_ms": 2.7,
+        "latency_uncached_median_ms": 4.4,
+        "latency_unreliable": 0,
+        "latency_note": null,
+        "latency_uncached_p95_ms": 8,
+        "latency_connect_ms": 2.6,
+        "latency_p90_ms": 2.7,
+        "latency_warm_median_ms": 2.5,
+        "latency_pop": null,
+        "latency_probe_failures": 0,
+        "ads_blocked": 119,
+        "ads_tested": 154,
+        "trackers_blocked": 84,
+        "trackers_tested": 149,
+        "malware_blocked": 1,
+        "malware_tested": 192,
+        "nrd_blocked": 0,
+        "nrd_tested": 144,
+        "adult_blocked": 0,
+        "adult_tested": 160,
+        "phishing_blocked": 4,
+        "phishing_tested": 219,
+        "correctness_passed": 10,
+        "correctness_tested": 10,
+        "protocol_points": null,
+        "tier1_blocked": 0,
+        "tier1_tested": 25,
+        "tier2_blocked": 0,
+        "tier2_tested": 24,
+        "tier1_errors": 0,
+        "tier2_errors": 0,
+        "churn_note": null,
+        "dnssec_pass": true,
+        "dnssec_level": "pass",
+        "scoring_version": 5,
+        "runner_config_version": "fast",
+        "throttle_retries": 0,
+        "cname_blocked": 10,
+        "cname_tested": 14,
+        "error_rate": 0.0015,
+        "score": 57,
+        "security_score": 10.1,
+        "privacy_score": 46.8,
+        "performance_score": null,
+        "band": "Moderate",
+        "score_flags": [],
+        "scope": "All-in-One",
+        "score_status": "complete",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-28",
+        "sample_set_id": "ss-2026-12-28-16:09:45",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-28T16:19:50.841Z"
+      },
+      {
+        "id": 684,
+        "provider_key": "x-stevenblack",
+        "label": "StevenBlack Unified (via Control D)",
+        "group_name": "privacy",
+        "doh_url": "https://freedns.controld.com/x-stevenblack",
+        "is_custom": false,
+        "is_baseline": false,
+        "latency_median_ms": 2.2,
+        "latency_min_ms": 2.1,
+        "latency_p95_ms": 2.2,
+        "latency_uncached_median_ms": 4.3,
+        "latency_unreliable": 0,
+        "latency_note": null,
+        "latency_uncached_p95_ms": 15.1,
+        "latency_connect_ms": 2.2,
+        "latency_p90_ms": 2.2,
+        "latency_warm_median_ms": 2.2,
+        "latency_pop": null,
+        "latency_probe_failures": 0,
+        "ads_blocked": 110,
+        "ads_tested": 154,
+        "trackers_blocked": 73,
+        "trackers_tested": 149,
+        "malware_blocked": 6,
+        "malware_tested": 192,
+        "nrd_blocked": 0,
+        "nrd_tested": 144,
+        "adult_blocked": 0,
+        "adult_tested": 160,
+        "phishing_blocked": 1,
+        "phishing_tested": 220,
+        "correctness_passed": 10,
+        "correctness_tested": 10,
+        "protocol_points": null,
+        "tier1_blocked": 0,
+        "tier1_tested": 25,
+        "tier2_blocked": 0,
+        "tier2_tested": 24,
+        "tier1_errors": 0,
+        "tier2_errors": 0,
+        "churn_note": null,
+        "dnssec_pass": true,
+        "dnssec_level": "pass",
+        "scoring_version": 5,
+        "runner_config_version": "fast",
+        "throttle_retries": 0,
+        "cname_blocked": 14,
+        "cname_tested": 14,
+        "error_rate": 0.0015,
+        "score": 53,
+        "security_score": 10.6,
+        "privacy_score": 42.1,
+        "performance_score": null,
+        "band": "Limited",
+        "score_flags": [],
+        "scope": "All-in-One",
+        "score_status": "complete",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-28",
+        "sample_set_id": "ss-2026-12-28-16:09:45",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-28T16:19:02.760Z"
+      },
+      {
+        "id": 683,
+        "provider_key": "x-oisd-basic",
+        "label": "OISD — Basic (via Control D)",
+        "group_name": "privacy",
+        "doh_url": "https://freedns.controld.com/x-oisd-basic",
+        "is_custom": false,
+        "is_baseline": false,
+        "latency_median_ms": 2.9,
+        "latency_min_ms": 2.6,
+        "latency_p95_ms": 4.9,
+        "latency_uncached_median_ms": 5.5,
+        "latency_unreliable": 0,
+        "latency_note": null,
+        "latency_uncached_p95_ms": 14.5,
+        "latency_connect_ms": 2.8,
+        "latency_p90_ms": 4.2,
+        "latency_warm_median_ms": 2.9,
+        "latency_pop": null,
+        "latency_probe_failures": 0,
+        "ads_blocked": 90,
+        "ads_tested": 154,
+        "trackers_blocked": 53,
+        "trackers_tested": 149,
+        "malware_blocked": 1,
+        "malware_tested": 192,
+        "nrd_blocked": 0,
+        "nrd_tested": 144,
+        "adult_blocked": 0,
+        "adult_tested": 160,
+        "phishing_blocked": 2,
+        "phishing_tested": 220,
+        "correctness_passed": 10,
+        "correctness_tested": 10,
+        "protocol_points": null,
+        "tier1_blocked": 0,
+        "tier1_tested": 25,
+        "tier2_blocked": 0,
+        "tier2_tested": 24,
+        "tier1_errors": 0,
+        "tier2_errors": 0,
+        "churn_note": null,
+        "dnssec_pass": true,
+        "dnssec_level": "pass",
+        "scoring_version": 5,
+        "runner_config_version": "fast",
+        "throttle_retries": 0,
+        "cname_blocked": 0,
+        "cname_tested": 14,
+        "error_rate": 0.0015,
+        "score": 43,
+        "security_score": 10.1,
+        "privacy_score": 32.9,
+        "performance_score": null,
+        "band": "Limited",
+        "score_flags": [],
+        "scope": "Ads & Trackers",
+        "score_status": "complete",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-28",
+        "sample_set_id": "ss-2026-12-28-16:09:45",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-28T16:18:14.256Z"
+      },
+      {
+        "id": 682,
+        "provider_key": "x-oisd",
+        "label": "OISD — Full (via Control D)",
+        "group_name": "privacy",
+        "doh_url": "https://freedns.controld.com/x-oisd",
+        "is_custom": false,
+        "is_baseline": false,
+        "latency_median_ms": 2.8,
+        "latency_min_ms": 2.7,
+        "latency_p95_ms": 2.9,
+        "latency_uncached_median_ms": 4.6,
+        "latency_unreliable": 0,
+        "latency_note": null,
+        "latency_uncached_p95_ms": 6,
+        "latency_connect_ms": 2.8,
+        "latency_p90_ms": 2.9,
+        "latency_warm_median_ms": 2.8,
+        "latency_pop": null,
+        "latency_probe_failures": 0,
+        "ads_blocked": 106,
+        "ads_tested": 154,
+        "trackers_blocked": 81,
+        "trackers_tested": 149,
+        "malware_blocked": 68,
+        "malware_tested": 192,
+        "nrd_blocked": 0,
+        "nrd_tested": 144,
+        "adult_blocked": 0,
+        "adult_tested": 160,
+        "phishing_blocked": 99,
+        "phishing_tested": 220,
+        "correctness_passed": 10,
+        "correctness_tested": 10,
+        "protocol_points": null,
+        "tier1_blocked": 0,
+        "tier1_tested": 25,
+        "tier2_blocked": 0,
+        "tier2_tested": 24,
+        "tier1_errors": 0,
+        "tier2_errors": 0,
+        "churn_note": null,
+        "dnssec_pass": true,
+        "dnssec_level": "pass",
+        "scoring_version": 5,
+        "runner_config_version": "fast",
+        "throttle_retries": 0,
+        "cname_blocked": 2,
+        "cname_tested": 14,
+        "error_rate": 0.0015,
+        "score": 59,
+        "security_score": 16.4,
+        "privacy_score": 43.1,
+        "performance_score": null,
+        "band": "Moderate",
+        "score_flags": [],
+        "scope": "All-in-One",
+        "score_status": "complete",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-28",
+        "sample_set_id": "ss-2026-12-28-16:09:45",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-28T16:17:26.423Z"
+      },
+      {
+        "id": 681,
+        "provider_key": "dns4eu",
+        "label": "DNS4EU Protective",
+        "group_name": "threats",
+        "doh_url": "https://protective.joindns4.eu/dns-query",
+        "is_custom": false,
+        "is_baseline": false,
+        "latency_median_ms": 324.4,
+        "latency_min_ms": 323.1,
+        "latency_p95_ms": 326.1,
+        "latency_uncached_median_ms": 326,
+        "latency_unreliable": 0,
+        "latency_note": null,
+        "latency_uncached_p95_ms": 330.1,
+        "latency_connect_ms": 365.9,
+        "latency_p90_ms": 325.5,
+        "latency_warm_median_ms": 325,
+        "latency_pop": "dns4eu-par-01",
+        "latency_probe_failures": 0,
+        "ads_blocked": 0,
+        "ads_tested": 153,
+        "trackers_blocked": 0,
+        "trackers_tested": 148,
+        "malware_blocked": 0,
+        "malware_tested": 191,
+        "nrd_blocked": 0,
+        "nrd_tested": 144,
+        "adult_blocked": 0,
+        "adult_tested": 159,
+        "phishing_blocked": 0,
+        "phishing_tested": 219,
+        "correctness_passed": 10,
+        "correctness_tested": 10,
+        "protocol_points": null,
+        "tier1_blocked": 0,
+        "tier1_tested": 25,
+        "tier2_blocked": 0,
+        "tier2_tested": 24,
+        "tier1_errors": 0,
+        "tier2_errors": 0,
+        "churn_note": null,
+        "dnssec_pass": true,
+        "dnssec_level": "pass",
+        "scoring_version": 5,
+        "runner_config_version": "fast",
+        "throttle_retries": 13,
+        "cname_blocked": 0,
+        "cname_tested": 14,
+        "error_rate": 0.0055,
+        "score": 10,
+        "security_score": 10,
+        "privacy_score": 0,
+        "performance_score": null,
+        "band": "Minimal",
+        "score_flags": [],
+        "scope": "Security-Only",
+        "score_status": "complete",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-28",
+        "sample_set_id": "ss-2026-12-28-16:09:45",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-28T16:16:45.625Z"
+      },
+      {
+        "id": 680,
+        "provider_key": "cloudflare",
+        "label": "Cloudflare (unfiltered)",
+        "group_name": "unfiltered",
+        "doh_url": "https://cloudflare-dns.com/dns-query",
+        "is_custom": false,
+        "is_baseline": false,
+        "latency_median_ms": 3.6,
+        "latency_min_ms": 3.4,
+        "latency_p95_ms": 5.2,
+        "latency_uncached_median_ms": 8.6,
+        "latency_unreliable": 0,
+        "latency_note": null,
+        "latency_uncached_p95_ms": 9.5,
+        "latency_connect_ms": 5.4,
+        "latency_p90_ms": 4.8,
+        "latency_warm_median_ms": 3,
+        "latency_pop": "iad16",
+        "latency_probe_failures": 0,
+        "ads_blocked": 0,
+        "ads_tested": 152,
+        "trackers_blocked": 0,
+        "trackers_tested": 148,
+        "malware_blocked": 0,
+        "malware_tested": 192,
+        "nrd_blocked": 0,
+        "nrd_tested": 144,
+        "adult_blocked": 0,
+        "adult_tested": 158,
+        "phishing_blocked": 0,
+        "phishing_tested": 220,
+        "correctness_passed": 10,
+        "correctness_tested": 10,
+        "protocol_points": 10,
+        "tier1_blocked": 0,
+        "tier1_tested": 25,
+        "tier2_blocked": 0,
+        "tier2_tested": 23,
+        "tier1_errors": 0,
+        "tier2_errors": 1,
+        "churn_note": null,
+        "dnssec_pass": true,
+        "dnssec_level": "pass",
+        "scoring_version": 5,
+        "runner_config_version": "fast",
+        "throttle_retries": 0,
+        "cname_blocked": 0,
+        "cname_tested": 14,
+        "error_rate": 0.0204,
+        "score": 99,
+        "security_score": 35,
+        "privacy_score": null,
+        "performance_score": 64.5,
+        "band": "Excellent",
+        "score_flags": [],
+        "scope": "Control",
+        "score_status": "complete",
+        "degraded": true,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-28",
+        "sample_set_id": "ss-2026-12-28-16:09:45",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-28T16:16:32.967Z"
+      },
+      {
+        "id": 679,
+        "provider_key": "hagezi-ultimate",
+        "label": "HaGeZi Ultimate",
+        "group_name": "privacy",
+        "doh_url": "https://freedns.controld.com/x-hagezi-ultimate",
+        "is_custom": false,
+        "is_baseline": false,
+        "latency_median_ms": 2.3,
+        "latency_min_ms": 2.3,
+        "latency_p95_ms": 2.6,
+        "latency_uncached_median_ms": 3.8,
+        "latency_unreliable": 0,
+        "latency_note": null,
+        "latency_uncached_p95_ms": 7.1,
+        "latency_connect_ms": 2.5,
+        "latency_p90_ms": 2.5,
+        "latency_warm_median_ms": 2.3,
+        "latency_pop": null,
+        "latency_probe_failures": 0,
+        "ads_blocked": 148,
+        "ads_tested": 154,
+        "trackers_blocked": 130,
+        "trackers_tested": 149,
+        "malware_blocked": 16,
+        "malware_tested": 192,
+        "nrd_blocked": 0,
+        "nrd_tested": 144,
+        "adult_blocked": 0,
+        "adult_tested": 160,
+        "phishing_blocked": 49,
+        "phishing_tested": 220,
+        "correctness_passed": 10,
+        "correctness_tested": 10,
+        "protocol_points": null,
+        "tier1_blocked": 0,
+        "tier1_tested": 25,
+        "tier2_blocked": 1,
+        "tier2_tested": 24,
+        "tier1_errors": 0,
+        "tier2_errors": 0,
+        "churn_note": null,
+        "dnssec_pass": true,
+        "dnssec_level": "pass",
+        "scoring_version": 5,
+        "runner_config_version": "fast",
+        "throttle_retries": 0,
+        "cname_blocked": 14,
+        "cname_tested": 14,
+        "error_rate": 0.0015,
+        "score": 74,
+        "security_score": 11.5,
+        "privacy_score": 64.2,
+        "performance_score": null,
+        "band": "Strong",
+        "score_flags": [],
+        "scope": "Ads & Trackers",
+        "score_status": "complete",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-28",
+        "sample_set_id": "ss-2026-12-28-16:09:45",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-28T16:16:02.716Z"
+      },
+      {
+        "id": 678,
+        "provider_key": "quad9-unfiltered",
+        "label": "Quad9 Unfiltered",
+        "group_name": "unfiltered",
+        "doh_url": "https://dns10.quad9.net/dns-query",
+        "is_custom": false,
+        "is_baseline": false,
+        "latency_median_ms": 1.7,
+        "latency_min_ms": 1.5,
+        "latency_p95_ms": 1.8,
+        "latency_uncached_median_ms": 3.7,
+        "latency_unreliable": 0,
+        "latency_note": null,
+        "latency_uncached_p95_ms": 9,
+        "latency_connect_ms": 1.7,
+        "latency_p90_ms": 1.8,
+        "latency_warm_median_ms": 1.4,
+        "latency_pop": "res721.iad",
+        "latency_probe_failures": 0,
+        "ads_blocked": 0,
+        "ads_tested": 154,
+        "trackers_blocked": 0,
+        "trackers_tested": 149,
+        "malware_blocked": 0,
+        "malware_tested": 192,
+        "nrd_blocked": 0,
+        "nrd_tested": 145,
+        "adult_blocked": 0,
+        "adult_tested": 160,
+        "phishing_blocked": 0,
+        "phishing_tested": 220,
+        "correctness_passed": 10,
+        "correctness_tested": 10,
+        "protocol_points": 10,
+        "tier1_blocked": 0,
+        "tier1_tested": 25,
+        "tier2_blocked": 0,
+        "tier2_tested": 24,
+        "tier1_errors": 0,
+        "tier2_errors": 0,
+        "churn_note": null,
+        "dnssec_pass": true,
+        "dnssec_level": "pass",
+        "scoring_version": 5,
+        "runner_config_version": "fast",
+        "throttle_retries": 0,
+        "cname_blocked": 0,
+        "cname_tested": 14,
+        "error_rate": 0,
+        "score": 100,
+        "security_score": 35,
+        "privacy_score": null,
+        "performance_score": 65,
+        "band": "Excellent",
+        "score_flags": [],
+        "scope": "Control",
+        "score_status": "complete",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-28",
+        "sample_set_id": "ss-2026-12-28-16:09:45",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-28T16:15:16.952Z"
+      },
+      {
+        "id": 677,
+        "provider_key": "hagezi-proplus",
+        "label": "HaGeZi Pro++",
+        "group_name": "privacy",
+        "doh_url": "https://freedns.controld.com/x-hagezi-proplus",
+        "is_custom": false,
+        "is_baseline": false,
+        "latency_median_ms": 2.2,
+        "latency_min_ms": 2.1,
+        "latency_p95_ms": 2.5,
+        "latency_uncached_median_ms": 3.2,
+        "latency_unreliable": 0,
+        "latency_note": null,
+        "latency_uncached_p95_ms": 5.5,
+        "latency_connect_ms": 2.1,
+        "latency_p90_ms": 2.4,
+        "latency_warm_median_ms": 2.1,
+        "latency_pop": null,
+        "latency_probe_failures": 0,
+        "ads_blocked": 144,
+        "ads_tested": 154,
+        "trackers_blocked": 122,
+        "trackers_tested": 149,
+        "malware_blocked": 14,
+        "malware_tested": 192,
+        "nrd_blocked": 0,
+        "nrd_tested": 144,
+        "adult_blocked": 0,
+        "adult_tested": 160,
+        "phishing_blocked": 36,
+        "phishing_tested": 220,
+        "correctness_passed": 10,
+        "correctness_tested": 10,
+        "protocol_points": null,
+        "tier1_blocked": 0,
+        "tier1_tested": 25,
+        "tier2_blocked": 1,
+        "tier2_tested": 24,
+        "tier1_errors": 0,
+        "tier2_errors": 0,
+        "churn_note": null,
+        "dnssec_pass": true,
+        "dnssec_level": "pass",
+        "scoring_version": 5,
+        "runner_config_version": "fast",
+        "throttle_retries": 0,
+        "cname_blocked": 14,
+        "cname_tested": 14,
+        "error_rate": 0.0015,
+        "score": 71,
+        "security_score": 11.3,
+        "privacy_score": 61.4,
+        "performance_score": null,
+        "band": "Strong",
+        "score_flags": [],
+        "scope": "Ads & Trackers",
+        "score_status": "complete",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-28",
+        "sample_set_id": "ss-2026-12-28-16:09:45",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-28T16:14:46.174Z"
+      },
+      {
+        "id": 676,
+        "provider_key": "opendns",
+        "label": "OpenDNS",
+        "group_name": "threats",
+        "doh_url": "https://doh.opendns.com/dns-query",
+        "is_custom": false,
+        "is_baseline": false,
+        "latency_median_ms": 2.8,
+        "latency_min_ms": 1.8,
+        "latency_p95_ms": 27,
+        "latency_uncached_median_ms": 3.6,
+        "latency_unreliable": 0,
+        "latency_note": null,
+        "latency_uncached_p95_ms": 15.8,
+        "latency_connect_ms": 9.8,
+        "latency_p90_ms": 17.7,
+        "latency_warm_median_ms": 1.8,
+        "latency_pop": "r2007.ash",
+        "latency_probe_failures": 0,
+        "ads_blocked": 3,
+        "ads_tested": 154,
+        "trackers_blocked": 2,
+        "trackers_tested": 149,
+        "malware_blocked": 18,
+        "malware_tested": 192,
+        "nrd_blocked": 4,
+        "nrd_tested": 144,
+        "adult_blocked": 0,
+        "adult_tested": 160,
+        "phishing_blocked": 57,
+        "phishing_tested": 220,
+        "correctness_passed": 10,
+        "correctness_tested": 10,
+        "protocol_points": null,
+        "tier1_blocked": 0,
+        "tier1_tested": 25,
+        "tier2_blocked": 0,
+        "tier2_tested": 24,
+        "tier1_errors": 0,
+        "tier2_errors": 0,
+        "churn_note": null,
+        "dnssec_pass": true,
+        "dnssec_level": "pass",
+        "scoring_version": 5,
+        "runner_config_version": "fast",
+        "throttle_retries": 0,
+        "cname_blocked": 0,
+        "cname_tested": 14,
+        "error_rate": 0.0011,
+        "score": 20,
+        "security_score": 20,
+        "privacy_score": 0.3,
+        "performance_score": null,
+        "band": "Minimal",
+        "score_flags": [],
+        "scope": "Security-Only",
+        "score_status": "complete",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-28",
+        "sample_set_id": "ss-2026-12-28-16:09:45",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-28T16:14:41.590Z"
+      },
+      {
+        "id": 675,
+        "provider_key": "cleanbrowsing-security",
+        "label": "CleanBrowsing Security",
+        "group_name": "threats",
+        "doh_url": "https://doh.cleanbrowsing.org/doh/security-filter/",
+        "is_custom": false,
+        "is_baseline": false,
+        "latency_median_ms": 7.8,
+        "latency_min_ms": 7.4,
+        "latency_p95_ms": 8,
+        "latency_uncached_median_ms": 12,
+        "latency_unreliable": 0,
+        "latency_note": null,
+        "latency_uncached_p95_ms": 18.1,
+        "latency_connect_ms": 7.9,
+        "latency_p90_ms": 8,
+        "latency_warm_median_ms": 7.4,
+        "latency_pop": "CleanBrowsing v1.7a - dns-edge-usa-east-newyork8",
+        "latency_probe_failures": 0,
+        "ads_blocked": 2,
+        "ads_tested": 154,
+        "trackers_blocked": 3,
+        "trackers_tested": 149,
+        "malware_blocked": 67,
+        "malware_tested": 192,
+        "nrd_blocked": 0,
+        "nrd_tested": 145,
+        "adult_blocked": 0,
+        "adult_tested": 160,
+        "phishing_blocked": 35,
+        "phishing_tested": 220,
+        "correctness_passed": 10,
+        "correctness_tested": 10,
+        "protocol_points": null,
+        "tier1_blocked": 0,
+        "tier1_tested": 25,
+        "tier2_blocked": 0,
+        "tier2_tested": 24,
+        "tier1_errors": 0,
+        "tier2_errors": 0,
+        "churn_note": null,
+        "dnssec_pass": false,
+        "dnssec_level": "partial",
+        "scoring_version": 5,
+        "runner_config_version": "fast",
+        "throttle_retries": 0,
+        "cname_blocked": 0,
+        "cname_tested": 14,
+        "error_rate": 0,
+        "score": 23,
+        "security_score": 22.9,
+        "privacy_score": 0.3,
+        "performance_score": null,
+        "band": "Minimal",
+        "score_flags": [],
+        "scope": "Security-Only",
+        "score_status": "complete",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-28",
+        "sample_set_id": "ss-2026-12-28-16:09:45",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-28T16:14:09.903Z"
+      },
+      {
+        "id": 674,
+        "provider_key": "cloudflare-security",
+        "label": "Cloudflare Security (1.1.1.2)",
+        "group_name": "threats",
+        "doh_url": "https://security.cloudflare-dns.com/dns-query",
+        "is_custom": false,
+        "is_baseline": false,
+        "latency_median_ms": 7.4,
+        "latency_min_ms": 6.2,
+        "latency_p95_ms": 11.3,
+        "latency_uncached_median_ms": 15.1,
+        "latency_unreliable": 0,
+        "latency_note": null,
+        "latency_uncached_p95_ms": 18.6,
+        "latency_connect_ms": 5.9,
+        "latency_p90_ms": 10,
+        "latency_warm_median_ms": 8.6,
+        "latency_pop": "iad23",
+        "latency_probe_failures": 0,
+        "ads_blocked": 2,
+        "ads_tested": 152,
+        "trackers_blocked": 5,
+        "trackers_tested": 148,
+        "malware_blocked": 76,
+        "malware_tested": 192,
+        "nrd_blocked": 1,
+        "nrd_tested": 144,
+        "adult_blocked": 0,
+        "adult_tested": 158,
+        "phishing_blocked": 105,
+        "phishing_tested": 220,
+        "correctness_passed": 10,
+        "correctness_tested": 10,
+        "protocol_points": null,
+        "tier1_blocked": 0,
+        "tier1_tested": 25,
+        "tier2_blocked": 0,
+        "tier2_tested": 23,
+        "tier1_errors": 0,
+        "tier2_errors": 1,
+        "churn_note": null,
+        "dnssec_pass": true,
+        "dnssec_level": "pass",
+        "scoring_version": 5,
+        "runner_config_version": "fast",
+        "throttle_retries": 0,
+        "cname_blocked": 0,
+        "cname_tested": 14,
+        "error_rate": 0.0055,
+        "score": 36,
+        "security_score": 35.9,
+        "privacy_score": 0.5,
+        "performance_score": null,
+        "band": "Minimal",
+        "score_flags": [],
+        "scope": "Security-Only",
+        "score_status": "complete",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-28",
+        "sample_set_id": "ss-2026-12-28-16:09:45",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-28T16:14:00.118Z"
+      },
+      {
+        "id": 673,
+        "provider_key": "hagezi-pro",
+        "label": "HaGeZi Pro",
+        "group_name": "privacy",
+        "doh_url": "https://freedns.controld.com/x-hagezi-pro",
+        "is_custom": false,
+        "is_baseline": false,
+        "latency_median_ms": 2.4,
+        "latency_min_ms": 2.3,
+        "latency_p95_ms": 3.4,
+        "latency_uncached_median_ms": 4.2,
+        "latency_unreliable": 0,
+        "latency_note": null,
+        "latency_uncached_p95_ms": 6.4,
+        "latency_connect_ms": 2.3,
+        "latency_p90_ms": 3,
+        "latency_warm_median_ms": 2.3,
+        "latency_pop": null,
+        "latency_probe_failures": 0,
+        "ads_blocked": 136,
+        "ads_tested": 154,
+        "trackers_blocked": 116,
+        "trackers_tested": 149,
+        "malware_blocked": 10,
+        "malware_tested": 192,
+        "nrd_blocked": 0,
+        "nrd_tested": 144,
+        "adult_blocked": 0,
+        "adult_tested": 160,
+        "phishing_blocked": 33,
+        "phishing_tested": 220,
+        "correctness_passed": 10,
+        "correctness_tested": 10,
+        "protocol_points": null,
+        "tier1_blocked": 0,
+        "tier1_tested": 25,
+        "tier2_blocked": 1,
+        "tier2_tested": 24,
+        "tier1_errors": 0,
+        "tier2_errors": 0,
+        "churn_note": null,
+        "dnssec_pass": true,
+        "dnssec_level": "pass",
+        "scoring_version": 5,
+        "runner_config_version": "fast",
+        "throttle_retries": 0,
+        "cname_blocked": 14,
+        "cname_tested": 14,
+        "error_rate": 0.0015,
+        "score": 68,
+        "security_score": 10.9,
+        "privacy_score": 58.2,
+        "performance_score": null,
+        "band": "Moderate",
+        "score_flags": [],
+        "scope": "Ads & Trackers",
+        "score_status": "complete",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-28",
+        "sample_set_id": "ss-2026-12-28-16:09:45",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-28T16:13:39.424Z"
+      },
+      {
+        "id": 672,
+        "provider_key": "google",
+        "label": "Google Public DNS",
+        "group_name": "unfiltered",
+        "doh_url": "https://dns.google/dns-query",
+        "is_custom": false,
+        "is_baseline": false,
+        "latency_median_ms": 4.4,
+        "latency_min_ms": 3.3,
+        "latency_p95_ms": 29.3,
+        "latency_uncached_median_ms": 10.2,
+        "latency_unreliable": 0,
+        "latency_note": null,
+        "latency_uncached_p95_ms": 13.3,
+        "latency_connect_ms": 6.7,
+        "latency_p90_ms": 17.5,
+        "latency_warm_median_ms": 4,
+        "latency_pop": "gpdns-iad",
+        "latency_probe_failures": 0,
+        "ads_blocked": 0,
+        "ads_tested": 154,
+        "trackers_blocked": 0,
+        "trackers_tested": 149,
+        "malware_blocked": 0,
+        "malware_tested": 192,
+        "nrd_blocked": 0,
+        "nrd_tested": 145,
+        "adult_blocked": 0,
+        "adult_tested": 160,
+        "phishing_blocked": 0,
+        "phishing_tested": 220,
+        "correctness_passed": 10,
+        "correctness_tested": 10,
+        "protocol_points": 10,
+        "tier1_blocked": 0,
+        "tier1_tested": 25,
+        "tier2_blocked": 0,
+        "tier2_tested": 24,
+        "tier1_errors": 0,
+        "tier2_errors": 0,
+        "churn_note": null,
+        "dnssec_pass": true,
+        "dnssec_level": "pass",
+        "scoring_version": 5,
+        "runner_config_version": "fast",
+        "throttle_retries": 0,
+        "cname_blocked": 0,
+        "cname_tested": 14,
+        "error_rate": 0,
+        "score": 100,
+        "security_score": 35,
+        "privacy_score": null,
+        "performance_score": 65,
+        "band": "Excellent",
+        "score_flags": [],
+        "scope": "Control",
+        "score_status": "complete",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-28",
+        "sample_set_id": "ss-2026-12-28-16:09:45",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-28T16:13:30.063Z"
+      },
+      {
+        "id": 671,
+        "provider_key": "quad9",
+        "label": "Quad9",
+        "group_name": "threats",
+        "doh_url": "https://dns.quad9.net/dns-query",
+        "is_custom": false,
+        "is_baseline": false,
+        "latency_median_ms": 2,
+        "latency_min_ms": 1.6,
+        "latency_p95_ms": 2.7,
+        "latency_uncached_median_ms": 3.8,
+        "latency_unreliable": 0,
+        "latency_note": null,
+        "latency_uncached_p95_ms": 6.1,
+        "latency_connect_ms": 2,
+        "latency_p90_ms": 2.6,
+        "latency_warm_median_ms": 1.6,
+        "latency_pop": "res710.iad",
+        "latency_probe_failures": 0,
+        "ads_blocked": 2,
+        "ads_tested": 154,
+        "trackers_blocked": 4,
+        "trackers_tested": 149,
+        "malware_blocked": 65,
+        "malware_tested": 192,
+        "nrd_blocked": 0,
+        "nrd_tested": 145,
+        "adult_blocked": 0,
+        "adult_tested": 160,
+        "phishing_blocked": 58,
+        "phishing_tested": 220,
+        "correctness_passed": 10,
+        "correctness_tested": 10,
+        "protocol_points": null,
+        "tier1_blocked": 0,
+        "tier1_tested": 25,
+        "tier2_blocked": 0,
+        "tier2_tested": 24,
+        "tier1_errors": 0,
+        "tier2_errors": 0,
+        "churn_note": null,
+        "dnssec_pass": true,
+        "dnssec_level": "pass",
+        "scoring_version": 5,
+        "runner_config_version": "fast",
+        "throttle_retries": 0,
+        "cname_blocked": 0,
+        "cname_tested": 14,
+        "error_rate": 0,
+        "score": 29,
+        "security_score": 28.4,
+        "privacy_score": 0.4,
+        "performance_score": null,
+        "band": "Minimal",
+        "score_flags": [],
+        "scope": "Security-Only",
+        "score_status": "complete",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-28",
+        "sample_set_id": "ss-2026-12-28-16:09:45",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-28T16:13:00.715Z"
+      },
+      {
+        "id": 670,
+        "provider_key": "dns4eu-noads",
+        "label": "DNS4EU Protective + AdBlock",
+        "group_name": "privacy",
+        "doh_url": "https://noads.joindns4.eu/dns-query",
+        "is_custom": false,
+        "is_baseline": false,
+        "latency_median_ms": 324,
+        "latency_min_ms": 323.5,
+        "latency_p95_ms": 325.3,
+        "latency_uncached_median_ms": 327.1,
+        "latency_unreliable": 0,
+        "latency_note": null,
+        "latency_uncached_p95_ms": 329.2,
+        "latency_connect_ms": 367.1,
+        "latency_p90_ms": 325.3,
+        "latency_warm_median_ms": 323.7,
+        "latency_pop": "dns4eu-par-02",
+        "latency_probe_failures": 0,
+        "ads_blocked": 83,
+        "ads_tested": 154,
+        "trackers_blocked": 39,
+        "trackers_tested": 149,
+        "malware_blocked": 1,
+        "malware_tested": 192,
+        "nrd_blocked": 0,
+        "nrd_tested": 145,
+        "adult_blocked": 0,
+        "adult_tested": 159,
+        "phishing_blocked": 0,
+        "phishing_tested": 217,
+        "correctness_passed": 10,
+        "correctness_tested": 10,
+        "protocol_points": null,
+        "tier1_blocked": 0,
+        "tier1_tested": 25,
+        "tier2_blocked": 0,
+        "tier2_tested": 24,
+        "tier1_errors": 0,
+        "tier2_errors": 0,
+        "churn_note": null,
+        "dnssec_pass": true,
+        "dnssec_level": "pass",
+        "scoring_version": 5,
+        "runner_config_version": "fast",
+        "throttle_retries": 10,
+        "cname_blocked": 6,
+        "cname_tested": 14,
+        "error_rate": 0,
+        "score": 38,
+        "security_score": 10.1,
+        "privacy_score": 28,
+        "performance_score": null,
+        "band": "Minimal",
+        "score_flags": [],
+        "scope": "All-in-One",
+        "score_status": "complete",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-28",
+        "sample_set_id": "ss-2026-12-28-16:09:45",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-28T16:12:53.847Z"
+      },
+      {
+        "id": 669,
+        "provider_key": "hagezi-normal",
+        "label": "HaGeZi Normal",
+        "group_name": "privacy",
+        "doh_url": "https://freedns.controld.com/x-hagezi-normal",
+        "is_custom": false,
+        "is_baseline": false,
+        "latency_median_ms": 2.8,
+        "latency_min_ms": 2.7,
+        "latency_p95_ms": 3,
+        "latency_uncached_median_ms": 3.8,
+        "latency_unreliable": 0,
+        "latency_note": null,
+        "latency_uncached_p95_ms": 7.6,
+        "latency_connect_ms": 2.7,
+        "latency_p90_ms": 2.9,
+        "latency_warm_median_ms": 2.8,
+        "latency_pop": null,
+        "latency_probe_failures": 0,
+        "ads_blocked": 123,
+        "ads_tested": 154,
+        "trackers_blocked": 82,
+        "trackers_tested": 149,
+        "malware_blocked": 7,
+        "malware_tested": 192,
+        "nrd_blocked": 0,
+        "nrd_tested": 144,
+        "adult_blocked": 0,
+        "adult_tested": 160,
+        "phishing_blocked": 21,
+        "phishing_tested": 220,
+        "correctness_passed": 10,
+        "correctness_tested": 10,
+        "protocol_points": null,
+        "tier1_blocked": 0,
+        "tier1_tested": 25,
+        "tier2_blocked": 0,
+        "tier2_tested": 24,
+        "tier1_errors": 0,
+        "tier2_errors": 0,
+        "churn_note": null,
+        "dnssec_pass": true,
+        "dnssec_level": "pass",
+        "scoring_version": 5,
+        "runner_config_version": "fast",
+        "throttle_retries": 0,
+        "cname_blocked": 9,
+        "cname_tested": 14,
+        "error_rate": 0.0015,
+        "score": 58,
+        "security_score": 10.7,
+        "privacy_score": 47.2,
+        "performance_score": null,
+        "band": "Moderate",
+        "score_flags": [],
+        "scope": "Ads & Trackers",
+        "score_status": "complete",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-28",
+        "sample_set_id": "ss-2026-12-28-16:09:45",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-28T16:12:23.963Z"
+      },
+      {
+        "id": 668,
+        "provider_key": "opendns-familyshield",
+        "label": "OpenDNS FamilyShield",
+        "group_name": "privacy",
+        "doh_url": "https://doh.familyshield.opendns.com/dns-query",
+        "is_custom": false,
+        "is_baseline": false,
+        "latency_median_ms": 1.9,
+        "latency_min_ms": 1.5,
+        "latency_p95_ms": 41.3,
+        "latency_uncached_median_ms": 4.6,
+        "latency_unreliable": 0,
+        "latency_note": null,
+        "latency_uncached_p95_ms": 48.6,
+        "latency_connect_ms": 3.2,
+        "latency_p90_ms": 20.8,
+        "latency_warm_median_ms": 1.6,
+        "latency_pop": "r4005.ash",
+        "latency_probe_failures": 0,
+        "ads_blocked": 7,
+        "ads_tested": 154,
+        "trackers_blocked": 2,
+        "trackers_tested": 149,
+        "malware_blocked": 19,
+        "malware_tested": 192,
+        "nrd_blocked": 5,
+        "nrd_tested": 144,
+        "adult_blocked": 107,
+        "adult_tested": 160,
+        "phishing_blocked": 57,
+        "phishing_tested": 220,
+        "correctness_passed": 10,
+        "correctness_tested": 10,
+        "protocol_points": null,
+        "tier1_blocked": 0,
+        "tier1_tested": 25,
+        "tier2_blocked": 0,
+        "tier2_tested": 24,
+        "tier1_errors": 0,
+        "tier2_errors": 0,
+        "churn_note": null,
+        "dnssec_pass": true,
+        "dnssec_level": "pass",
+        "scoring_version": 5,
+        "runner_config_version": "fast",
+        "throttle_retries": 0,
+        "cname_blocked": 0,
+        "cname_tested": 14,
+        "error_rate": 0,
+        "score": 30,
+        "security_score": 11.5,
+        "privacy_score": 18.2,
+        "performance_score": null,
+        "band": "Minimal",
+        "score_flags": [],
+        "scope": "Family",
+        "score_status": "complete",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-28",
+        "sample_set_id": "ss-2026-12-28-16:09:45",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-28T16:11:56.282Z"
+      },
+      {
+        "id": 667,
+        "provider_key": "cleanbrowsing-family",
+        "label": "CleanBrowsing Family",
+        "group_name": "privacy",
+        "doh_url": "https://doh.cleanbrowsing.org/doh/family-filter/",
+        "is_custom": false,
+        "is_baseline": false,
+        "latency_median_ms": 7.8,
+        "latency_min_ms": 7.5,
+        "latency_p95_ms": 8,
+        "latency_uncached_median_ms": 13.2,
+        "latency_unreliable": 0,
+        "latency_note": null,
+        "latency_uncached_p95_ms": 19.7,
+        "latency_connect_ms": 7.7,
+        "latency_p90_ms": 8,
+        "latency_warm_median_ms": 7.6,
+        "latency_pop": "CleanBrowsing v1.7a - dns-edge-usa-east-newyork4",
+        "latency_probe_failures": 0,
+        "ads_blocked": 5,
+        "ads_tested": 154,
+        "trackers_blocked": 5,
+        "trackers_tested": 149,
+        "malware_blocked": 67,
+        "malware_tested": 192,
+        "nrd_blocked": 0,
+        "nrd_tested": 144,
+        "adult_blocked": 54,
+        "adult_tested": 160,
+        "phishing_blocked": 36,
+        "phishing_tested": 220,
+        "correctness_passed": 10,
+        "correctness_tested": 10,
+        "protocol_points": null,
+        "tier1_blocked": 0,
+        "tier1_tested": 25,
+        "tier2_blocked": 0,
+        "tier2_tested": 24,
+        "tier1_errors": 0,
+        "tier2_errors": 0,
+        "churn_note": null,
+        "dnssec_pass": true,
+        "dnssec_level": "pass",
+        "scoring_version": 5,
+        "runner_config_version": "fast",
+        "throttle_retries": 0,
+        "cname_blocked": 0,
+        "cname_tested": 14,
+        "error_rate": 0,
+        "score": 25,
+        "security_score": 15.2,
+        "privacy_score": 10.1,
+        "performance_score": null,
+        "band": "Minimal",
+        "score_flags": [],
+        "scope": "Family",
+        "score_status": "complete",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-28",
+        "sample_set_id": "ss-2026-12-28-16:09:45",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-28T16:11:38.426Z"
+      },
+      {
+        "id": 666,
+        "provider_key": "hagezi-light",
+        "label": "HaGeZi Light",
+        "group_name": "privacy",
+        "doh_url": "https://freedns.controld.com/x-hagezi-light",
+        "is_custom": false,
+        "is_baseline": false,
+        "latency_median_ms": 2.4,
+        "latency_min_ms": 2.3,
+        "latency_p95_ms": 2.4,
+        "latency_uncached_median_ms": 3.5,
+        "latency_unreliable": 0,
+        "latency_note": null,
+        "latency_uncached_p95_ms": 5.5,
+        "latency_connect_ms": 2.4,
+        "latency_p90_ms": 2.4,
+        "latency_warm_median_ms": 2.3,
+        "latency_pop": null,
+        "latency_probe_failures": 0,
+        "ads_blocked": 109,
+        "ads_tested": 154,
+        "trackers_blocked": 69,
+        "trackers_tested": 149,
+        "malware_blocked": 4,
+        "malware_tested": 191,
+        "nrd_blocked": 0,
+        "nrd_tested": 143,
+        "adult_blocked": 0,
+        "adult_tested": 159,
+        "phishing_blocked": 17,
+        "phishing_tested": 220,
+        "correctness_passed": 10,
+        "correctness_tested": 10,
+        "protocol_points": null,
+        "tier1_blocked": 0,
+        "tier1_tested": 25,
+        "tier2_blocked": 0,
+        "tier2_tested": 24,
+        "tier1_errors": 0,
+        "tier2_errors": 0,
+        "churn_note": null,
+        "dnssec_pass": true,
+        "dnssec_level": "pass",
+        "scoring_version": 5,
+        "runner_config_version": "fast",
+        "throttle_retries": 0,
+        "cname_blocked": 8,
+        "cname_tested": 14,
+        "error_rate": 0.0044,
+        "score": 51,
+        "security_score": 10.4,
+        "privacy_score": 41,
+        "performance_score": null,
+        "band": "Limited",
+        "score_flags": [],
+        "scope": "Ads & Trackers",
+        "score_status": "complete",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-28",
+        "sample_set_id": "ss-2026-12-28-16:09:45",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-28T16:11:25.771Z"
+      },
+      {
+        "id": 665,
+        "provider_key": "cloudflare-family",
+        "label": "Cloudflare Family (1.1.1.3)",
+        "group_name": "privacy",
+        "doh_url": "https://family.cloudflare-dns.com/dns-query",
+        "is_custom": false,
+        "is_baseline": false,
+        "latency_median_ms": 7,
+        "latency_min_ms": 5.8,
+        "latency_p95_ms": 9.1,
+        "latency_uncached_median_ms": 12.5,
+        "latency_unreliable": 0,
+        "latency_note": null,
+        "latency_uncached_p95_ms": 99.4,
+        "latency_connect_ms": 6.1,
+        "latency_p90_ms": 8.6,
+        "latency_warm_median_ms": 6.3,
+        "latency_pop": "iad22",
+        "latency_probe_failures": 0,
+        "ads_blocked": 2,
+        "ads_tested": 152,
+        "trackers_blocked": 5,
+        "trackers_tested": 148,
+        "malware_blocked": 78,
+        "malware_tested": 192,
+        "nrd_blocked": 1,
+        "nrd_tested": 144,
+        "adult_blocked": 106,
+        "adult_tested": 160,
+        "phishing_blocked": 105,
+        "phishing_tested": 220,
+        "correctness_passed": 10,
+        "correctness_tested": 10,
+        "protocol_points": null,
+        "tier1_blocked": 0,
+        "tier1_tested": 25,
+        "tier2_blocked": 0,
+        "tier2_tested": 23,
+        "tier1_errors": 0,
+        "tier2_errors": 1,
+        "churn_note": null,
+        "dnssec_pass": true,
+        "dnssec_level": "pass",
+        "scoring_version": 5,
+        "runner_config_version": "fast",
+        "throttle_retries": 0,
+        "cname_blocked": 0,
+        "cname_tested": 14,
+        "error_rate": 0.0057,
+        "score": 34,
+        "security_score": 16.1,
+        "privacy_score": 17.7,
+        "performance_score": null,
+        "band": "Minimal",
+        "score_flags": [],
+        "scope": "Family",
+        "score_status": "complete",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-28",
+        "sample_set_id": "ss-2026-12-28-16:09:45",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-28T16:11:07.214Z"
+      },
       {
         "id": 664,
         "provider_key": "controld-uncensored",
@@ -45998,77 +48075,10 @@
       },
       {
         "id": 12,
-        "provider_key": "cloudflare",
-        "label": "Cloudflare (unfiltered)",
-        "group_name": "controls",
-        "doh_url": "https://cloudflare-dns.com/dns-query",
-        "is_custom": false,
-        "is_baseline": true,
-        "latency_median_ms": null,
-        "latency_min_ms": null,
-        "latency_p95_ms": null,
-        "latency_uncached_median_ms": null,
-        "latency_unreliable": null,
-        "latency_note": null,
-        "latency_uncached_p95_ms": null,
-        "latency_connect_ms": null,
-        "latency_p90_ms": null,
-        "latency_warm_median_ms": null,
-        "latency_pop": null,
-        "latency_probe_failures": null,
-        "ads_blocked": 0,
-        "ads_tested": 14,
-        "trackers_blocked": 0,
-        "trackers_tested": 14,
-        "malware_blocked": 0,
-        "malware_tested": 21,
-        "nrd_blocked": 0,
-        "nrd_tested": 33,
-        "adult_blocked": 0,
-        "adult_tested": 0,
-        "phishing_blocked": 0,
-        "phishing_tested": 0,
-        "correctness_passed": 0,
-        "correctness_tested": 0,
-        "protocol_points": null,
-        "tier1_blocked": 0,
-        "tier1_tested": 0,
-        "tier2_blocked": 0,
-        "tier2_tested": 0,
-        "tier1_errors": 0,
-        "tier2_errors": 0,
-        "churn_note": null,
-        "dnssec_pass": null,
-        "dnssec_level": null,
-        "scoring_version": 2,
-        "runner_config_version": "legacy",
-        "throttle_retries": 0,
-        "cname_blocked": null,
-        "cname_tested": null,
-        "error_rate": null,
-        "score": null,
-        "security_score": null,
-        "privacy_score": null,
-        "performance_score": null,
-        "band": null,
-        "score_flags": null,
-        "scope": "Control",
-        "score_status": "partial",
-        "degraded": false,
-        "custom_blocked": null,
-        "custom_tested": null,
-        "sample_date": "2026-12-03",
-        "sample_set_id": "",
-        "status": "complete",
-        "error": null,
-        "created_at": "2026-12-04T01:00:00.000Z"
-      },
-      {
-        "id": 11,
-        "provider_key": "cloudflare-security",
-        "label": "Cloudflare Security (1.1.1.2)",
+        "provider_key": "opendns-familyshield",
+        "label": "OpenDNS FamilyShield",
         "group_name": "providers",
-        "doh_url": "https://security.cloudflare-dns.com/dns-query",
+        "doh_url": "https://doh.familyshield.opendns.com/dns-query",
         "is_custom": false,
         "is_baseline": true,
         "latency_median_ms": null,
@@ -46087,74 +48097,7 @@
         "ads_tested": 14,
         "trackers_blocked": 0,
         "trackers_tested": 14,
-        "malware_blocked": 14,
-        "malware_tested": 21,
-        "nrd_blocked": 0,
-        "nrd_tested": 33,
-        "adult_blocked": 0,
-        "adult_tested": 0,
-        "phishing_blocked": 0,
-        "phishing_tested": 0,
-        "correctness_passed": 0,
-        "correctness_tested": 0,
-        "protocol_points": null,
-        "tier1_blocked": 0,
-        "tier1_tested": 0,
-        "tier2_blocked": 0,
-        "tier2_tested": 0,
-        "tier1_errors": 0,
-        "tier2_errors": 0,
-        "churn_note": null,
-        "dnssec_pass": null,
-        "dnssec_level": null,
-        "scoring_version": 2,
-        "runner_config_version": "legacy",
-        "throttle_retries": 0,
-        "cname_blocked": null,
-        "cname_tested": null,
-        "error_rate": null,
-        "score": null,
-        "security_score": null,
-        "privacy_score": null,
-        "performance_score": null,
-        "band": null,
-        "score_flags": null,
-        "scope": "Security-Only",
-        "score_status": "partial",
-        "degraded": false,
-        "custom_blocked": null,
-        "custom_tested": null,
-        "sample_date": "2026-12-03",
-        "sample_set_id": "",
-        "status": "complete",
-        "error": null,
-        "created_at": "2026-12-04T01:00:00.000Z"
-      },
-      {
-        "id": 10,
-        "provider_key": "cloudflare-family",
-        "label": "Cloudflare Family (1.1.1.3)",
-        "group_name": "providers",
-        "doh_url": "https://family.cloudflare-dns.com/dns-query",
-        "is_custom": false,
-        "is_baseline": true,
-        "latency_median_ms": null,
-        "latency_min_ms": null,
-        "latency_p95_ms": null,
-        "latency_uncached_median_ms": null,
-        "latency_unreliable": null,
-        "latency_note": null,
-        "latency_uncached_p95_ms": null,
-        "latency_connect_ms": null,
-        "latency_p90_ms": null,
-        "latency_warm_median_ms": null,
-        "latency_pop": null,
-        "latency_probe_failures": null,
-        "ads_blocked": 0,
-        "ads_tested": 14,
-        "trackers_blocked": 0,
-        "trackers_tested": 14,
-        "malware_blocked": 14,
+        "malware_blocked": 4,
         "malware_tested": 21,
         "nrd_blocked": 1,
         "nrd_tested": 33,
@@ -46198,476 +48141,7 @@
         "created_at": "2026-12-04T01:00:00.000Z"
       },
       {
-        "id": 9,
-        "provider_key": "google",
-        "label": "Google Public DNS",
-        "group_name": "controls",
-        "doh_url": "https://dns.google/dns-query",
-        "is_custom": false,
-        "is_baseline": true,
-        "latency_median_ms": null,
-        "latency_min_ms": null,
-        "latency_p95_ms": null,
-        "latency_uncached_median_ms": null,
-        "latency_unreliable": null,
-        "latency_note": null,
-        "latency_uncached_p95_ms": null,
-        "latency_connect_ms": null,
-        "latency_p90_ms": null,
-        "latency_warm_median_ms": null,
-        "latency_pop": null,
-        "latency_probe_failures": null,
-        "ads_blocked": 0,
-        "ads_tested": 14,
-        "trackers_blocked": 0,
-        "trackers_tested": 14,
-        "malware_blocked": 0,
-        "malware_tested": 21,
-        "nrd_blocked": 0,
-        "nrd_tested": 33,
-        "adult_blocked": 0,
-        "adult_tested": 0,
-        "phishing_blocked": 0,
-        "phishing_tested": 0,
-        "correctness_passed": 0,
-        "correctness_tested": 0,
-        "protocol_points": null,
-        "tier1_blocked": 0,
-        "tier1_tested": 0,
-        "tier2_blocked": 0,
-        "tier2_tested": 0,
-        "tier1_errors": 0,
-        "tier2_errors": 0,
-        "churn_note": null,
-        "dnssec_pass": null,
-        "dnssec_level": null,
-        "scoring_version": 2,
-        "runner_config_version": "legacy",
-        "throttle_retries": 0,
-        "cname_blocked": null,
-        "cname_tested": null,
-        "error_rate": null,
-        "score": null,
-        "security_score": null,
-        "privacy_score": null,
-        "performance_score": null,
-        "band": null,
-        "score_flags": null,
-        "scope": "Control",
-        "score_status": "partial",
-        "degraded": false,
-        "custom_blocked": null,
-        "custom_tested": null,
-        "sample_date": "2026-12-03",
-        "sample_set_id": "",
-        "status": "complete",
-        "error": null,
-        "created_at": "2026-12-04T01:00:00.000Z"
-      },
-      {
-        "id": 8,
-        "provider_key": "controld-p1",
-        "label": "Control D — Malware (p1)",
-        "group_name": "providers",
-        "doh_url": "https://freedns.controld.com/p1",
-        "is_custom": false,
-        "is_baseline": true,
-        "latency_median_ms": null,
-        "latency_min_ms": null,
-        "latency_p95_ms": null,
-        "latency_uncached_median_ms": null,
-        "latency_unreliable": null,
-        "latency_note": null,
-        "latency_uncached_p95_ms": null,
-        "latency_connect_ms": null,
-        "latency_p90_ms": null,
-        "latency_warm_median_ms": null,
-        "latency_pop": null,
-        "latency_probe_failures": null,
-        "ads_blocked": 0,
-        "ads_tested": 14,
-        "trackers_blocked": 0,
-        "trackers_tested": 14,
-        "malware_blocked": 7,
-        "malware_tested": 21,
-        "nrd_blocked": 0,
-        "nrd_tested": 33,
-        "adult_blocked": 0,
-        "adult_tested": 0,
-        "phishing_blocked": 0,
-        "phishing_tested": 0,
-        "correctness_passed": 0,
-        "correctness_tested": 0,
-        "protocol_points": null,
-        "tier1_blocked": 0,
-        "tier1_tested": 0,
-        "tier2_blocked": 0,
-        "tier2_tested": 0,
-        "tier1_errors": 0,
-        "tier2_errors": 0,
-        "churn_note": null,
-        "dnssec_pass": null,
-        "dnssec_level": null,
-        "scoring_version": 2,
-        "runner_config_version": "legacy",
-        "throttle_retries": 0,
-        "cname_blocked": null,
-        "cname_tested": null,
-        "error_rate": null,
-        "score": null,
-        "security_score": null,
-        "privacy_score": null,
-        "performance_score": null,
-        "band": null,
-        "score_flags": null,
-        "scope": "Security-Only",
-        "score_status": "partial",
-        "degraded": false,
-        "custom_blocked": null,
-        "custom_tested": null,
-        "sample_date": "2026-12-03",
-        "sample_set_id": "",
-        "status": "complete",
-        "error": null,
-        "created_at": "2026-12-04T01:00:00.000Z"
-      },
-      {
-        "id": 7,
-        "provider_key": "controld-p2",
-        "label": "Control D — Ads & Tracking (p2)",
-        "group_name": "providers",
-        "doh_url": "https://freedns.controld.com/p2",
-        "is_custom": false,
-        "is_baseline": true,
-        "latency_median_ms": null,
-        "latency_min_ms": null,
-        "latency_p95_ms": null,
-        "latency_uncached_median_ms": null,
-        "latency_unreliable": null,
-        "latency_note": null,
-        "latency_uncached_p95_ms": null,
-        "latency_connect_ms": null,
-        "latency_p90_ms": null,
-        "latency_warm_median_ms": null,
-        "latency_pop": null,
-        "latency_probe_failures": null,
-        "ads_blocked": 11,
-        "ads_tested": 14,
-        "trackers_blocked": 12,
-        "trackers_tested": 14,
-        "malware_blocked": 7,
-        "malware_tested": 21,
-        "nrd_blocked": 0,
-        "nrd_tested": 33,
-        "adult_blocked": 0,
-        "adult_tested": 0,
-        "phishing_blocked": 0,
-        "phishing_tested": 0,
-        "correctness_passed": 0,
-        "correctness_tested": 0,
-        "protocol_points": null,
-        "tier1_blocked": 0,
-        "tier1_tested": 0,
-        "tier2_blocked": 0,
-        "tier2_tested": 0,
-        "tier1_errors": 0,
-        "tier2_errors": 0,
-        "churn_note": null,
-        "dnssec_pass": null,
-        "dnssec_level": null,
-        "scoring_version": 2,
-        "runner_config_version": "legacy",
-        "throttle_retries": 0,
-        "cname_blocked": null,
-        "cname_tested": null,
-        "error_rate": null,
-        "score": null,
-        "security_score": null,
-        "privacy_score": null,
-        "performance_score": null,
-        "band": null,
-        "score_flags": null,
-        "scope": "All-in-One",
-        "score_status": "partial",
-        "degraded": false,
-        "custom_blocked": null,
-        "custom_tested": null,
-        "sample_date": "2026-12-03",
-        "sample_set_id": "",
-        "status": "complete",
-        "error": null,
-        "created_at": "2026-12-04T01:00:00.000Z"
-      },
-      {
-        "id": 6,
-        "provider_key": "hagezi-pro",
-        "label": "HaGeZi Pro",
-        "group_name": "hagezi",
-        "doh_url": "https://freedns.controld.com/x-hagezi-pro",
-        "is_custom": false,
-        "is_baseline": true,
-        "latency_median_ms": null,
-        "latency_min_ms": null,
-        "latency_p95_ms": null,
-        "latency_uncached_median_ms": null,
-        "latency_unreliable": null,
-        "latency_note": null,
-        "latency_uncached_p95_ms": null,
-        "latency_connect_ms": null,
-        "latency_p90_ms": null,
-        "latency_warm_median_ms": null,
-        "latency_pop": null,
-        "latency_probe_failures": null,
-        "ads_blocked": 10,
-        "ads_tested": 14,
-        "trackers_blocked": 13,
-        "trackers_tested": 14,
-        "malware_blocked": 0,
-        "malware_tested": 21,
-        "nrd_blocked": 0,
-        "nrd_tested": 33,
-        "adult_blocked": 0,
-        "adult_tested": 0,
-        "phishing_blocked": 0,
-        "phishing_tested": 0,
-        "correctness_passed": 0,
-        "correctness_tested": 0,
-        "protocol_points": null,
-        "tier1_blocked": 0,
-        "tier1_tested": 0,
-        "tier2_blocked": 0,
-        "tier2_tested": 0,
-        "tier1_errors": 0,
-        "tier2_errors": 0,
-        "churn_note": null,
-        "dnssec_pass": null,
-        "dnssec_level": null,
-        "scoring_version": 2,
-        "runner_config_version": "legacy",
-        "throttle_retries": 0,
-        "cname_blocked": null,
-        "cname_tested": null,
-        "error_rate": null,
-        "score": null,
-        "security_score": null,
-        "privacy_score": null,
-        "performance_score": null,
-        "band": null,
-        "score_flags": null,
-        "scope": "Ads & Trackers",
-        "score_status": "partial",
-        "degraded": false,
-        "custom_blocked": null,
-        "custom_tested": null,
-        "sample_date": "2026-12-03",
-        "sample_set_id": "",
-        "status": "complete",
-        "error": null,
-        "created_at": "2026-12-04T01:00:00.000Z"
-      },
-      {
-        "id": 5,
-        "provider_key": "hagezi-ultimate",
-        "label": "HaGeZi Ultimate",
-        "group_name": "hagezi",
-        "doh_url": "https://freedns.controld.com/x-hagezi-ultimate",
-        "is_custom": false,
-        "is_baseline": true,
-        "latency_median_ms": null,
-        "latency_min_ms": null,
-        "latency_p95_ms": null,
-        "latency_uncached_median_ms": null,
-        "latency_unreliable": null,
-        "latency_note": null,
-        "latency_uncached_p95_ms": null,
-        "latency_connect_ms": null,
-        "latency_p90_ms": null,
-        "latency_warm_median_ms": null,
-        "latency_pop": null,
-        "latency_probe_failures": null,
-        "ads_blocked": 13,
-        "ads_tested": 14,
-        "trackers_blocked": 14,
-        "trackers_tested": 14,
-        "malware_blocked": 1,
-        "malware_tested": 21,
-        "nrd_blocked": 0,
-        "nrd_tested": 33,
-        "adult_blocked": 0,
-        "adult_tested": 0,
-        "phishing_blocked": 0,
-        "phishing_tested": 0,
-        "correctness_passed": 0,
-        "correctness_tested": 0,
-        "protocol_points": null,
-        "tier1_blocked": 0,
-        "tier1_tested": 0,
-        "tier2_blocked": 0,
-        "tier2_tested": 0,
-        "tier1_errors": 0,
-        "tier2_errors": 0,
-        "churn_note": null,
-        "dnssec_pass": null,
-        "dnssec_level": null,
-        "scoring_version": 2,
-        "runner_config_version": "legacy",
-        "throttle_retries": 0,
-        "cname_blocked": null,
-        "cname_tested": null,
-        "error_rate": null,
-        "score": null,
-        "security_score": null,
-        "privacy_score": null,
-        "performance_score": null,
-        "band": null,
-        "score_flags": null,
-        "scope": "Ads & Trackers",
-        "score_status": "partial",
-        "degraded": false,
-        "custom_blocked": null,
-        "custom_tested": null,
-        "sample_date": "2026-12-03",
-        "sample_set_id": "",
-        "status": "complete",
-        "error": null,
-        "created_at": "2026-12-04T01:00:00.000Z"
-      },
-      {
-        "id": 4,
-        "provider_key": "cleanbrowsing-security",
-        "label": "CleanBrowsing Security",
-        "group_name": "providers",
-        "doh_url": "https://doh.cleanbrowsing.org/doh/security-filter/",
-        "is_custom": false,
-        "is_baseline": true,
-        "latency_median_ms": null,
-        "latency_min_ms": null,
-        "latency_p95_ms": null,
-        "latency_uncached_median_ms": null,
-        "latency_unreliable": null,
-        "latency_note": null,
-        "latency_uncached_p95_ms": null,
-        "latency_connect_ms": null,
-        "latency_p90_ms": null,
-        "latency_warm_median_ms": null,
-        "latency_pop": null,
-        "latency_probe_failures": null,
-        "ads_blocked": 0,
-        "ads_tested": 14,
-        "trackers_blocked": 0,
-        "trackers_tested": 14,
-        "malware_blocked": 6,
-        "malware_tested": 21,
-        "nrd_blocked": 0,
-        "nrd_tested": 33,
-        "adult_blocked": 0,
-        "adult_tested": 0,
-        "phishing_blocked": 0,
-        "phishing_tested": 0,
-        "correctness_passed": 0,
-        "correctness_tested": 0,
-        "protocol_points": null,
-        "tier1_blocked": 0,
-        "tier1_tested": 0,
-        "tier2_blocked": 0,
-        "tier2_tested": 0,
-        "tier1_errors": 0,
-        "tier2_errors": 0,
-        "churn_note": null,
-        "dnssec_pass": null,
-        "dnssec_level": null,
-        "scoring_version": 2,
-        "runner_config_version": "legacy",
-        "throttle_retries": 0,
-        "cname_blocked": null,
-        "cname_tested": null,
-        "error_rate": null,
-        "score": null,
-        "security_score": null,
-        "privacy_score": null,
-        "performance_score": null,
-        "band": null,
-        "score_flags": null,
-        "scope": "Security-Only",
-        "score_status": "partial",
-        "degraded": false,
-        "custom_blocked": null,
-        "custom_tested": null,
-        "sample_date": "2026-12-03",
-        "sample_set_id": "",
-        "status": "complete",
-        "error": null,
-        "created_at": "2026-12-04T01:00:00.000Z"
-      },
-      {
-        "id": 3,
-        "provider_key": "cleanbrowsing-family",
-        "label": "CleanBrowsing Family",
-        "group_name": "providers",
-        "doh_url": "https://doh.cleanbrowsing.org/doh/family-filter/",
-        "is_custom": false,
-        "is_baseline": true,
-        "latency_median_ms": null,
-        "latency_min_ms": null,
-        "latency_p95_ms": null,
-        "latency_uncached_median_ms": null,
-        "latency_unreliable": null,
-        "latency_note": null,
-        "latency_uncached_p95_ms": null,
-        "latency_connect_ms": null,
-        "latency_p90_ms": null,
-        "latency_warm_median_ms": null,
-        "latency_pop": null,
-        "latency_probe_failures": null,
-        "ads_blocked": 1,
-        "ads_tested": 14,
-        "trackers_blocked": 1,
-        "trackers_tested": 14,
-        "malware_blocked": 6,
-        "malware_tested": 21,
-        "nrd_blocked": 0,
-        "nrd_tested": 33,
-        "adult_blocked": 0,
-        "adult_tested": 0,
-        "phishing_blocked": 0,
-        "phishing_tested": 0,
-        "correctness_passed": 0,
-        "correctness_tested": 0,
-        "protocol_points": null,
-        "tier1_blocked": 0,
-        "tier1_tested": 0,
-        "tier2_blocked": 0,
-        "tier2_tested": 0,
-        "tier1_errors": 0,
-        "tier2_errors": 0,
-        "churn_note": null,
-        "dnssec_pass": null,
-        "dnssec_level": null,
-        "scoring_version": 2,
-        "runner_config_version": "legacy",
-        "throttle_retries": 0,
-        "cname_blocked": null,
-        "cname_tested": null,
-        "error_rate": null,
-        "score": null,
-        "security_score": null,
-        "privacy_score": null,
-        "performance_score": null,
-        "band": null,
-        "score_flags": null,
-        "scope": "Family",
-        "score_status": "partial",
-        "degraded": false,
-        "custom_blocked": null,
-        "custom_tested": null,
-        "sample_date": "2026-12-03",
-        "sample_set_id": "",
-        "status": "complete",
-        "error": null,
-        "created_at": "2026-12-04T01:00:00.000Z"
-      },
-      {
-        "id": 2,
+        "id": 11,
         "provider_key": "opendns",
         "label": "OpenDNS",
         "group_name": "providers",
@@ -46734,11 +48208,78 @@
         "created_at": "2026-12-04T01:00:00.000Z"
       },
       {
-        "id": 1,
-        "provider_key": "opendns-familyshield",
-        "label": "OpenDNS FamilyShield",
+        "id": 10,
+        "provider_key": "cleanbrowsing-family",
+        "label": "CleanBrowsing Family",
         "group_name": "providers",
-        "doh_url": "https://doh.familyshield.opendns.com/dns-query",
+        "doh_url": "https://doh.cleanbrowsing.org/doh/family-filter/",
+        "is_custom": false,
+        "is_baseline": true,
+        "latency_median_ms": null,
+        "latency_min_ms": null,
+        "latency_p95_ms": null,
+        "latency_uncached_median_ms": null,
+        "latency_unreliable": null,
+        "latency_note": null,
+        "latency_uncached_p95_ms": null,
+        "latency_connect_ms": null,
+        "latency_p90_ms": null,
+        "latency_warm_median_ms": null,
+        "latency_pop": null,
+        "latency_probe_failures": null,
+        "ads_blocked": 1,
+        "ads_tested": 14,
+        "trackers_blocked": 1,
+        "trackers_tested": 14,
+        "malware_blocked": 6,
+        "malware_tested": 21,
+        "nrd_blocked": 0,
+        "nrd_tested": 33,
+        "adult_blocked": 0,
+        "adult_tested": 0,
+        "phishing_blocked": 0,
+        "phishing_tested": 0,
+        "correctness_passed": 0,
+        "correctness_tested": 0,
+        "protocol_points": null,
+        "tier1_blocked": 0,
+        "tier1_tested": 0,
+        "tier2_blocked": 0,
+        "tier2_tested": 0,
+        "tier1_errors": 0,
+        "tier2_errors": 0,
+        "churn_note": null,
+        "dnssec_pass": null,
+        "dnssec_level": null,
+        "scoring_version": 2,
+        "runner_config_version": "legacy",
+        "throttle_retries": 0,
+        "cname_blocked": null,
+        "cname_tested": null,
+        "error_rate": null,
+        "score": null,
+        "security_score": null,
+        "privacy_score": null,
+        "performance_score": null,
+        "band": null,
+        "score_flags": null,
+        "scope": "Family",
+        "score_status": "partial",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-03",
+        "sample_set_id": "",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-04T01:00:00.000Z"
+      },
+      {
+        "id": 9,
+        "provider_key": "cleanbrowsing-security",
+        "label": "CleanBrowsing Security",
+        "group_name": "providers",
+        "doh_url": "https://doh.cleanbrowsing.org/doh/security-filter/",
         "is_custom": false,
         "is_baseline": true,
         "latency_median_ms": null,
@@ -46757,7 +48298,409 @@
         "ads_tested": 14,
         "trackers_blocked": 0,
         "trackers_tested": 14,
-        "malware_blocked": 4,
+        "malware_blocked": 6,
+        "malware_tested": 21,
+        "nrd_blocked": 0,
+        "nrd_tested": 33,
+        "adult_blocked": 0,
+        "adult_tested": 0,
+        "phishing_blocked": 0,
+        "phishing_tested": 0,
+        "correctness_passed": 0,
+        "correctness_tested": 0,
+        "protocol_points": null,
+        "tier1_blocked": 0,
+        "tier1_tested": 0,
+        "tier2_blocked": 0,
+        "tier2_tested": 0,
+        "tier1_errors": 0,
+        "tier2_errors": 0,
+        "churn_note": null,
+        "dnssec_pass": null,
+        "dnssec_level": null,
+        "scoring_version": 2,
+        "runner_config_version": "legacy",
+        "throttle_retries": 0,
+        "cname_blocked": null,
+        "cname_tested": null,
+        "error_rate": null,
+        "score": null,
+        "security_score": null,
+        "privacy_score": null,
+        "performance_score": null,
+        "band": null,
+        "score_flags": null,
+        "scope": "Security-Only",
+        "score_status": "partial",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-03",
+        "sample_set_id": "",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-04T01:00:00.000Z"
+      },
+      {
+        "id": 8,
+        "provider_key": "hagezi-ultimate",
+        "label": "HaGeZi Ultimate",
+        "group_name": "hagezi",
+        "doh_url": "https://freedns.controld.com/x-hagezi-ultimate",
+        "is_custom": false,
+        "is_baseline": true,
+        "latency_median_ms": null,
+        "latency_min_ms": null,
+        "latency_p95_ms": null,
+        "latency_uncached_median_ms": null,
+        "latency_unreliable": null,
+        "latency_note": null,
+        "latency_uncached_p95_ms": null,
+        "latency_connect_ms": null,
+        "latency_p90_ms": null,
+        "latency_warm_median_ms": null,
+        "latency_pop": null,
+        "latency_probe_failures": null,
+        "ads_blocked": 13,
+        "ads_tested": 14,
+        "trackers_blocked": 14,
+        "trackers_tested": 14,
+        "malware_blocked": 1,
+        "malware_tested": 21,
+        "nrd_blocked": 0,
+        "nrd_tested": 33,
+        "adult_blocked": 0,
+        "adult_tested": 0,
+        "phishing_blocked": 0,
+        "phishing_tested": 0,
+        "correctness_passed": 0,
+        "correctness_tested": 0,
+        "protocol_points": null,
+        "tier1_blocked": 0,
+        "tier1_tested": 0,
+        "tier2_blocked": 0,
+        "tier2_tested": 0,
+        "tier1_errors": 0,
+        "tier2_errors": 0,
+        "churn_note": null,
+        "dnssec_pass": null,
+        "dnssec_level": null,
+        "scoring_version": 2,
+        "runner_config_version": "legacy",
+        "throttle_retries": 0,
+        "cname_blocked": null,
+        "cname_tested": null,
+        "error_rate": null,
+        "score": null,
+        "security_score": null,
+        "privacy_score": null,
+        "performance_score": null,
+        "band": null,
+        "score_flags": null,
+        "scope": "Ads & Trackers",
+        "score_status": "partial",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-03",
+        "sample_set_id": "",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-04T01:00:00.000Z"
+      },
+      {
+        "id": 7,
+        "provider_key": "hagezi-pro",
+        "label": "HaGeZi Pro",
+        "group_name": "hagezi",
+        "doh_url": "https://freedns.controld.com/x-hagezi-pro",
+        "is_custom": false,
+        "is_baseline": true,
+        "latency_median_ms": null,
+        "latency_min_ms": null,
+        "latency_p95_ms": null,
+        "latency_uncached_median_ms": null,
+        "latency_unreliable": null,
+        "latency_note": null,
+        "latency_uncached_p95_ms": null,
+        "latency_connect_ms": null,
+        "latency_p90_ms": null,
+        "latency_warm_median_ms": null,
+        "latency_pop": null,
+        "latency_probe_failures": null,
+        "ads_blocked": 10,
+        "ads_tested": 14,
+        "trackers_blocked": 13,
+        "trackers_tested": 14,
+        "malware_blocked": 0,
+        "malware_tested": 21,
+        "nrd_blocked": 0,
+        "nrd_tested": 33,
+        "adult_blocked": 0,
+        "adult_tested": 0,
+        "phishing_blocked": 0,
+        "phishing_tested": 0,
+        "correctness_passed": 0,
+        "correctness_tested": 0,
+        "protocol_points": null,
+        "tier1_blocked": 0,
+        "tier1_tested": 0,
+        "tier2_blocked": 0,
+        "tier2_tested": 0,
+        "tier1_errors": 0,
+        "tier2_errors": 0,
+        "churn_note": null,
+        "dnssec_pass": null,
+        "dnssec_level": null,
+        "scoring_version": 2,
+        "runner_config_version": "legacy",
+        "throttle_retries": 0,
+        "cname_blocked": null,
+        "cname_tested": null,
+        "error_rate": null,
+        "score": null,
+        "security_score": null,
+        "privacy_score": null,
+        "performance_score": null,
+        "band": null,
+        "score_flags": null,
+        "scope": "Ads & Trackers",
+        "score_status": "partial",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-03",
+        "sample_set_id": "",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-04T01:00:00.000Z"
+      },
+      {
+        "id": 6,
+        "provider_key": "controld-p2",
+        "label": "Control D — Ads & Tracking (p2)",
+        "group_name": "providers",
+        "doh_url": "https://freedns.controld.com/p2",
+        "is_custom": false,
+        "is_baseline": true,
+        "latency_median_ms": null,
+        "latency_min_ms": null,
+        "latency_p95_ms": null,
+        "latency_uncached_median_ms": null,
+        "latency_unreliable": null,
+        "latency_note": null,
+        "latency_uncached_p95_ms": null,
+        "latency_connect_ms": null,
+        "latency_p90_ms": null,
+        "latency_warm_median_ms": null,
+        "latency_pop": null,
+        "latency_probe_failures": null,
+        "ads_blocked": 11,
+        "ads_tested": 14,
+        "trackers_blocked": 12,
+        "trackers_tested": 14,
+        "malware_blocked": 7,
+        "malware_tested": 21,
+        "nrd_blocked": 0,
+        "nrd_tested": 33,
+        "adult_blocked": 0,
+        "adult_tested": 0,
+        "phishing_blocked": 0,
+        "phishing_tested": 0,
+        "correctness_passed": 0,
+        "correctness_tested": 0,
+        "protocol_points": null,
+        "tier1_blocked": 0,
+        "tier1_tested": 0,
+        "tier2_blocked": 0,
+        "tier2_tested": 0,
+        "tier1_errors": 0,
+        "tier2_errors": 0,
+        "churn_note": null,
+        "dnssec_pass": null,
+        "dnssec_level": null,
+        "scoring_version": 2,
+        "runner_config_version": "legacy",
+        "throttle_retries": 0,
+        "cname_blocked": null,
+        "cname_tested": null,
+        "error_rate": null,
+        "score": null,
+        "security_score": null,
+        "privacy_score": null,
+        "performance_score": null,
+        "band": null,
+        "score_flags": null,
+        "scope": "All-in-One",
+        "score_status": "partial",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-03",
+        "sample_set_id": "",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-04T01:00:00.000Z"
+      },
+      {
+        "id": 5,
+        "provider_key": "controld-p1",
+        "label": "Control D — Malware (p1)",
+        "group_name": "providers",
+        "doh_url": "https://freedns.controld.com/p1",
+        "is_custom": false,
+        "is_baseline": true,
+        "latency_median_ms": null,
+        "latency_min_ms": null,
+        "latency_p95_ms": null,
+        "latency_uncached_median_ms": null,
+        "latency_unreliable": null,
+        "latency_note": null,
+        "latency_uncached_p95_ms": null,
+        "latency_connect_ms": null,
+        "latency_p90_ms": null,
+        "latency_warm_median_ms": null,
+        "latency_pop": null,
+        "latency_probe_failures": null,
+        "ads_blocked": 0,
+        "ads_tested": 14,
+        "trackers_blocked": 0,
+        "trackers_tested": 14,
+        "malware_blocked": 7,
+        "malware_tested": 21,
+        "nrd_blocked": 0,
+        "nrd_tested": 33,
+        "adult_blocked": 0,
+        "adult_tested": 0,
+        "phishing_blocked": 0,
+        "phishing_tested": 0,
+        "correctness_passed": 0,
+        "correctness_tested": 0,
+        "protocol_points": null,
+        "tier1_blocked": 0,
+        "tier1_tested": 0,
+        "tier2_blocked": 0,
+        "tier2_tested": 0,
+        "tier1_errors": 0,
+        "tier2_errors": 0,
+        "churn_note": null,
+        "dnssec_pass": null,
+        "dnssec_level": null,
+        "scoring_version": 2,
+        "runner_config_version": "legacy",
+        "throttle_retries": 0,
+        "cname_blocked": null,
+        "cname_tested": null,
+        "error_rate": null,
+        "score": null,
+        "security_score": null,
+        "privacy_score": null,
+        "performance_score": null,
+        "band": null,
+        "score_flags": null,
+        "scope": "Security-Only",
+        "score_status": "partial",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-03",
+        "sample_set_id": "",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-04T01:00:00.000Z"
+      },
+      {
+        "id": 4,
+        "provider_key": "google",
+        "label": "Google Public DNS",
+        "group_name": "controls",
+        "doh_url": "https://dns.google/dns-query",
+        "is_custom": false,
+        "is_baseline": true,
+        "latency_median_ms": null,
+        "latency_min_ms": null,
+        "latency_p95_ms": null,
+        "latency_uncached_median_ms": null,
+        "latency_unreliable": null,
+        "latency_note": null,
+        "latency_uncached_p95_ms": null,
+        "latency_connect_ms": null,
+        "latency_p90_ms": null,
+        "latency_warm_median_ms": null,
+        "latency_pop": null,
+        "latency_probe_failures": null,
+        "ads_blocked": 0,
+        "ads_tested": 14,
+        "trackers_blocked": 0,
+        "trackers_tested": 14,
+        "malware_blocked": 0,
+        "malware_tested": 21,
+        "nrd_blocked": 0,
+        "nrd_tested": 33,
+        "adult_blocked": 0,
+        "adult_tested": 0,
+        "phishing_blocked": 0,
+        "phishing_tested": 0,
+        "correctness_passed": 0,
+        "correctness_tested": 0,
+        "protocol_points": null,
+        "tier1_blocked": 0,
+        "tier1_tested": 0,
+        "tier2_blocked": 0,
+        "tier2_tested": 0,
+        "tier1_errors": 0,
+        "tier2_errors": 0,
+        "churn_note": null,
+        "dnssec_pass": null,
+        "dnssec_level": null,
+        "scoring_version": 2,
+        "runner_config_version": "legacy",
+        "throttle_retries": 0,
+        "cname_blocked": null,
+        "cname_tested": null,
+        "error_rate": null,
+        "score": null,
+        "security_score": null,
+        "privacy_score": null,
+        "performance_score": null,
+        "band": null,
+        "score_flags": null,
+        "scope": "Control",
+        "score_status": "partial",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-03",
+        "sample_set_id": "",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-04T01:00:00.000Z"
+      },
+      {
+        "id": 3,
+        "provider_key": "cloudflare-family",
+        "label": "Cloudflare Family (1.1.1.3)",
+        "group_name": "providers",
+        "doh_url": "https://family.cloudflare-dns.com/dns-query",
+        "is_custom": false,
+        "is_baseline": true,
+        "latency_median_ms": null,
+        "latency_min_ms": null,
+        "latency_p95_ms": null,
+        "latency_uncached_median_ms": null,
+        "latency_unreliable": null,
+        "latency_note": null,
+        "latency_uncached_p95_ms": null,
+        "latency_connect_ms": null,
+        "latency_p90_ms": null,
+        "latency_warm_median_ms": null,
+        "latency_pop": null,
+        "latency_probe_failures": null,
+        "ads_blocked": 0,
+        "ads_tested": 14,
+        "trackers_blocked": 0,
+        "trackers_tested": 14,
+        "malware_blocked": 14,
         "malware_tested": 21,
         "nrd_blocked": 1,
         "nrd_tested": 33,
@@ -46790,6 +48733,140 @@
         "band": null,
         "score_flags": null,
         "scope": "Family",
+        "score_status": "partial",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-03",
+        "sample_set_id": "",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-04T01:00:00.000Z"
+      },
+      {
+        "id": 2,
+        "provider_key": "cloudflare-security",
+        "label": "Cloudflare Security (1.1.1.2)",
+        "group_name": "providers",
+        "doh_url": "https://security.cloudflare-dns.com/dns-query",
+        "is_custom": false,
+        "is_baseline": true,
+        "latency_median_ms": null,
+        "latency_min_ms": null,
+        "latency_p95_ms": null,
+        "latency_uncached_median_ms": null,
+        "latency_unreliable": null,
+        "latency_note": null,
+        "latency_uncached_p95_ms": null,
+        "latency_connect_ms": null,
+        "latency_p90_ms": null,
+        "latency_warm_median_ms": null,
+        "latency_pop": null,
+        "latency_probe_failures": null,
+        "ads_blocked": 0,
+        "ads_tested": 14,
+        "trackers_blocked": 0,
+        "trackers_tested": 14,
+        "malware_blocked": 14,
+        "malware_tested": 21,
+        "nrd_blocked": 0,
+        "nrd_tested": 33,
+        "adult_blocked": 0,
+        "adult_tested": 0,
+        "phishing_blocked": 0,
+        "phishing_tested": 0,
+        "correctness_passed": 0,
+        "correctness_tested": 0,
+        "protocol_points": null,
+        "tier1_blocked": 0,
+        "tier1_tested": 0,
+        "tier2_blocked": 0,
+        "tier2_tested": 0,
+        "tier1_errors": 0,
+        "tier2_errors": 0,
+        "churn_note": null,
+        "dnssec_pass": null,
+        "dnssec_level": null,
+        "scoring_version": 2,
+        "runner_config_version": "legacy",
+        "throttle_retries": 0,
+        "cname_blocked": null,
+        "cname_tested": null,
+        "error_rate": null,
+        "score": null,
+        "security_score": null,
+        "privacy_score": null,
+        "performance_score": null,
+        "band": null,
+        "score_flags": null,
+        "scope": "Security-Only",
+        "score_status": "partial",
+        "degraded": false,
+        "custom_blocked": null,
+        "custom_tested": null,
+        "sample_date": "2026-12-03",
+        "sample_set_id": "",
+        "status": "complete",
+        "error": null,
+        "created_at": "2026-12-04T01:00:00.000Z"
+      },
+      {
+        "id": 1,
+        "provider_key": "cloudflare",
+        "label": "Cloudflare (unfiltered)",
+        "group_name": "controls",
+        "doh_url": "https://cloudflare-dns.com/dns-query",
+        "is_custom": false,
+        "is_baseline": true,
+        "latency_median_ms": null,
+        "latency_min_ms": null,
+        "latency_p95_ms": null,
+        "latency_uncached_median_ms": null,
+        "latency_unreliable": null,
+        "latency_note": null,
+        "latency_uncached_p95_ms": null,
+        "latency_connect_ms": null,
+        "latency_p90_ms": null,
+        "latency_warm_median_ms": null,
+        "latency_pop": null,
+        "latency_probe_failures": null,
+        "ads_blocked": 0,
+        "ads_tested": 14,
+        "trackers_blocked": 0,
+        "trackers_tested": 14,
+        "malware_blocked": 0,
+        "malware_tested": 21,
+        "nrd_blocked": 0,
+        "nrd_tested": 33,
+        "adult_blocked": 0,
+        "adult_tested": 0,
+        "phishing_blocked": 0,
+        "phishing_tested": 0,
+        "correctness_passed": 0,
+        "correctness_tested": 0,
+        "protocol_points": null,
+        "tier1_blocked": 0,
+        "tier1_tested": 0,
+        "tier2_blocked": 0,
+        "tier2_tested": 0,
+        "tier1_errors": 0,
+        "tier2_errors": 0,
+        "churn_note": null,
+        "dnssec_pass": null,
+        "dnssec_level": null,
+        "scoring_version": 2,
+        "runner_config_version": "legacy",
+        "throttle_retries": 0,
+        "cname_blocked": null,
+        "cname_tested": null,
+        "error_rate": null,
+        "score": null,
+        "security_score": null,
+        "privacy_score": null,
+        "performance_score": null,
+        "band": null,
+        "score_flags": null,
+        "scope": "Control",
         "score_status": "partial",
         "degraded": false,
         "custom_blocked": null,
