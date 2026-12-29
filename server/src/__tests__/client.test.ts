@@ -61,11 +61,17 @@ describe("Shared DNS wire & scoring parity (client/server)", () => {
 
   it("classifies sinkholes and real A answers consistently", () => {
     expect(isSinkhole("0.0.0.0")).toBe(true);
+    expect(isSinkhole("127.0.0.1")).toBe(true);
     expect(isSinkhole("146.112.61.106")).toBe(true);
+    expect(isSinkhole("94.140.14.33")).toBe(true);
+    expect(isSinkhole("94.140.14.35")).toBe(true);
+    expect(isSinkhole("94.140.14.15")).toBe(false);
     expect(isSinkhole("93.184.216.34")).toBe(false);
     expect(hasRealA({ rcode: 0, ips: ["93.184.216.34"], cnames: [], ede: [], nsid: null })).toBe(true);
     expect(hasRealA({ rcode: 0, ips: ["0.0.0.0"], cnames: [], ede: [], nsid: null })).toBe(false);
+    expect(hasRealA({ rcode: 0, ips: ["94.140.14.35"], cnames: [], ede: [], nsid: null })).toBe(false);
     expect(classify({ rcode: 0, ips: ["0.0.0.0"], cnames: [], ede: [], nsid: null }, true)).toBe("blocked");
+    expect(classify({ rcode: 0, ips: ["94.140.14.35"], cnames: [], ede: [], nsid: null }, true)).toBe("blocked");
     expect(bandFor(90)).toBe("Excellent");
   });
 
@@ -99,14 +105,15 @@ describe("Shared DNS wire & scoring parity (client/server)", () => {
     expect(() => parseResponse(new Uint8Array([1, 2, 3]))).toThrow("short DNS response");
   });
 
-  it("keeps catalog DNS4EU scopes and Control D AdGuard entry accurate", () => {
+  it("keeps catalog DNS4EU scopes and AdGuard entries accurate", () => {
     const dns4eu = CATALOG.find((p) => p.key === "dns4eu");
     const dns4euNoAds = CATALOG.find((p) => p.key === "dns4eu-noads");
     expect(dns4eu?.scope).toBe("Security-Only");
     expect(dns4euNoAds?.scope).toBe("All-in-One");
     expect(dns4euNoAds?.dohUrl).toBe("https://noads.joindns4.eu/dns-query");
     expect(CATALOG.some((p) => p.key === "x-adguard")).toBe(true);
-    expect(CATALOG.some((p) => p.key === "adguard" || p.key === "adguard-family")).toBe(false);
+    expect(CATALOG.some((p) => p.key === "adguard")).toBe(false);
+    expect(CATALOG.some((p) => p.key === "adguard-family")).toBe(true);
   });
 
   it("blocks CGNAT and benchmarking IPs for both literals and DNS-resolved addresses", () => {
@@ -119,6 +126,7 @@ describe("Shared DNS wire & scoring parity (client/server)", () => {
   it("puts Family-scope providers in their own top-level leaderboard group", () => {
     const family = CATALOG.filter((p) => p.scope === "Family");
     expect(family.map((p) => p.key).sort()).toEqual([
+      "adguard-family",
       "cleanbrowsing-family",
       "cloudflare-family",
       "controld-family",

@@ -6,10 +6,10 @@ const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]
 
 describe("catalog primary/secondary IPs", () => {
   it("every provider lists a primary and a distinct secondary IPv4", () => {
-    expect(CATALOG.length).toBe(31);
+    expect(CATALOG.length).toBe(32);
     for (const p of CATALOG) {
       expect(p.primaryIp, p.key).toMatch(IPV4);
-      // All 31 catalog providers publish a secondary; null is reserved for
+      // All 32 catalog providers publish a secondary; null is reserved for
       // a future genuinely single-IP provider and must be explicit.
       expect(p.secondaryIp, p.key).not.toBeNull();
       expect(p.secondaryIp!, p.key).toMatch(IPV4);

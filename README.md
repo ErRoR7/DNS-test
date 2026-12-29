@@ -1,6 +1,6 @@
 # DNS-test
 
-A standalone DNS-over-HTTPS (RFC 8484) benchmark and filter comparison tool that tests 31 public resolver endpoints (including all HaGeZi tiers via Control D, AdGuard, Cloudflare, CleanBrowsing, OpenDNS, Quad9, DNS4EU, and Google) scoring each group on its own v5 track: privacy, family (adult-content), threat, and unfiltered (performance/correctness).
+A standalone DNS-over-HTTPS (RFC 8484) benchmark and filter comparison tool that tests 32 public resolver endpoints (including all HaGeZi tiers via Control D, AdGuard, Cloudflare, CleanBrowsing, OpenDNS, Quad9, DNS4EU, and Google) scoring each group on its own v5 track: privacy, family (adult-content), threat, and unfiltered (performance/correctness).
 
 **Live site:** https://error7.github.io/DNS-test/ — a static GitHub Pages build (root `index.html` + `assets/`) refreshed by a daily GitHub Actions snapshot. Each catalog provider lists its published plain-DNS IPv4 and IPv6 addresses (primary and secondary each; Control D details per docs.controld.com free-DNS) in the resolver details and comparison views. Catalog tests run only via that daily GitHub workflow — the site and local server view the published results (leaderboard, compare, history/trends, samples, methodology) with no Run Now / Run All controls.
 

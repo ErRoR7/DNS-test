@@ -325,6 +325,7 @@ export function isSinkhole(ip: string): boolean {
   const clean = ip.trim().toLowerCase();
   if (clean === "0.0.0.0" || clean === "127.0.0.1") return true;
   if (clean.startsWith("146.112.61.")) return true; // OpenDNS guide range
+  if (clean === "94.140.14.33" || clean === "94.140.14.35") return true; // AdGuard DNS standard/family block pages
   if (clean.includes(":")) {
     const g = parseIpv6HexGroups(clean);
     if (!g) return false;
