@@ -3,10 +3,10 @@ export interface ProviderDef {
   label: string;
   group: "privacy" | "threats" | "unfiltered";
   dohUrl: string;
-  /** Plain-DNS IPv4 pair as published by the provider (primary, secondary). */
-  primaryIp: string;
+  /** Plain-DNS IPv4 pair as published by the provider (primary, secondary), or null for DoH/DoT-only resolvers. */
+  primaryIp: string | null;
   secondaryIp: string | null;
-  /** Plain-DNS IPv6 pair as published by the provider (primary, secondary). */
+  /** Plain-DNS IPv6 pair as published by the provider (primary, secondary), or null when unpublished. */
   primaryIpv6: string | null;
   secondaryIpv6: string | null;
   dot: string;
@@ -47,6 +47,8 @@ export const CATALOG: ProviderDef[] = [
   { key: "dns4eu-child", label: "DNS4EU Child Protection", group: "privacy", scope: "Family", dohUrl: "https://child.joindns4.eu/dns-query", primaryIp: "86.54.11.12", secondaryIp: "86.54.11.212", primaryIpv6: "2a13:1001::86:54:11:12", secondaryIpv6: "2a13:1001::86:54:11:212", dot: "child.joindns4.eu", note: "EU-funded resolver (Whalebone). Protective plus child-safety/adult-content filtering; blocked pages land on 51.15.69.11.", hostGroup: "dns4eu" },
   { key: "dns4eu-child-noads", label: "DNS4EU Child + AdBlock", group: "privacy", scope: "Family", dohUrl: "https://child-noads.joindns4.eu/dns-query", primaryIp: "86.54.11.11", secondaryIp: "86.54.11.211", primaryIpv6: "2a13:1001::86:54:11:11", secondaryIpv6: "2a13:1001::86:54:11:211", dot: "child-noads.joindns4.eu", note: "EU-funded resolver (Whalebone). Full protection: malware/phishing, child-safety/adult content, and ads.", hostGroup: "dns4eu" },
   { key: "dns4eu-noads", label: "DNS4EU Protective + AdBlock", group: "privacy", scope: "All-in-One", dohUrl: "https://noads.joindns4.eu/dns-query", primaryIp: "86.54.11.13", secondaryIp: "86.54.11.213", primaryIpv6: "2a13:1001::86:54:11:13", secondaryIpv6: "2a13:1001::86:54:11:213", dot: "noads.joindns4.eu", note: "EU-funded resolver (Whalebone). Protective + ad-blocking variant: malware/phishing and ads; EU jurisdiction, no-logs policy.", hostGroup: "dns4eu" },
+  { key: "rethinkdns", label: "RethinkDNS", group: "privacy", scope: "All-in-One", dohUrl: "https://sky.rethinkdns.com/rs", primaryIp: null, secondaryIp: null, primaryIpv6: null, secondaryIpv6: null, dot: "max.rethinkdns.com", note: "Open-source DoH/DoT resolver with default recommended blocklists. No plain-DNS IP pair is published; DoH runs on Cloudflare Workers (sky.rethinkdns.com) and DoT on Fly.io (max.rethinkdns.com).", hostGroup: "rethinkdns" },
+  { key: "libredns-noads", label: "LibreDNS NoAds", group: "privacy", scope: "Ads & Trackers", dohUrl: "https://doh.libredns.gr/noads", primaryIp: "116.202.176.26", secondaryIp: null, primaryIpv6: "2a01:4f8:1c0c:8274::1", secondaryIpv6: null, dot: "noads.libredns.gr", note: "LibreOps (Germany/Hetzner) ad- and tracker-blocking endpoint. Single server; encrypted-only (DoH/DoT, no plain port-53) and does not validate DNSSEC.", hostGroup: "libredns" },
   { key: "hagezi-tif", label: "HaGeZi TIF", group: "threats", scope: "Security-Only", tier: "~1M entries — threats only", dohUrl: "https://freedns.controld.com/x-hagezi-tif", primaryIp: "76.76.2.46", secondaryIp: "76.76.10.46", primaryIpv6: "2606:1a40::46", secondaryIpv6: "2606:1a40:1::46", dot: "x-hagezi-tif.freedns.controld.com", note: "HaGeZi Threat Intelligence Feeds via Control D: malware, phishing, NRD, DGA, fake shops. Meant to run alongside a Multi tier, not instead of one.", hostGroup: "controld" },
   { key: "cloudflare-security", label: "Cloudflare Security (1.1.1.2)", group: "threats", scope: "Security-Only", dohUrl: "https://security.cloudflare-dns.com/dns-query", primaryIp: "1.1.1.2", secondaryIp: "1.0.0.2", primaryIpv6: "2606:4700:4700::1112", secondaryIpv6: "2606:4700:4700::1002", dot: "security.cloudflare-dns.com", note: "Malware/phishing filtering only; no ad or tracker blocking.", hostGroup: "cloudflare" },
   { key: "quad9", label: "Quad9", group: "threats", scope: "Security-Only", dohUrl: "https://dns.quad9.net/dns-query", primaryIp: "9.9.9.9", secondaryIp: "149.112.112.112", primaryIpv6: "2620:fe::fe", secondaryIpv6: "2620:fe::9", dot: "dns.quad9.net", note: "Swiss non-profit; 20+ threat feeds, no IP logging. Malware/phishing only — never ads.", hostGroup: "quad9" },
@@ -58,6 +60,7 @@ export const CATALOG: ProviderDef[] = [
   { key: "cloudflare", label: "Cloudflare (unfiltered)", group: "unfiltered", scope: "Control", dohUrl: "https://cloudflare-dns.com/dns-query", primaryIp: "1.1.1.1", secondaryIp: "1.0.0.1", primaryIpv6: "2606:4700:4700::1111", secondaryIpv6: "2606:4700:4700::1001", dot: "cloudflare-dns.com", note: "Control resolver — no filtering. US company; query logs deleted within 24h per its privacy policy.", hostGroup: "cloudflare" },
   { key: "google", label: "Google Public DNS", group: "unfiltered", scope: "Control", dohUrl: "https://dns.google/dns-query", primaryIp: "8.8.8.8", secondaryIp: "8.8.4.4", primaryIpv6: "2001:4860:4860::8888", secondaryIpv6: "2001:4860:4860::8844", dot: "dns.google", note: "Control resolver — no filtering. US; temporary logs ~24–48h, permanent logs anonymized per Google.", hostGroup: "google" },
   { key: "quad9-unfiltered", label: "Quad9 Unfiltered", group: "unfiltered", scope: "Control", dohUrl: "https://dns10.quad9.net/dns-query", primaryIp: "9.9.9.10", secondaryIp: "149.112.112.10", primaryIpv6: "2620:fe::10", secondaryIpv6: "2620:fe::fe:10", dot: "dns10.quad9.net", note: "Quad9 with no threat filtering (still DNSSEC-validating). Same HTTP/2 caveat as Quad9.", hostGroup: "quad9" },
+  { key: "nextdns-unfiltered", label: "NextDNS (unfiltered)", group: "unfiltered", scope: "Control", dohUrl: "https://dns.nextdns.io/dns-query", primaryIp: "45.90.28.0", secondaryIp: "45.90.30.0", primaryIpv6: "2a07:a8c0::", secondaryIpv6: "2a07:a8c1::", dot: "dns.nextdns.io", note: "Unconfigured public NextDNS anycast endpoint (no profile ID): unfiltered, DNSSEC-validating, no free-tier query cap.", hostGroup: "nextdns" },
   { key: "adguard-unfiltered", label: "AdGuard Unfiltered", group: "unfiltered", scope: "Control", dohUrl: "https://unfiltered.adguard-dns.com/dns-query", primaryIp: "94.140.14.140", secondaryIp: "94.140.14.141", primaryIpv6: "2a10:50c0::1:ff", secondaryIpv6: "2a10:50c0::2:ff", dot: "unfiltered.adguard-dns.com", note: "AdGuard DNS Non-filtering server — no blocking or safe search. Cyprus.", hostGroup: "adguard" },
   { key: "controld-p0", label: "Control D — Unfiltered (p0)", group: "unfiltered", scope: "Control", dohUrl: "https://freedns.controld.com/p0", primaryIp: "76.76.2.0", secondaryIp: "76.76.10.0", primaryIpv6: "2606:1a40::0", secondaryIpv6: "2606:1a40:1::0", dot: "p0.freedns.controld.com", note: "Free preset: no filtering at all — Control D as a plain resolver. Canada (Windscribe).", hostGroup: "controld" },
   { key: "controld-uncensored", label: "Control D — Uncensored", group: "unfiltered", scope: "Control", dohUrl: "https://freedns.controld.com/uncensored", primaryIp: "76.76.2.5", secondaryIp: "76.76.10.5", primaryIpv6: "2606:1a40::5", secondaryIpv6: "2606:1a40:1::5", dot: "uncensored.freedns.controld.com", note: "Free 'Advanced' preset: blocks nothing; unblocks domains censored in various countries. Canada (Windscribe).", hostGroup: "controld" },
@@ -65,12 +68,14 @@ export const CATALOG: ProviderDef[] = [
   { key: "dns4eu-unfiltered", label: "DNS4EU Unfiltered", group: "unfiltered", scope: "Control", dohUrl: "https://unfiltered.joindns4.eu/dns-query", primaryIp: "86.54.11.100", secondaryIp: "86.54.11.200", primaryIpv6: "2a13:1001::86:54:11:100", secondaryIpv6: "2a13:1001::86:54:11:200", dot: "unfiltered.joindns4.eu", note: "EU-funded resolver (Whalebone). Unfiltered variant under EU jurisdiction.", hostGroup: "dns4eu" },
   { key: "dns-sb", label: "DNS.SB", group: "unfiltered", scope: "Control", dohUrl: "https://doh.dns.sb/dns-query", primaryIp: "185.222.222.222", secondaryIp: "45.11.45.11", primaryIpv6: "2a09::", secondaryIpv6: "2a11::", dot: "dot.sb", note: "Privacy-first no-log global anycast resolver (xTom GmbH). DNSSEC-validating, unfiltered.", hostGroup: "dnssb" },
   { key: "digitale-gesellschaft", label: "Digitale Gesellschaft", group: "unfiltered", scope: "Control", dohUrl: "https://dns.digitale-gesellschaft.ch/dns-query", primaryIp: "185.95.218.42", secondaryIp: "185.95.218.43", primaryIpv6: "2a05:fc84::42", secondaryIpv6: "2a05:fc84::43", dot: "dns.digitale-gesellschaft.ch", note: "Swiss non-profit civil-society resolver: encrypted-only, no logs, DNSSEC-validating, unfiltered.", hostGroup: "digitale-gesellschaft" },
+  { key: "libredns", label: "LibreDNS (unfiltered)", group: "unfiltered", scope: "Control", dohUrl: "https://doh.libredns.gr/dns-query", primaryIp: "116.202.176.26", secondaryIp: null, primaryIpv6: "2a01:4f8:1c0c:8274::1", secondaryIpv6: null, dot: "dot.libredns.gr", note: "LibreOps (Germany/Hetzner) unfiltered resolver. Single server; encrypted-only (DoH/DoT, no plain port-53) and does not validate DNSSEC.", hostGroup: "libredns" },
 ];
 
 export const CONTROL_KEYS = new Set([
   "cloudflare",
   "google",
   "quad9-unfiltered",
+  "nextdns-unfiltered",
   "adguard-unfiltered",
   "controld-p0",
   "controld-uncensored",
@@ -78,6 +83,7 @@ export const CONTROL_KEYS = new Set([
   "dns4eu-unfiltered",
   "dns-sb",
   "digitale-gesellschaft",
+  "libredns",
 ]);
 
 export function scopeForKey(key: string | undefined, isCustom: boolean): string {

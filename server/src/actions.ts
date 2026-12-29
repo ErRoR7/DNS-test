@@ -164,7 +164,7 @@ export const Actions = {
           label: p.label,
           group: p.group,
           dohUrl: p.dohUrl,
-          ips: p.secondaryIp ? `${p.primaryIp} · ${p.secondaryIp}` : p.primaryIp,
+          ips: p.primaryIp ? (p.secondaryIp ? `${p.primaryIp} · ${p.secondaryIp}` : p.primaryIp) : "—",
           primaryIp: p.primaryIp,
           secondaryIp: p.secondaryIp,
           primaryIpv6: p.primaryIpv6,

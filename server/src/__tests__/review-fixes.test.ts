@@ -170,7 +170,7 @@ describe("review fixes: providerIps, retention, correctness zones, catalog", () 
 
   test("all catalog IPv4/IPv6 pairs pass node:net validation", () => {
     for (const p of CATALOG) {
-      expect(isIPv4(p.primaryIp)).toBe(true);
+      if (p.primaryIp) expect(isIPv4(p.primaryIp)).toBe(true);
       if (p.secondaryIp) expect(isIPv4(p.secondaryIp)).toBe(true);
       if (p.primaryIpv6) expect(isIPv6(p.primaryIpv6)).toBe(true);
       if (p.secondaryIpv6) expect(isIPv6(p.secondaryIpv6)).toBe(true);
