@@ -115,6 +115,7 @@ describe("Shared DNS wire & scoring parity (client/server)", () => {
     expect(dns4euNoAds?.scope).toBe("All-in-One");
     expect(dns4euNoAds?.dohUrl).toBe("https://noads.joindns4.eu/dns-query");
     expect(CATALOG.some((p) => p.key === "x-adguard")).toBe(false);
+    expect(CATALOG.some((p) => p.key === "dns4eu-child-noads")).toBe(false);
     expect(CATALOG.find((p) => p.key === "adguard")?.dohUrl).toBe("https://dns.adguard-dns.com/dns-query");
     expect(CATALOG.find((p) => p.key === "adguard-family")?.dohUrl).toBe("https://family.adguard-dns.com/dns-query");
     expect(CATALOG.find((p) => p.key === "adguard-unfiltered")?.dohUrl).toBe("https://unfiltered.adguard-dns.com/dns-query");
@@ -142,7 +143,6 @@ describe("Shared DNS wire & scoring parity (client/server)", () => {
       "cloudflare-family",
       "controld-family",
       "dns4eu-child",
-      "dns4eu-child-noads",
       "opendns-familyshield",
     ]);
     for (const p of family) expect(leaderboardGroupOf(p.scope, p.group)).toBe("family");

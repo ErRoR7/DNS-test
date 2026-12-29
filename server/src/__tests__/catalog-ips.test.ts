@@ -9,7 +9,7 @@ const SINGLE_IP_KEYS = new Set(["libredns", "libredns-noads"]);
 
 describe("catalog primary/secondary IPs", () => {
   it("every provider lists valid primary/secondary IPv4 (or explicit null for DoH/DoT-only and single-IP providers)", () => {
-    expect(CATALOG.length).toBe(46);
+    expect(CATALOG.length).toBe(45);
     for (const p of CATALOG) {
       if (DOH_ONLY_KEYS.has(p.key)) {
         expect(p.primaryIp, p.key).toBeNull();

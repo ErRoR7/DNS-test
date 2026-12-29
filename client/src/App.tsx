@@ -191,14 +191,17 @@ export function App() {
   const latestByKey = useMemo(() => selectLatestRuns(runs), [runs]);
 
   const leaderboard = useMemo(() => {
-    const latest = [...latestByKey.values()];
+    const activeKeys = new Set(providers.map((p) => p.key));
+    const latest = [...latestByKey.values()].filter(
+      (r) => r.is_custom || activeKeys.size === 0 || activeKeys.has(r.provider_key),
+    );
     return latest.sort((a, b) => {
       const sa = a.score ?? -1;
       const sb = b.score ?? -1;
       if (sb !== sa) return sb - sa;
       return (b.security_score ?? 0) - (a.security_score ?? 0);
     });
-  }, [latestByKey]);
+  }, [latestByKey, providers]);
 
   const invalidateAll = () => {
     void queryClient.invalidateQueries({ queryKey: ["runs"] });
