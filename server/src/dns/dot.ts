@@ -148,7 +148,7 @@ export async function framedDnsQuery(
  */
 export async function probeProviderProtocols(
   provider: ProviderDef,
-  domain = "example.com",
+  domain = "iana.org",
   opts?: { protocols?: Array<"doh" | "dot" | "tcp53"> },
 ): Promise<ProtocolProbeResult[]> {
   const firstIp = provider.primaryIp;

@@ -187,9 +187,9 @@ async function executeRunInner(
   };
 
   try {
-    const probe = await dohQuery(dohUrl, "example.com", "A", config.queryTimeoutMs, { pinnedIps });
+    const probe = await dohQuery(dohUrl, "iana.org", "A", config.queryTimeoutMs, { pinnedIps });
     if (!hasRealA(probe)) {
-      throw new ClientError("Endpoint returned no real A record for example.com — treating it as unreachable or not a DoH resolver.");
+      throw new ClientError("Endpoint returned no real A record for iana.org — treating it as unreachable or not a DoH resolver.");
     }
   } catch (e) {
     if (e instanceof Error && e.message.includes("no real A record")) throw e;
@@ -418,7 +418,7 @@ async function executeRunInner(
   if (track === "unfiltered" && target.def) {
     setPhase("Protocol support (DoT)");
     try {
-      const probes = await probeProviderProtocols(target.def, "example.com", { protocols: ["dot"] });
+      const probes = await probeProviderProtocols(target.def, "iana.org", { protocols: ["dot"] });
       protocolPoints = 5 + (probes.some((pr) => pr.protocol === "dot" && pr.ok) ? 5 : 0);
     } catch {
       // DoH is proven by the run; an unconfirmed DoT earns 0 of its 5.

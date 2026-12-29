@@ -276,7 +276,7 @@ export async function measureLatencySuite(
   let connectMs: number | null = null;
   {
     try {
-      await timedLatencyProbe(dohUrl, "example.com", timeoutMs, {
+      await timedLatencyProbe(dohUrl, "iana.org", timeoutMs, {
         freshConnection: true,
         pinnedIps,
       }).catch(() => undefined);

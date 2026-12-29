@@ -118,7 +118,7 @@ describe("Shared DNS wire & scoring parity (client/server)", () => {
     expect(CATALOG.find((p) => p.key === "adguard")?.dohUrl).toBe("https://dns.adguard-dns.com/dns-query");
     expect(CATALOG.find((p) => p.key === "adguard-family")?.dohUrl).toBe("https://family.adguard-dns.com/dns-query");
     expect(CATALOG.find((p) => p.key === "adguard-unfiltered")?.dohUrl).toBe("https://unfiltered.adguard-dns.com/dns-query");
-    expect(CATALOG.find((p) => p.key === "rethinkdns")?.dohUrl).toBe("https://sky.rethinkdns.com/rs");
+    expect(CATALOG.find((p) => p.key === "rethinkdns")?.dohUrl).toBe("https://max.rethinkdns.com/1:-B9_Av__8J8NQMBvCNSogxAACmoAUA==");
     expect(CATALOG.find((p) => p.key === "rethinkdns")?.primaryIp).toBeNull();
     expect(CATALOG.find((p) => p.key === "nextdns-unfiltered")?.dohUrl).toBe("https://dns.nextdns.io/dns-query");
     expect(CATALOG.find((p) => p.key === "libredns")?.dohUrl).toBe("https://doh.libredns.gr/dns-query");
