@@ -1,4 +1,6 @@
 export const QTYPE: Record<"A" | "CNAME" | "TXT" | "AAAA", number> = { A: 1, CNAME: 5, TXT: 16, AAAA: 28 };
+/** Canonical unblocked domain used for connectivity, DoT/DoH, and cold-connect probes. */
+export const PROBE_DOMAIN = "iana.org";
 
 export interface DnsAnswer {
   rcode: number;

@@ -1,4 +1,6 @@
 import * as http2 from "node:http2";
+import * as https from "node:https";
+import { isIPv4, isIPv6 } from "node:net";
 import { encodeQuery, parseResponse, QTYPE, type DnsAnswer } from "./wire";
 
 export const QUERY_TIMEOUT_MS = 5000;
@@ -59,7 +61,7 @@ export function buildPinnedRequest(
   ip: string,
 ): { url: string; hostHeader: string; serverName: string } {
   const u = new URL(rawUrl);
-  const serverName = u.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  const serverName = u.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
   const hostHeader = u.host;
   u.hostname = ip.includes(":") ? `[${ip}]` : ip;
   return { url: u.toString(), hostHeader, serverName };
@@ -203,40 +205,53 @@ async function fetchBounded(
   throw lastErr;
 }
 
-const h2SessionPool = new Map<string, http2.ClientHttp2Session>();
+interface H2PoolEntry {
+  client: http2.ClientHttp2Session;
+  onErrors: Set<(err: Error) => void>;
+}
 
-function getH2Session(connectTarget: string, servername: string | undefined, fresh: boolean): http2.ClientHttp2Session {
-  const key = `${connectTarget}|${servername ?? ""}`;
-  if (fresh) {
-    const old = h2SessionPool.get(key);
-    if (old) {
-      h2SessionPool.delete(key);
-      try { old.close(); } catch { /* ignore */ }
-    }
-  } else {
-    const existing = h2SessionPool.get(key);
-    if (existing && !existing.destroyed && !existing.closed) {
-      return existing;
-    }
-    h2SessionPool.delete(key);
-  }
+const h2SessionPool = new Map<string, H2PoolEntry>();
+
+function createH2Entry(
+  connectTarget: string,
+  servername: string | undefined,
+  key?: string,
+): H2PoolEntry {
   const client = http2.connect(connectTarget, servername ? { servername } : undefined);
+  const onErrors = new Set<(err: Error) => void>();
+  const entry: H2PoolEntry = { client, onErrors };
   client.setTimeout(15_000, () => {
-    if (h2SessionPool.get(key) === client) h2SessionPool.delete(key);
+    if (key && h2SessionPool.get(key) === entry) h2SessionPool.delete(key);
     try { client.close(); } catch { /* ignore */ }
   });
   client.unref?.();
   const evict = () => {
-    if (h2SessionPool.get(key) === client) h2SessionPool.delete(key);
+    if (key && h2SessionPool.get(key) === entry) h2SessionPool.delete(key);
   };
   client.on("close", evict);
   client.on("goaway", evict);
-  client.on("error", () => {
+  client.on("error", (err) => {
     evict();
+    for (const cb of [...onErrors]) cb(err instanceof Error ? err : new Error(String(err)));
     try { client.destroy(); } catch { /* ignore */ }
   });
-  h2SessionPool.set(key, client);
-  return client;
+  if (key) h2SessionPool.set(key, entry);
+  return entry;
+}
+
+function getH2Session(connectTarget: string, servername: string | undefined, fresh: boolean): { entry: H2PoolEntry; pooled: boolean } {
+  if (fresh) {
+    // Dedicated unpooled session so cold-connect genuinely times a brand-new
+    // TCP+TLS+H2 handshake without disturbing or reusing the shared pool.
+    return { entry: createH2Entry(connectTarget, servername), pooled: false };
+  }
+  const key = `${connectTarget}|${servername ?? ""}`;
+  const existing = h2SessionPool.get(key);
+  if (existing && !existing.client.destroyed && !existing.client.closed) {
+    return { entry: existing, pooled: true };
+  }
+  h2SessionPool.delete(key);
+  return { entry: createH2Entry(connectTarget, servername, key), pooled: true };
 }
 
 function parseH2RetryAfter(raw: string | string[] | undefined): number | undefined {
@@ -259,36 +274,36 @@ async function dohPostHttp2Once(
   const connectTarget = pinnedIp
     ? `${u.protocol}//${pinnedIp.includes(":") ? `[${pinnedIp}]` : pinnedIp}${u.port ? `:${u.port}` : ""}`
     : `${u.protocol}//${u.host}`;
-  const servername = pinnedIp ? u.hostname.replace(/^\[|\]$/g, "") : undefined;
-  const client = getH2Session(connectTarget, servername, freshConnection);
+  const servername = pinnedIp ? u.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "") : undefined;
+  const { entry, pooled } = getH2Session(connectTarget, servername, freshConnection);
+  const { client, onErrors } = entry;
 
   return new Promise<Uint8Array>((resolve, reject) => {
     let settled = false;
     let req: http2.ClientHttp2Stream | null = null;
     const onClientError = (err: Error) => {
-      finish(new DohError(err.message, { kind: "network" }), undefined, true);
+      finish(new DohError(err.message, { kind: "network" }));
     };
-    const finish = (err?: Error, data?: Uint8Array, killClient = false) => {
+    const finish = (err?: Error, data?: Uint8Array) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      client.off("error", onClientError);
+      onErrors.delete(onClientError);
       if (err) {
         try { req?.close(http2.constants.NGHTTP2_CANCEL); } catch { /* ignore */ }
-        if (killClient) {
-          try { client.destroy(); } catch { /* ignore */ }
-        }
-        reject(err);
-      } else {
-        resolve(data!);
       }
+      if (!pooled) {
+        try { client.close(); } catch { /* ignore */ }
+      }
+      if (err) reject(err);
+      else resolve(data!);
     };
 
     const timer = setTimeout(() => {
-      finish(new DohError(`HTTP/2 request timed out after ${timeoutMs}ms`, { kind: "timeout" }), undefined, true);
+      finish(new DohError(`HTTP/2 request timed out after ${timeoutMs}ms`, { kind: "timeout" }));
     }, timeoutMs);
 
-    client.on("error", onClientError);
+    onErrors.add(onClientError);
 
     try {
       req = client.request({
@@ -300,7 +315,7 @@ async function dohPostHttp2Once(
         "content-length": String(body.byteLength),
       });
     } catch (err) {
-      finish(new DohError(err instanceof Error ? err.message : String(err), { kind: "network" }), undefined, true);
+      finish(new DohError(err instanceof Error ? err.message : String(err), { kind: "network" }));
       return;
     }
 
@@ -340,9 +355,88 @@ async function dohPostHttp2Once(
     });
 
     req.on("error", (err) => {
-      finish(new DohError(err.message, { kind: "network" }), undefined, true);
+      // Cancel only this stream; never destroy the shared H2 session.
+      finish(new DohError(err.message, { kind: "network" }));
     });
 
+    req.end(body);
+  });
+}
+
+function dohPostFreshHttpsOnce(
+  u: URL,
+  pinnedIp: string | undefined,
+  body: Buffer,
+  timeoutMs: number,
+): Promise<{ status: number; bytes: Uint8Array }> {
+  const host = pinnedIp ?? u.hostname.replace(/^\[|\]$/g, "");
+  const servername = u.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const req = https.request(
+      {
+        hostname: host,
+        port: u.port ? Number(u.port) : 443,
+        path: `${u.pathname}${u.search}`,
+        method: "POST",
+        agent: false, // Force a brand-new TCP+TLS connection for cold-connect timing.
+        servername,
+        headers: {
+          host: u.host,
+          "content-type": "application/dns-message",
+          accept: "application/dns-message",
+          "content-length": String(body.byteLength),
+          connection: "close",
+        },
+      },
+      (res) => {
+        const status = res.statusCode ?? 0;
+        const retryAfterMs = parseH2RetryAfter(res.headers["retry-after"]);
+        const rlRem = Array.isArray(res.headers["x-ratelimit-remaining"])
+          ? res.headers["x-ratelimit-remaining"][0]
+          : res.headers["x-ratelimit-remaining"];
+        const rateLimitHeader = status === 503 && (retryAfterMs !== undefined || rlRem === "0");
+        if (status >= 300 && status < 400) {
+          res.resume();
+          finish(new DohError(`HTTP ${status} redirect (not followed)`, { kind: "redirect", status }));
+          return;
+        }
+        const chunks: Buffer[] = [];
+        let total = 0;
+        res.on("data", (chunk: Buffer) => {
+          total += chunk.byteLength;
+          if (total > MAX_DOH_RESPONSE_BYTES) {
+            res.destroy();
+            finish(new DohError("DoH response exceeded 64KB cap", { kind: "oversize", status }));
+            return;
+          }
+          chunks.push(chunk);
+        });
+        res.on("end", () => {
+          if (status < 200 || status >= 300) {
+            finish(new DohError(`HTTP ${status}`, { kind: "http", status, retryAfterMs, rateLimitHeader }));
+            return;
+          }
+          finish(undefined, { status, bytes: new Uint8Array(Buffer.concat(chunks)) });
+        });
+        res.on("error", (err) => finish(new DohError(err.message, { kind: "network" })));
+      },
+    );
+    const finish = (err?: Error, val?: { status: number; bytes: Uint8Array }) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (err) {
+        try { req.destroy(); } catch { /* ignore */ }
+        reject(err);
+      } else {
+        resolve(val!);
+      }
+    };
+    const timer = setTimeout(() => {
+      finish(new DohError(`request timed out after ${timeoutMs}ms`, { kind: "timeout" }));
+    }, timeoutMs);
+    req.on("error", (err) => finish(new DohError(err.message, { kind: "network" })));
     req.end(body);
   });
 }
@@ -402,28 +496,51 @@ export async function dohPost(
   };
   if (opts?.freshConnection) headers["connection"] = "close";
   try {
-    const { status, bytes } = await fetchBounded(
-      url,
-      {
-        method: "POST",
-        headers,
-        body: body as unknown as ArrayBuffer,
-      },
-      timeoutMs,
-      MAX_DOH_RESPONSE_BYTES,
-      opts?.pinnedIps,
-    );
+    let result: { status: number; bytes: Uint8Array };
+    if (opts?.freshConnection) {
+      const u = new URL(url);
+      const buf = Buffer.from(body);
+      const ips: Array<string | undefined> = opts.pinnedIps && opts.pinnedIps.length > 0 ? opts.pinnedIps : [undefined];
+      let lastFreshErr: unknown;
+      let freshResult: { status: number; bytes: Uint8Array } | null = null;
+      for (const ip of ips) {
+        try {
+          freshResult = await dohPostFreshHttpsOnce(u, ip, buf, timeoutMs);
+          break;
+        } catch (e) {
+          lastFreshErr = e;
+          if (!(e instanceof DohError) || e.kind !== "network") throw e;
+        }
+      }
+      if (!freshResult) throw lastFreshErr;
+      result = freshResult;
+    } else {
+      result = await fetchBounded(
+        url,
+        {
+          method: "POST",
+          headers,
+          body: body as unknown as ArrayBuffer,
+        },
+        timeoutMs,
+        MAX_DOH_RESPONSE_BYTES,
+        opts?.pinnedIps,
+      );
+    }
     try {
-      return parseResponse(bytes, { id: 0, name, qtype });
+      return parseResponse(result.bytes, { id: 0, name, qtype });
     } catch (e) {
-      throw new DohError(e instanceof Error ? e.message : String(e), { kind: "parse", status });
+      throw new DohError(e instanceof Error ? e.message : String(e), { kind: "parse", status: result.status });
     }
   } catch (err) {
     // Fallback to HTTP/2 on HTTP 505 (Version Not Supported) or protocol reset
     if (err instanceof DohError && (err.status === 505 || err.kind === "network")) {
       try {
         return await dohPostHttp2(url, name, qtype, timeoutMs, opts);
-      } catch {
+      } catch (h2Err) {
+        // Preserve concrete HTTP/2 outcomes (429, 5xx, oversize, redirect, parse)
+        // so FastEngine rate-limit backoff and error handling see the real signal.
+        if (h2Err instanceof DohError && h2Err.kind !== "network") throw h2Err;
         throw err;
       }
     }
@@ -473,7 +590,9 @@ export function parseDohJsonAnswer(data: unknown, name: string, qtype: number, s
       !!a && typeof a === "object" && typeof (a as { type?: unknown }).type === "number" &&
       typeof (a as { data?: unknown }).data === "string",
   );
-  const ips = answers.filter((a) => a.type === qtype && (qtype === 1 || qtype === 28)).map((a) => a.data);
+  const ips = answers
+    .filter((a) => (a.type === 1 && qtype === 1 && isIPv4(a.data)) || (a.type === 28 && qtype === 28 && isIPv6(a.data)))
+    .map((a) => a.data);
   const cnames = answers.filter((a) => a.type === 5).map((a) => a.data.replace(/\.$/, "").toLowerCase());
   const txts = answers.filter((a) => a.type === 16).map((a) => a.data.replace(/^"|"$/g, ""));
   return {

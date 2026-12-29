@@ -103,11 +103,12 @@ async function staticFallback<K extends SharedActionName>(
     case "listRuns": {
       // Published snapshot obeys 30-day retention; the user's own local
       // imported/saved runs are theirs and are never pruned here.
+      const a = (args as { limit?: number } | undefined) ?? {};
       const local = getLocalRuns();
       const merged = [...local, ...pruneRunsToRetention(snapshotRuns, Date.now())].sort(
         (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
       );
-      return { runs: merged } as ActionMap[K]["res"];
+      return { runs: typeof a.limit === "number" ? merged.slice(0, a.limit) : merged } as ActionMap[K]["res"];
     }
     case "deleteRun": {
       const a = args as ActionMap["deleteRun"]["req"];

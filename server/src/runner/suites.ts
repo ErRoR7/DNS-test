@@ -69,6 +69,8 @@ async function classifyWithRcodeRetry(
   let status = classify(ans, canary.alive);
   if (status === "error" && (ans.rcode === 2 || ans.rcode === 5)) {
     await sleep(500);
+    // Undo the prior attempt's finalQueries increment so this domain counts once.
+    if (engine.pacer.finalQueries > 0) engine.pacer.finalQueries--;
     try {
       ans = await engine.query(domain, "A", false);
       status = classify(ans, canary.alive);
@@ -269,18 +271,14 @@ export async function measureLatencySuite(
     if (pop === null && ans.nsid) pop = ans.nsid;
   };
 
-  // 1 — connection setup: first send a throwaway Connection: close request so
-  // any warm keep-alive socket from the blocking suites is retired, then time
-  // the next keep-alive probe as the cold TCP+TLS+DoH connect cost (leaving
-  // that new connection warm for the cached probes below).
+  // 1 — cold connection setup: time a dedicated unpooled TCP+TLS+DoH request
+  // directly (freshConnection: true forces agent: false on HTTP/1.1 and an
+  // unpooled session on HTTP/2) so we measure the real handshake cost.
   let connectMs: number | null = null;
   {
     try {
-      await timedLatencyProbe(dohUrl, "iana.org", timeoutMs, {
-        freshConnection: true,
-        pinnedIps,
-      }).catch(() => undefined);
       const { ans, ms } = await timedLatencyProbe(dohUrl, "google.com", timeoutMs, {
+        freshConnection: true,
         nsid: true,
         pinnedIps,
       });
@@ -421,7 +419,7 @@ export async function testDnssec(
     try {
       const ans = await queryOne(d);
       invalidAnswered++;
-      const ok = ans.rcode === 2;
+      const ok = ans.rcode === 2 && !ans.truncated && !ans.ede.includes(18);
       if (ok) invalidOk++;
       detail.push({
         domain: d,

@@ -6,6 +6,7 @@ export {
   hasRealA,
   isSinkhole,
   parseResponse,
+  PROBE_DOMAIN,
   QTYPE,
   skipName,
   type DnsAnswer,

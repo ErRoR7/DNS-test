@@ -166,7 +166,7 @@ export function MethodologyView() {
             <strong>Correctness (unfiltered, 15 pts):</strong> An unfiltered resolver must answer honestly:
             nonexistent names return NXDOMAIN with no addresses (not a hijacked search page or a wildcard
             answer), and real names return their real answers. The suite sends 10 random-label NXDOMAIN probes
-            (under example.com / ietf.org / w3.org / mozilla.org / .invalid); any address returned for a name
+            (under iana.org / wikipedia.org / w3.org / mozilla.org / .invalid); any address returned for a name
             that cannot exist is a hijack failure, and any other answered RCODE fails too — only transport
             errors are excluded. Scoring also folds in Tier-1 should-resolve results, so the scored rate
             covers both directions; the stored correctness counts shown per run are the raw NXDOMAIN suite.

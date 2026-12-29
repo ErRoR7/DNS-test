@@ -81,6 +81,8 @@ export function ResolverModal({
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     const prevFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -91,7 +93,7 @@ export function ResolverModal({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (e.key === "Tab" && dialogRef.current) {
@@ -118,7 +120,7 @@ export function ResolverModal({
       document.body.style.overflow = prevOverflow;
       prevFocused?.focus();
     };
-  }, [onClose]);
+  }, []);
 
   const sortedRuns = useMemo(
     () =>

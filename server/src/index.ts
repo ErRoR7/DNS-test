@@ -292,11 +292,11 @@ export function startServer() {
           return jsonResponse({ error: "Missing action name" }, 400);
         }
         if (GUARDED_ACTIONS.has(body.action)) {
+          const guarded = guardedLimiter.check(ip);
+          if (!guarded.allowed) return rateLimited(guarded.retryAfterMs);
           if (API_TOKEN && !tokenMatches(providedToken(req), API_TOKEN)) {
             return jsonResponse({ error: "Unauthorized — this action requires the DNS_TEST_TOKEN." }, 401);
           }
-          const guarded = guardedLimiter.check(ip);
-          if (!guarded.allowed) return rateLimited(guarded.retryAfterMs);
         }
         return handleAction(db, body.action, body.args);
       }

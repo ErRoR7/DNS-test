@@ -176,4 +176,57 @@ describe("review fixes: providerIps, retention, correctness zones, catalog", () 
       if (p.secondaryIpv6) expect(isIPv6(p.secondaryIpv6)).toBe(true);
     }
   });
+
+  test("providerIps respects explicit null primaryIp and strips placeholder dashes", () => {
+    expect(providerIps({ primaryIp: null, secondaryIp: null, ips: "1.1.1.1 · 1.0.0.1" })).toEqual({
+      primary: null,
+      secondary: null,
+      primaryIpv6: null,
+      secondaryIpv6: null,
+    });
+    expect(providerIps({ primaryIp: "—", secondaryIp: "n/a", ips: "8.8.8.8" })).toEqual({
+      primary: "8.8.8.8",
+      secondary: null,
+      primaryIpv6: null,
+      secondaryIpv6: null,
+    });
+  });
+
+  test("ssrf blocks Teredo, discard-only, and benchmarking IPv6 ranges", async () => {
+    const { ipBlocked } = await import("../security/ssrf");
+    expect(ipBlocked("2001::1", true)).toBe(true);
+    expect(ipBlocked("100::1", true)).toBe(true);
+    expect(ipBlocked("2001:2::1", true)).toBe(true);
+  });
+
+  test("parseDohJsonAnswer drops malformed A/AAAA strings", async () => {
+    const { parseDohJsonAnswer } = await import("../dns/doh");
+    const ans = parseDohJsonAnswer(
+      {
+        Status: 0,
+        Question: [{ name: "iana.org.", type: 1 }],
+        Answer: [
+          { name: "iana.org.", type: 1, data: "not-an-ip" },
+          { name: "iana.org.", type: 1, data: "192.0.43.8" },
+        ],
+      },
+      "iana.org",
+      1,
+    );
+    expect(ans.ips).toEqual(["192.0.43.8"]);
+  });
+
+  test("countCompletedProviders ignores incomplete score_status when provided", async () => {
+    const { countCompletedProviders } = await import("../cli/snapshotGate");
+    const count = countCompletedProviders(
+      [
+        { provider_key: "a", status: "complete", score_status: "complete", sample_set_id: "ss-1" },
+        { provider_key: "b", status: "complete", score_status: "partial", sample_set_id: "ss-1" },
+        { provider_key: "c", status: "complete", score_status: "incomplete", sample_set_id: "ss-1" },
+      ],
+      "ss-1",
+      new Set(["a", "b", "c"]),
+    );
+    expect(count).toBe(2);
+  });
 });

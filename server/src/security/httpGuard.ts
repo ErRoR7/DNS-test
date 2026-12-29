@@ -83,13 +83,16 @@ export function checkPostCsrf(req: Request): string | null {
     try {
       const originUrl = new URL(origin);
       const reqUrl = new URL(req.url);
-      if (originUrl.host !== reqUrl.host) return "Origin mismatch — cross-origin POST rejected.";
+      const fwdProto = req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+      const effectiveProto = fwdProto === "https" || fwdProto === "http" ? `${fwdProto}:` : reqUrl.protocol;
+      const expectedOrigin = `${effectiveProto}//${reqUrl.host}`;
+      if (originUrl.origin !== expectedOrigin) return "Origin mismatch — cross-origin POST rejected.";
     } catch {
       return "Invalid Origin header.";
     }
   }
   const contentType = req.headers.get("content-type")?.toLowerCase() ?? "";
-  if (contentType && !contentType.includes("application/json")) {
+  if (!contentType.includes("application/json")) {
     return "Content-Type must be application/json.";
   }
   return null;

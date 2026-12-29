@@ -2,6 +2,7 @@ import type { DetailEntry, RunDetail } from "../../../shared/types";
 import type { AppDb } from "../db";
 import * as schema from "../schema";
 import { scopeForKey, type ProviderDef } from "../data/catalog";
+import { PROBE_DOMAIN } from "../../../shared/dnsWire";
 import { dohQuery, hasRealA, isQuad9DohUrl } from "../dns/doh";
 import {
   acquireLatencyLock,
@@ -187,9 +188,9 @@ async function executeRunInner(
   };
 
   try {
-    const probe = await dohQuery(dohUrl, "iana.org", "A", config.queryTimeoutMs, { pinnedIps });
+    const probe = await dohQuery(dohUrl, PROBE_DOMAIN, "A", config.queryTimeoutMs, { pinnedIps });
     if (!hasRealA(probe)) {
-      throw new ClientError("Endpoint returned no real A record for iana.org — treating it as unreachable or not a DoH resolver.");
+      throw new ClientError(`Endpoint returned no real A record for ${PROBE_DOMAIN} — treating it as unreachable or not a DoH resolver.`);
     }
   } catch (e) {
     if (e instanceof Error && e.message.includes("no real A record")) throw e;
@@ -232,7 +233,10 @@ async function executeRunInner(
       tick();
     }
 
-    const canaryPrecision = await checkRefusedCanary(dohUrl, engineQuery);
+    let canaryPrecision = await checkRefusedCanary(dohUrl, engineQuery);
+    if (!canaryPrecision.alive) {
+      canaryPrecision = await checkRefusedCanary(dohUrl, engineQuery);
+    }
     setPhase("Overblocking check");
     tier1 = await testCategoryFast(eng, byCat.get("overblock1")?.domains ?? [], config.precisionConcurrency, canaryPrecision, tick, byCat.get("overblock1")?.sources, checkWallClock);
     tier2 = await testCategoryFast(eng, byCat.get("overblock2")?.domains ?? [], config.precisionConcurrency, canaryPrecision, tick, byCat.get("overblock2")?.sources, checkWallClock);
@@ -297,7 +301,7 @@ async function executeRunInner(
       bulkCats.push({ cat: "custom", domains: valid });
     }
     let canaryBulk = await checkRefusedCanary(dohUrl, engineQuery);
-    if (!canaryBulk) {
+    if (!canaryBulk.alive) {
       canaryBulk = await checkRefusedCanary(dohUrl, engineQuery);
     }
     const bulk = await testBulkFast(eng, bulkCats, config.bulk.concurrency, canaryBulk, tick, checkWallClock);
@@ -418,7 +422,7 @@ async function executeRunInner(
   if (track === "unfiltered" && target.def) {
     setPhase("Protocol support (DoT)");
     try {
-      const probes = await probeProviderProtocols(target.def, "iana.org", { protocols: ["dot"] });
+      const probes = await probeProviderProtocols(target.def, PROBE_DOMAIN, { protocols: ["dot"] });
       protocolPoints = 5 + (probes.some((pr) => pr.protocol === "dot" && pr.ok) ? 5 : 0);
     } catch {
       // DoH is proven by the run; an unconfirmed DoT earns 0 of its 5.

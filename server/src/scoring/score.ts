@@ -44,7 +44,7 @@ export async function checkRefusedCanary(
   const nonce = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
   try {
     const probe = await q(`canary-${nonce}.example.com`);
-    const alive = probe.rcode === 0 || probe.rcode === 3;
+    const alive = (probe.rcode === 0 || probe.rcode === 3) && !probe.truncated && !probe.ede.includes(18);
     return { alive, rcode: probe.rcode };
   } catch {
     return { alive: false, rcode: null };

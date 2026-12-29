@@ -27,7 +27,8 @@ export function TrendsChart({ runs, fixedProviderKey, embedded }: TrendsChartPro
 
   const [selectedKey, setSelectedKey] = useState<string>("");
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
-  const activeKey = fixedProviderKey ?? (selectedKey || providersWithHistory[0]?.key || "");
+  const resolvedSelected = providersWithHistory.some((p) => p.key === selectedKey) ? selectedKey : "";
+  const activeKey = fixedProviderKey ?? (resolvedSelected || providersWithHistory[0]?.key || "");
 
   const series = useMemo(() => {
     return runs
@@ -125,7 +126,7 @@ export function TrendsChart({ runs, fixedProviderKey, embedded }: TrendsChartPro
 
   const erasPresent = [...new Set(series.map(scoringEra))];
   const activeLabel =
-    series[0]?.label ?? providersWithHistory.find((x) => x.key === activeKey)?.label ?? activeKey;
+    series[series.length - 1]?.label ?? providersWithHistory.find((x) => x.key === activeKey)?.label ?? activeKey;
   const scored = series.filter((r) => r.score !== null);
   const chartLabel =
     `Line chart of ${activeLabel} over ${series.length} runs: composite score, ads blocked percent, ` +
@@ -319,6 +320,8 @@ export function TrendsChart({ runs, fixedProviderKey, embedded }: TrendsChartPro
                 )}
 
                 <rect
+                  className="trend-hit-col"
+                  role="button"
                   x={leftX}
                   y={padT}
                   width={Math.max(8, rightX - leftX)}

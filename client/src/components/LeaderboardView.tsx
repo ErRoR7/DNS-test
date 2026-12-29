@@ -252,7 +252,7 @@ export function LeaderboardView({
                   }}
                 >
                   <td className="mono dim lb-rank" data-label="Rank">
-                    {r.score !== null ? i + 1 : "—"}
+                    {r.score !== null ? sorted.slice(0, i + 1).filter((x) => x.score !== null).length : "—"}
                   </td>
                   <td className="lb-resolver" data-label="Resolver">
                     <div>
@@ -416,21 +416,25 @@ export function LeaderboardView({
             : "Fastest cached median: no reliable latency yet",
           onClick: fastest ? () => setSelectedProviderKey(fastest.provider_key) : undefined,
         })}
-        {kpiTile({
-          label: "Providers Measured",
-          value: (
-            <>
-              {leaderboard.length}
-              <span className="dim" style={{ fontSize: 13, fontWeight: 400 }}>
-                {" "}
-                / {providers.length}
-              </span>
-            </>
-          ),
-          sub: activeSetId ? `Snapshot ${activeSetId}` : "Latest run per provider",
-          ariaLabel: `Providers measured: ${leaderboard.length} of ${providers.length}. Show all providers in the leaderboard`,
-          onClick: showAllProviders,
-        })}
+        {(() => {
+          const catalogKeys = new Set(providers.map((p) => p.key));
+          const measuredCatalog = leaderboard.filter((r) => catalogKeys.has(r.provider_key)).length;
+          return kpiTile({
+            label: "Providers Measured",
+            value: (
+              <>
+                {measuredCatalog}
+                <span className="dim" style={{ fontSize: 13, fontWeight: 400 }}>
+                  {" "}
+                  / {providers.length}
+                </span>
+              </>
+            ),
+            sub: activeSetId ? `Snapshot ${activeSetId}` : "Latest run per provider",
+            ariaLabel: `Providers measured: ${measuredCatalog} of ${providers.length}. Show all providers in the leaderboard`,
+            onClick: showAllProviders,
+          });
+        })()}
       </div>
 
       {/* HaGeZi Tier Escalation Matrix */}
@@ -593,9 +597,13 @@ export function LeaderboardView({
         })}
 
         {(() => {
+          const q = search.trim().toLowerCase();
           const measuredKeys = new Set(leaderboard.map((r) => r.provider_key));
           const untested = providers.filter(
-            (p) => !measuredKeys.has(p.key) && (groupFilter === "all" || leaderboardGroupOf(p.scope, p.group) === groupFilter),
+            (p) =>
+              !measuredKeys.has(p.key) &&
+              (groupFilter === "all" || leaderboardGroupOf(p.scope, p.group) === groupFilter) &&
+              (!q || p.label.toLowerCase().includes(q) || p.key.toLowerCase().includes(q)),
           );
           if (untested.length === 0) return null;
           return (

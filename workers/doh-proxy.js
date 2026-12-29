@@ -3,7 +3,8 @@
 // Access-Control-Allow-Origin headers (e.g. Control D, HaGeZi, OpenDNS, CleanBrowsing).
 //
 // Deploy with: `npx wrangler deploy workers/doh-proxy.js --name dns-test-doh-proxy`
-// Then paste the Worker URL into Lookup & Protocols -> Optional DoH CORS proxy.
+// Note: the static GitHub Pages viewer no longer runs live browser DoH checks
+// directly; this proxy is retained as an optional self-hosted DoH CORS relay.
 //
 // Hardening: allowlisted hosts only, https + port 443 only, GET/POST only,
 // no URL credentials, upstream timeout, request/response size caps, redirects
@@ -13,22 +14,36 @@
 // rules for a hard cap.
 
 export const ALLOWED_HOSTS = new Set([
-  "freedns.controld.com",
-  "dns.adguard-dns.com",
-  "family.adguard-dns.com",
+  "child.joindns4.eu",
   "cloudflare-dns.com",
-  "security.cloudflare-dns.com",
-  "family.cloudflare-dns.com",
-  "doh.cleanbrowsing.org",
-  "doh.opendns.com",
-  "doh.familyshield.opendns.com",
+  "dns.adguard-dns.com",
+  "dns.digitale-gesellschaft.ch",
+  "dns.google",
+  "dns.nextdns.io",
   "dns.quad9.net",
   "dns10.quad9.net",
-  "protective.joindns4.eu",
+  "doh.cleanbrowsing.org",
+  "doh.dns.sb",
+  "doh.familyshield.opendns.com",
+  "doh.libredns.gr",
+  "doh.opendns.com",
+  "family.adguard-dns.com",
+  "family.canadianshield.cira.ca",
+  "family.cloudflare-dns.com",
+  "freedns.controld.com",
+  "max.rethinkdns.com",
   "noads.joindns4.eu",
-  "dns.dns4eu.eu",
-  "dns.google",
+  "private.canadianshield.cira.ca",
+  "protected.canadianshield.cira.ca",
+  "protective.joindns4.eu",
+  "security.cloudflare-dns.com",
+  "unfiltered.adguard-dns.com",
+  "unfiltered.joindns4.eu",
 ]);
+
+const ALLOWED_QUERY_PARAMS = new Set(["dns", "name", "type", "do", "cd", "ct"]);
+const REQUEST_BODY_TIMEOUT_MS = 5000;
+const NULL_BODY_STATUSES = new Set([204, 205, 304]);
 
 export const MAX_REQUEST_BYTES = 64 * 1024;
 export const MAX_RESPONSE_BYTES = 128 * 1024;
@@ -212,9 +227,9 @@ export default {
     if (!validated.ok) return jsonError(validated.status, validated.error);
     const upstream = validated.url;
 
-    // Forward remaining query parameters (e.g. ?dns=... or ?name=...&type=...)
+    // Forward only known DoH query parameters (never overwrite/leak arbitrary keys).
     for (const [k, v] of reqUrl.searchParams.entries()) {
-      if (k !== "target") upstream.searchParams.set(k, v);
+      if (ALLOWED_QUERY_PARAMS.has(k)) upstream.searchParams.set(k, v);
     }
 
     let body;
@@ -223,7 +238,19 @@ export default {
       if (Number.isFinite(declared) && declared > MAX_REQUEST_BYTES) {
         return jsonError(413, "Request body too large");
       }
-      body = await readCapped(request.body, MAX_REQUEST_BYTES);
+      let bodyTimer;
+      try {
+        body = await Promise.race([
+          readCapped(request.body, MAX_REQUEST_BYTES),
+          new Promise((_, reject) => {
+            bodyTimer = setTimeout(() => reject(new Error("body timeout")), REQUEST_BODY_TIMEOUT_MS);
+          }),
+        ]);
+      } catch {
+        return jsonError(408, "Request body read timed out");
+      } finally {
+        clearTimeout(bodyTimer);
+      }
       if (body === null) return jsonError(413, "Request body too large");
     }
 
@@ -245,6 +272,10 @@ export default {
     }
     if (upstreamResult.kind === "too-large") return jsonError(502, "Upstream DoH response too large");
 
+    if (upstreamResult.status < 200) {
+      return jsonError(502, "Unexpected upstream informational status");
+    }
+
     const outHeaders = new Headers(CORS_HEADERS);
     outHeaders.set("x-content-type-options", "nosniff");
     outHeaders.set("content-security-policy", "default-src 'none'; sandbox");
@@ -254,6 +285,7 @@ export default {
         ? rawCt
         : "application/octet-stream";
     outHeaders.set("content-type", safeCt);
-    return new Response(upstreamResult.bytes, { status: upstreamResult.status, headers: outHeaders });
+    const responseBody = NULL_BODY_STATUSES.has(upstreamResult.status) ? null : upstreamResult.bytes;
+    return new Response(responseBody, { status: upstreamResult.status, headers: outHeaders });
   },
 };

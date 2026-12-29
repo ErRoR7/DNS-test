@@ -129,7 +129,31 @@ export function App() {
   useEffect(() => {
     setTokenSaved(hasAccessToken());
     return subscribeAccessToken(() => setTokenSaved(hasAccessToken()));
-  }, [actionError, staticMode]);
+  }, []);
+
+  // Close the mobile "More" menu on Escape or outside click.
+  useEffect(() => {
+    const closeMenus = () => {
+      document.querySelectorAll<HTMLDetailsElement>("details.header-more-mobile[open]").forEach((el) => {
+        el.removeAttribute("open");
+      });
+    };
+    const onKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") closeMenus();
+    };
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Node | null;
+      document.querySelectorAll<HTMLDetailsElement>("details.header-more-mobile[open]").forEach((el) => {
+        if (!target || !el.contains(target)) el.removeAttribute("open");
+      });
+    };
+    window.addEventListener("keydown", onKeyDown);
+    document.addEventListener("mousedown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("mousedown", onPointerDown);
+    };
+  }, []);
 
   // In live server mode, subscribe to Server-Sent Events for real-time queue/run updates
   useEffect(() => {
@@ -188,20 +212,23 @@ export function App() {
   const providers = useMemo(() => catalogQ.data?.providers ?? [], [catalogQ.data]);
   const hasLocalRuns = useMemo(() => getLocalRuns().length > 0, [runs]);
 
-  const latestByKey = useMemo(() => selectLatestRuns(runs), [runs]);
+  const activeRuns = useMemo(() => {
+    if (providers.length === 0) return runs;
+    const activeKeys = new Set(providers.map((p) => p.key));
+    return runs.filter((r) => r.is_custom || activeKeys.has(r.provider_key));
+  }, [runs, providers]);
+
+  const latestByKey = useMemo(() => selectLatestRuns(activeRuns), [activeRuns]);
 
   const leaderboard = useMemo(() => {
-    const activeKeys = new Set(providers.map((p) => p.key));
-    const latest = [...latestByKey.values()].filter(
-      (r) => r.is_custom || activeKeys.size === 0 || activeKeys.has(r.provider_key),
-    );
+    const latest = [...latestByKey.values()];
     return latest.sort((a, b) => {
       const sa = a.score ?? -1;
       const sb = b.score ?? -1;
       if (sb !== sa) return sb - sa;
       return (b.security_score ?? 0) - (a.security_score ?? 0);
     });
-  }, [latestByKey, providers]);
+  }, [latestByKey]);
 
   const invalidateAll = () => {
     void queryClient.invalidateQueries({ queryKey: ["runs"] });
@@ -341,7 +368,7 @@ export function App() {
               [
                 { key: "leaderboard", label: "Leaderboard", count: leaderboard.length },
                 { key: "compare", label: "Compare" },
-                { key: "history", label: "History & Trends", count: runs.length },
+                { key: "history", label: "History & Trends", count: activeRuns.length },
                 { key: "samples", label: "Sample Sets", count: samplesQ.data?.samples.length ?? 0 },
                 { key: "methodology", label: "Methodology" },
               ] as Array<{ key: TabKey; label: string; count?: number }>
@@ -390,7 +417,7 @@ export function App() {
         {tab === "leaderboard" && (
           <LeaderboardView
             leaderboard={leaderboard}
-            allRuns={runs}
+            allRuns={activeRuns}
             providers={providers}
             activeSetId={samplesQ.data?.sample_set_id ?? ""}
             isLoading={runsQ.isPending}
@@ -416,7 +443,7 @@ export function App() {
 
         {tab === "history" && (
           <HistoryView
-            runs={runs}
+            runs={activeRuns}
             providers={providers}
             staticMode={staticMode}
             isLoading={runsQ.isPending}

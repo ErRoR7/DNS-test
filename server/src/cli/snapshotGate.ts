@@ -1,5 +1,5 @@
-import { closeSync, fsyncSync, openSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { closeSync, fsyncSync, openSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 
 /**
  * Publish gate for the daily snapshot: data.json is only replaced when a
@@ -41,30 +41,38 @@ export function evaluateSnapshotGate(
   return { ok: true, completed, catalogSize, required, reason: `${completed}/${catalogSize} providers completed` };
 }
 
-/** Distinct catalog providers with a complete run for the given sample set. */
+/** Distinct catalog providers with a complete scored run for the given sample set. */
 export function countCompletedProviders(
-  runs: Array<{ provider_key: string; status: string; sample_set_id: string }>,
+  runs: Array<{ provider_key: string; status: string; score_status?: string | null; sample_set_id: string }>,
   sampleSetId: string,
   catalogKeys: ReadonlySet<string>,
 ): number {
   const done = new Set<string>();
   for (const r of runs) {
-    if (r.sample_set_id === sampleSetId && r.status === "complete" && catalogKeys.has(r.provider_key)) {
-      done.add(r.provider_key);
+    if (r.sample_set_id !== sampleSetId || r.status !== "complete" || !catalogKeys.has(r.provider_key)) continue;
+    // When score_status is provided, exclude unscored/incomplete runs from the publish gate.
+    if (r.score_status !== undefined && r.score_status !== null && r.score_status !== "complete" && r.score_status !== "partial") {
+      continue;
     }
+    done.add(r.provider_key);
   }
   return done.size;
 }
 
 /** Atomic file replace: write tmp in the same directory, fsync, rename. */
 export function writeFileAtomic(path: string, content: string): void {
-  const tmp = join(dirname(path), `.${path.split("/").pop() ?? "out"}.tmp-${process.pid}`);
-  writeFileSync(tmp, content, "utf8");
-  const fd = openSync(tmp, "r");
+  const tmp = join(dirname(path), `.${basename(path)}.tmp-${process.pid}`);
   try {
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
+    writeFileSync(tmp, content, "utf8");
+    const fd = openSync(tmp, "r");
+    try {
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+    renameSync(tmp, path);
+  } catch (err) {
+    try { unlinkSync(tmp); } catch { /* ignore cleanup error */ }
+    throw err;
   }
-  renameSync(tmp, path);
 }

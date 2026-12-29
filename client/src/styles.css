@@ -1139,7 +1139,8 @@ label.btn:focus-within {
 }
 
 /* Sticky first column in Compare table for horizontal scroll */
-.compare-table th:first-child,
+.compare-table thead th:first-child,
+.compare-table tbody tr:not(.compare-section-row) th:first-child,
 .compare-table td:first-child {
   position: sticky;
   left: 0;
@@ -1695,9 +1696,7 @@ label.btn:focus-within {
   }
   .modal-header-row {
     grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      "title close"
-      "actions actions";
+    grid-template-areas: "title close";
     gap: 10px;
   }
   .modal-title {
@@ -1723,8 +1722,8 @@ label.btn:focus-within {
     gap: 16px;
   }
   /* Wrap long band labels (e.g. Family scope caveat) and long chips cleanly on phones */
-  .modal-dialog .score-inline,
-  .leaderboard-table .score-inline {
+  .modal-dialog .score-top-row,
+  .leaderboard-table .score-top-row {
     flex-wrap: wrap;
     white-space: normal;
   }
@@ -2089,7 +2088,7 @@ label.btn:focus-within {
     grid-column: 1 / -1;
     order: 3;
   }
-  .history-batch-table .score-inline {
+  .history-batch-table .score-top-row {
     flex-wrap: wrap;
     white-space: normal;
   }
@@ -2317,4 +2316,9 @@ label.btn:focus-within {
   .compare-picker .chip,
   .compare-group-heading { transition: none; }
   .compare-table-wrap { scroll-behavior: auto; }
+}
+
+.trend-hit-col:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }

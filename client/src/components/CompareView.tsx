@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { hasRealValue } from "../../../shared/providerIps";
 import type { Provider, Run } from "../../../shared/types";
 import {
   activeCompareGroup,
@@ -97,12 +98,35 @@ export function CompareView({
     }
   };
 
+  const copyTimerRef = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+  }, []);
+
   const copyVal = async (id: string, text: string) => {
+    let ok = false;
     try {
       await navigator.clipboard.writeText(text);
+      ok = true;
+    } catch {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        ok = document.execCommand("copy");
+        document.body.removeChild(ta);
+      } catch {
+        ok = false;
+      }
+    }
+    if (ok) {
       setCopied(id);
-      setTimeout(() => setCopied(null), 1500);
-    } catch { /* ignore */ }
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopied(null), 1500);
+    }
   };
 
   const pct = (b?: number | null, t?: number | null) => (t && t > 0 && b != null ? b / t : -1);
@@ -134,6 +158,7 @@ export function CompareView({
   const bestKeys = (
     value: (c: (typeof cols)[number]) => number | null,
     better: (a: number, b: number) => boolean,
+    requirePositiveWinner = false,
   ): Set<string> => {
     const byGroup = new Map<string, Array<{ key: string; v: number }>>();
     for (const c of cols) {
@@ -149,31 +174,35 @@ export function CompareView({
       if (list.length < 2) continue;
       let best = list[0]!.v;
       for (const e of list) if (better(e.v, best)) best = e.v;
+      if (requirePositiveWinner && best <= 0) continue;
       for (const e of list) if (e.v === best) out.add(e.key);
     }
     return out;
   };
   const higher = (a: number, b: number) => a > b;
   const bestScoreKeys = bestKeys((c) => c.run?.score ?? null, higher);
-  const bestLatencyKeys = bestKeys((c) => c.run?.latency_median_ms ?? null, (a, b) => a < b);
-  const bestAdsKeys = bestKeys((c) => { const r = pct(c.run?.ads_blocked, c.run?.ads_tested); return r > 0 ? r : null; }, higher);
-  const bestTrkKeys = bestKeys((c) => { const r = pct(c.run?.trackers_blocked, c.run?.trackers_tested); return r > 0 ? r : null; }, higher);
-  const bestMalKeys = bestKeys((c) => { const r = pct(c.run?.malware_blocked, c.run?.malware_tested); return r > 0 ? r : null; }, higher);
+  const bestLatencyKeys = bestKeys(
+    (c) => (c.run?.latency_unreliable ? null : c.run?.latency_median_ms ?? null),
+    (a, b) => a < b,
+  );
+  const bestAdsKeys = bestKeys((c) => { const r = pct(c.run?.ads_blocked, c.run?.ads_tested); return r >= 0 ? r : null; }, higher, true);
+  const bestTrkKeys = bestKeys((c) => { const r = pct(c.run?.trackers_blocked, c.run?.trackers_tested); return r >= 0 ? r : null; }, higher, true);
+  const bestMalKeys = bestKeys((c) => { const r = pct(c.run?.malware_blocked, c.run?.malware_tested); return r >= 0 ? r : null; }, higher, true);
   const bestAdultKeys = bestKeys((c) => {
     const counts = c.run ? adultCounts(c.run) : null;
     const r = counts ? pct(counts.blocked, counts.tested) : -1;
-    return r > 0 ? r : null;
-  }, higher);
+    return r >= 0 ? r : null;
+  }, higher, true);
   const bestPhishKeys = bestKeys((c) => {
     const counts = c.run ? phishingCounts(c.run) : null;
     const r = counts ? pct(counts.blocked, counts.tested) : -1;
-    return r > 0 ? r : null;
-  }, higher);
+    return r >= 0 ? r : null;
+  }, higher, true);
   const bestCorrectKeys = bestKeys((c) => {
     const counts = c.run ? correctnessCounts(c.run) : null;
     const r = counts ? pct(counts.blocked, counts.tested) : -1;
-    return r > 0 ? r : null;
-  }, higher);
+    return r >= 0 ? r : null;
+  }, higher, true);
 
   return (
     <div className="compare-view">
@@ -223,6 +252,7 @@ export function CompareView({
                 return (
                   <button
                     key={p.key}
+                    type="button"
                     aria-pressed={active}
                     aria-label={`${active ? "Remove" : "Add"} ${p.label} ${active ? "from" : "to"} comparison`}
                     className={`chip ${active ? "chip-active" : ""}`}
@@ -527,18 +557,25 @@ export function CompareView({
               <td>DoH Endpoint</td>
               {cols.map(({ provider }) => (
                 <td key={provider.key}>
-                  <code className="mono small" style={{ wordBreak: "break-all" }}>
-                    {provider.dohUrl}
-                  </code>
-                  <div>
-                    <button
-                      className="btn btn-xs"
-                      style={{ marginTop: 4 }}
-                      onClick={() => copyVal(`doh:${provider.key}`, provider.dohUrl)}
-                    >
-                      {copied === `doh:${provider.key}` ? "Copied!" : "Copy DoH"}
-                    </button>
-                  </div>
+                  {hasRealValue(provider.dohUrl) ? (
+                    <>
+                      <code className="mono small" style={{ wordBreak: "break-all" }}>
+                        {provider.dohUrl}
+                      </code>
+                      <div>
+                        <button
+                          type="button"
+                          className="btn btn-xs"
+                          style={{ marginTop: 4 }}
+                          onClick={() => copyVal(`doh:${provider.key}`, provider.dohUrl)}
+                        >
+                          {copied === `doh:${provider.key}` ? "Copied!" : "Copy DoH"}
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <span className="mono small">—</span>
+                  )}
                 </td>
               ))}
             </tr>
@@ -546,16 +583,23 @@ export function CompareView({
               <td>DoT Hostname</td>
               {cols.map(({ provider }) => (
                 <td key={provider.key}>
-                  <code className="mono small" style={{ overflowWrap: "anywhere" }}>{provider.dot}</code>
-                  <div>
-                    <button
-                      className="btn btn-xs"
-                      style={{ marginTop: 4 }}
-                      onClick={() => copyVal(`dot:${provider.key}`, provider.dot)}
-                    >
-                      {copied === `dot:${provider.key}` ? "Copied!" : "Copy DoT"}
-                    </button>
-                  </div>
+                  {hasRealValue(provider.dot) ? (
+                    <>
+                      <code className="mono small" style={{ overflowWrap: "anywhere" }}>{provider.dot}</code>
+                      <div>
+                        <button
+                          type="button"
+                          className="btn btn-xs"
+                          style={{ marginTop: 4 }}
+                          onClick={() => copyVal(`dot:${provider.key}`, provider.dot)}
+                        >
+                          {copied === `dot:${provider.key}` ? "Copied!" : "Copy DoT"}
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <span className="mono small">—</span>
+                  )}
                 </td>
               ))}
             </tr>
@@ -578,6 +622,7 @@ export function CompareView({
                           {r.label}: {r.value}
                         </span>
                         <button
+                          type="button"
                           className="btn btn-xs"
                           aria-label={`Copy ${r.label} IP for ${provider.label}`}
                           onClick={() => copyVal(`ip:${provider.key}:${r.label}`, r.value!)}

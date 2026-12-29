@@ -126,6 +126,12 @@ export function ipv6Blocked(ip: string, literal: boolean): boolean {
   if ((g[0]! & 0xfe00) === 0xfc00) return true;
   // ff00::/8 multicast
   if ((g[0]! & 0xff00) === 0xff00) return true;
+  // 2001::/32 Teredo (embeds obfuscated IPv4 in groups 6..7)
+  if (g[0] === 0x2001 && g[1] === 0x0000) return true;
+  // 100::/64 discard-only (RFC 6666)
+  if (g[0] === 0x0100 && g[1] === 0 && g[2] === 0 && g[3] === 0) return true;
+  // 2001:2::/48 benchmarking (RFC 5180)
+  if (g[0] === 0x2001 && g[1] === 0x0002 && g[2] === 0) return true;
   // 2001:db8::/32 documentation
   if (g[0] === 0x2001 && g[1] === 0x0db8) return true;
 

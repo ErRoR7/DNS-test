@@ -15,6 +15,7 @@ import {
 import type { AppDb } from "./db";
 import * as schema from "./schema";
 import { BASELINE, BASELINE_DATE, CATALOG, scopeForKey } from "./data/catalog";
+import { PROBE_DOMAIN } from "../../shared/dnsWire";
 import { dohQuery, hasRealA } from "./dns/doh";
 import { probeProviderProtocols, sanitizeDnsError } from "./dns/dot";
 import {
@@ -257,11 +258,11 @@ export const Actions = {
         return { ok: false, message: sanitizeDnsError(e) };
       }
       try {
-        const ans = await dohQuery(args.dohUrl, "example.com", "A", undefined, { pinnedIps });
+        const ans = await dohQuery(args.dohUrl, PROBE_DOMAIN, "A", undefined, { pinnedIps });
         if (hasRealA(ans)) {
-          return { ok: true, message: `Endpoint answers — example.com resolved to ${ans.ips.join(", ")}.` };
+          return { ok: true, message: `Endpoint answers — ${PROBE_DOMAIN} resolved to ${ans.ips.join(", ")}.` };
         }
-        return { ok: false, message: "Endpoint responded but returned no real A record for example.com." };
+        return { ok: false, message: `Endpoint responded but returned no real A record for ${PROBE_DOMAIN}.` };
       } catch (e) {
         return {
           ok: false,
@@ -340,12 +341,13 @@ export const Actions = {
     request: z.object({ limit: z.number().int().positive().max(2000).default(200) }).default({ limit: 200 }),
     response: z.object({ runs: z.array(runSchema) }),
     async handler(db, args) {
-      // 30-day retention enforced server-side (newest-per-provider kept).
+      // 30-day retention enforced server-side (newest-per-provider kept) before
+      // applying the caller's limit, so a provider with an older newest run is
+      // never evicted by the row cap.
       const rows = await db
         .select()
         .from(schema.testRuns)
-        .orderBy(desc(schema.testRuns.createdAt), desc(schema.testRuns.id))
-        .limit(2000);
+        .orderBy(desc(schema.testRuns.createdAt), desc(schema.testRuns.id));
       const retained = pruneRunsToRetention(rows.map(runToApi), Date.now());
       return { runs: retained.slice(0, args.limit) };
     },
@@ -431,8 +433,7 @@ export const Actions = {
       const rows = await db
         .select()
         .from(schema.testRuns)
-        .orderBy(desc(schema.testRuns.createdAt), desc(schema.testRuns.id))
-        .limit(2000);
+        .orderBy(desc(schema.testRuns.createdAt), desc(schema.testRuns.id));
       const api = pruneRunsToRetention(rows.map(runToApi), Date.now()).slice(0, 1000);
       const header =
         "id,label,provider_key,score,band,scope,score_status,scoring_version,runner_config_version,throttle_retries,security,privacy,performance,latency_median_ms,latency_p95_ms,latency_connect_ms,latency_p90_ms,latency_warm_median_ms,latency_uncached_median_ms,latency_pop,latency_probe_failures,ads,trackers,malware,phishing,adult,nrd,correctness,protocol_points,tier1_blocked,tier2_blocked,dnssec_pass,dnssec_level,error_rate,score_flags,sample_set_id,created_at";
@@ -627,7 +628,7 @@ export const Actions = {
   probeProtocols: defineAction({
     request: z.object({
       providerKey: z.string().min(1).max(80),
-      domain: z.string().trim().min(3).max(253).default("example.com"),
+      domain: z.string().trim().min(3).max(253).default(PROBE_DOMAIN),
     }),
     response: z.object({
       provider_key: z.string(),
@@ -638,7 +639,7 @@ export const Actions = {
     async handler(_db, args) {
       const def = CATALOG.find((p) => p.key === args.providerKey);
       if (!def) throw new ClientError(`Unknown provider: ${args.providerKey}`);
-      const domain = normalizeDomain(args.domain) ?? "example.com";
+      const domain = normalizeDomain(args.domain) ?? PROBE_DOMAIN;
       const probes = await probeProviderProtocols(def, domain);
       return { provider_key: def.key, label: def.label, domain, probes };
     },

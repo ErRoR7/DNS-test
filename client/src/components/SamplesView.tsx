@@ -41,6 +41,13 @@ function SampleCategoryModal({
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const [filter, setFilter] = useState("");
   const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => () => {
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+  }, []);
 
   useEffect(() => {
     const prevFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -51,7 +58,7 @@ function SampleCategoryModal({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (e.key === "Tab" && dialogRef.current) {
@@ -78,7 +85,7 @@ function SampleCategoryModal({
       document.body.style.overflow = prevOverflow;
       prevFocused?.focus();
     };
-  }, [onClose]);
+  }, []);
 
   const label = SAMPLE_CAT_LABELS[sample.category] ?? sample.category;
   const domains = useMemo(() => categoryDomains?.domains ?? [], [categoryDomains]);
@@ -97,12 +104,28 @@ function SampleCategoryModal({
 
   const handleCopy = async () => {
     const text = matching.map((d) => d.domain).join("\n");
+    let ok = false;
     try {
       await navigator.clipboard.writeText(text);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
+      ok = true;
     } catch {
-      // clipboard unavailable in restricted environments; list stays selectable
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        ok = document.execCommand("copy");
+        document.body.removeChild(ta);
+      } catch {
+        ok = false;
+      }
+    }
+    if (ok) {
+      setCopied(true);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopied(false), 1800);
     }
   };
 
@@ -308,7 +331,10 @@ export function SamplesView({
                   <tr
                     key={s.category}
                     className="clickable-row sample-row"
-                    onClick={() => openCategory(s.category)}
+                    onClick={() => {
+                      if (window.getSelection()?.toString()) return;
+                      openCategory(s.category);
+                    }}
                   >
                     <td style={{ fontFamily: "var(--font-sans)", fontWeight: 500 }}>
                       <button

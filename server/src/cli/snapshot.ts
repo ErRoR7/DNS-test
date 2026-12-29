@@ -4,7 +4,7 @@ import { Actions } from "../actions";
 import { initDatabase } from "../db";
 import * as schema from "../schema";
 import { sleep } from "../engine/pacer";
-import { ensureWorkersRunning, getActiveWorkers, reapStaleJobs } from "../queue/scheduler";
+import { ensureWorkersRunning, getActiveWorkers, reapStaleJobs, requestShutdown, waitForWorkersIdle } from "../queue/scheduler";
 import { countCompletedProviders, evaluateSnapshotGate, writeFileAtomic } from "./snapshotGate";
 import { pruneRunsToRetention, RETENTION_DAYS } from "../../../shared/retention";
 
@@ -126,6 +126,7 @@ async function main(): Promise<number> {
             `${waitBudgetMs < MAX_WAIT_MS ? " (attempt deadline)" : ""} with ${queued} queued / ${running} running`,
         );
         timedOut = true;
+        requestShutdown();
         break;
       }
 
@@ -139,6 +140,7 @@ async function main(): Promise<number> {
       sample_set_id: sampleDomainsRaw.sample_set_id,
       categories: capSampleDomainsForExport(sampleDomainsRaw.categories),
     };
+    const nowMs = Date.now();
     const rawRuns = await Actions.listRuns.handler(db, { limit: 2000 });
     const allDbRuns = await db
       .select({
@@ -152,14 +154,14 @@ async function main(): Promise<number> {
       provider_key: r.provider_key,
       created_at: r.created_at.toISOString(),
     }));
-    const retainedDbRows = pruneRunsToRetention(dbRetainable, Date.now());
+    const retainedDbRows = pruneRunsToRetention(dbRetainable, nowMs);
 
     // 30-day retention: historical runs drop off after 30 days; only the
     // last 30 days are published. Safeguard: newest run per provider is
     // always kept so a stalled pipeline never empties the leaderboard.
-    const prunedRuns = pruneRunsToRetention(rawRuns.runs, Date.now());
+    const prunedRuns = pruneRunsToRetention(rawRuns.runs, nowMs);
     console.log(
-      `[snapshot] Retention (${RETENTION_DAYS}d): kept ${prunedRuns.length}/${allDbRuns.length} runs`,
+      `[snapshot] Retention (${RETENTION_DAYS}d): kept ${prunedRuns.length}/${rawRuns.runs.length} exported (${retainedDbRows.length}/${allDbRuns.length} DB rows)`,
     );
     const listRuns = { ...rawRuns, runs: prunedRuns };
 
@@ -192,7 +194,9 @@ async function main(): Promise<number> {
     console.log(`[snapshot] Wrote ${listRuns.runs.length} retained runs to ${outPath}`);
     return 0;
   } finally {
-    sqlite.close();
+    requestShutdown();
+    const idle = await waitForWorkersIdle(15_000);
+    if (idle) sqlite.close();
   }
 }
 

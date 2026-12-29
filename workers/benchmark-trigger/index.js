@@ -15,6 +15,7 @@
 
 const REQUEST_TIMEOUT_MS = 10_000;
 const RETRY_DELAY_MS = 5_000;
+const MAX_RETRY_AFTER_MS = 30_000;
 const MAX_ATTEMPTS = 2;
 const SAFE_SEGMENT = /^[A-Za-z0-9._-]+$/;
 
@@ -22,22 +23,26 @@ function isRetryableStatus(status) {
   return status === 429 || (status >= 500 && status <= 599);
 }
 
+function asTrimmedString(val, fallback) {
+  return typeof val === "string" && val.trim().length > 0 ? val.trim() : fallback;
+}
+
 function readConfig(env) {
   const token = typeof env?.GITHUB_TOKEN === "string" ? env.GITHUB_TOKEN.trim() : "";
   if (!token) {
     throw new Error("Missing GITHUB_TOKEN Worker secret");
   }
-  const owner = (env?.GITHUB_OWNER || "ErRoR7").trim();
-  const repo = (env?.GITHUB_REPO || "DNS-test").trim();
-  const workflow = (env?.GITHUB_WORKFLOW || "refresh-benchmark.yml").trim();
-  const ref = (env?.GITHUB_REF || "main").trim();
+  const owner = asTrimmedString(env?.GITHUB_OWNER, "ErRoR7");
+  const repo = asTrimmedString(env?.GITHUB_REPO, "DNS-test");
+  const workflow = asTrimmedString(env?.GITHUB_WORKFLOW, "refresh-benchmark.yml");
+  const ref = asTrimmedString(env?.GITHUB_REF, "main");
 
   for (const [name, value] of [
     ["GITHUB_OWNER", owner],
     ["GITHUB_REPO", repo],
     ["GITHUB_WORKFLOW", workflow],
   ]) {
-    if (!SAFE_SEGMENT.test(value)) {
+    if (!SAFE_SEGMENT.test(value) || value === "." || value === "..") {
       throw new Error(`Invalid ${name} value`);
     }
   }
@@ -51,6 +56,19 @@ function readConfig(env) {
 function scrubToken(text, token) {
   if (!token) return text;
   return text.split(token).join("[REDACTED]");
+}
+
+function parseRetryAfterMs(headerVal, fallbackMs) {
+  if (!headerVal) return fallbackMs;
+  const secs = Number(headerVal);
+  if (Number.isFinite(secs) && secs >= 0) {
+    return Math.min(Math.round(secs * 1000), MAX_RETRY_AFTER_MS);
+  }
+  const when = Date.parse(headerVal);
+  if (Number.isFinite(when)) {
+    return Math.min(Math.max(0, when - Date.now()), MAX_RETRY_AFTER_MS);
+  }
+  return fallbackMs;
 }
 
 /**
@@ -72,6 +90,7 @@ export async function dispatchWorkflow(
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    let waitMs = retryDelayMs;
     try {
       const res = await fetchImpl(url, {
         method: "POST",
@@ -86,34 +105,39 @@ export async function dispatchWorkflow(
         signal: controller.signal,
       });
 
-      if (res.status === 204 || res.ok) {
+      if (res.ok) {
+        try { await res.body?.cancel(); } catch { /* ignore */ }
         return { ok: true, status: res.status, attempts: attempt, url, ref };
       }
 
-      const detail = scrubToken((await res.text().catch(() => "")).slice(0, 300), token);
+      // Scrub BEFORE slicing so a token crossing index 300 is never partially leaked.
+      const detail = scrubToken(await res.text().catch(() => ""), token).slice(0, 300);
       const err = new Error(
         `GitHub workflow_dispatch failed with HTTP ${res.status}${detail ? `: ${detail}` : ""}`,
       );
-      if (!isRetryableStatus(res.status) || attempt === MAX_ATTEMPTS) {
+      if (!isRetryableStatus(res.status)) {
+        clearTimeout(timer);
         throw err;
       }
+      if (attempt === MAX_ATTEMPTS) {
+        lastError = err;
+        break;
+      }
+      waitMs = parseRetryAfterMs(res.headers.get("retry-after"), retryDelayMs);
       lastError = err;
     } catch (err) {
+      // Non-retryable HTTP errors already throw directly after clearTimeout.
+      if (err instanceof Error && err.message.startsWith("GitHub workflow_dispatch failed with HTTP ")) {
+        throw err;
+      }
       const msg = scrubToken(err instanceof Error ? err.message : String(err), token);
-      const wrapped = new Error(msg);
-      // Do not retry deterministic HTTP errors already thrown above.
-      if (/^GitHub workflow_dispatch failed with HTTP (?!429\b|5\d\d\b)/.test(msg)) {
-        throw wrapped;
-      }
-      if (attempt === MAX_ATTEMPTS) {
-        throw wrapped;
-      }
-      lastError = wrapped;
+      lastError = new Error(msg);
+      if (attempt === MAX_ATTEMPTS) break;
     } finally {
       clearTimeout(timer);
     }
 
-    await sleepImpl(retryDelayMs);
+    await sleepImpl(waitMs);
   }
 
   throw lastError ?? new Error("GitHub workflow_dispatch failed");
@@ -131,6 +155,7 @@ export default {
     return new Response("Method Not Allowed — triggered by Cloudflare Cron only.\n", {
       status: 405,
       headers: {
+        Allow: "",
         "Content-Type": "text/plain; charset=utf-8",
         "Cache-Control": "no-store",
       },

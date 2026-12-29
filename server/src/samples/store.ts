@@ -9,6 +9,7 @@ import {
   OVERBLOCK_TIER2,
   TRACKER_DOMAINS,
 } from "../data/catalog";
+import { PROBE_DOMAIN } from "../../../shared/dnsWire";
 import { buildPinnedRequest, dohQuery, hasRealA } from "../dns/doh";
 import { pooled, shuffle, sleep } from "../engine/pacer";
 import { ClientError, ipBlocked, isIpLiteral, resolveSafeHost } from "../security/ssrf";
@@ -200,7 +201,7 @@ export function spreadSample(lines: string[], n: number): string[] {
   return out;
 }
 
-const DOMAIN_RE_SIMPLE = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
+const DOMAIN_RE_SIMPLE = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,24}|xn--[a-z0-9-]{2,59})$/;
 
 export function extractFeedDomain(line: string, format: "domains" | "hosts" | "urls"): string | null {
   const trimmed = line.trim();
@@ -284,11 +285,9 @@ export async function validateFeedUrl(rawUrl: string, resolveFn?: FeedResolveFn)
   let pinnedIps: string[];
   try {
     pinnedIps = await resolveSafeHost(hostname, resolveFn);
-    // Stricter than resolveSafeHost's resolved-address policy: public feeds
-    // have no business resolving into CGNAT (100.64/10) or benchmarking
-    // (198.18/15) space, which resolveSafeHost tolerates for DNS endpoints.
+    // Defense-in-depth re-check: reject any CGNAT/benchmarking/reserved IP.
     if (pinnedIps.some((ip) => ipBlocked(ip, true))) {
-      throw new Error("feed host resolves to a CGNAT/benchmarking address — not allowed");
+      throw new Error("feed host resolves to a reserved/private address — not allowed");
     }
   } catch (e) {
     // resolveSafeHost's message names the host but never a resolved IP.
@@ -580,7 +579,7 @@ export async function assertControlsHealthy(): Promise<void> {
     const results = await Promise.all(
       CONTROL_URLS.map(async (u) => {
         try {
-          return hasRealA(await dohQuery(u, "example.com"));
+          return hasRealA(await dohQuery(u, PROBE_DOMAIN));
         } catch {
           return false;
         }

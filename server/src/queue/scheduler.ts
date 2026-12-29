@@ -387,7 +387,9 @@ async function runOneJob(db: AppDb, job: JobRow, setsCache: Map<string, SampleSe
       noteJobFinished(target.hostGroup, e.stats);
     } else {
       const errMsg =
-        e instanceof Error && e.message.startsWith("Run aborted after ") ? e.message : sanitizeDnsError(e);
+        e instanceof Error && (e.message.startsWith("Run aborted after ") || e.message.startsWith("Run exceeded the "))
+          ? e.message
+          : sanitizeDnsError(e);
       await db
         .update(schema.testJobs)
         .set({
@@ -409,6 +411,20 @@ async function runOneJob(db: AppDb, job: JobRow, setsCache: Map<string, SampleSe
   }
 }
 
+let shutdownRequested = false;
+
+export function requestShutdown(): void {
+  shutdownRequested = true;
+}
+
+export async function waitForWorkersIdle(timeoutMs = 15_000): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  while (activeWorkers > 0 && Date.now() < deadline) {
+    await sleep(100);
+  }
+  return activeWorkers === 0;
+}
+
 export async function drainQueue(db: AppDb): Promise<{ processed: number; busy: boolean }> {
   const setsCache = new Map<string, SampleSet[]>();
   let processed = 0;
@@ -417,6 +433,7 @@ export async function drainQueue(db: AppDb): Promise<{ processed: number; busy: 
   // so workers do not exit while queued jobs are still waiting to run.
   const MAX_IDLE_WAIT_MS = 240_000;
   for (;;) {
+    if (shutdownRequested) break;
     await reapStaleJobs(db);
     if (getSampleBuildsInFlight() > 0) {
       if (idleWaitMs >= MAX_IDLE_WAIT_MS) break;
@@ -445,6 +462,7 @@ export async function drainQueue(db: AppDb): Promise<{ processed: number; busy: 
  * endpoints return immediately without hitting request timeouts.
  */
 export function ensureWorkersRunning(db: AppDb): { started: number; activeWorkers: number } {
+  shutdownRequested = false;
   let started = 0;
   while (activeWorkers < MAX_WORKERS) {
     activeWorkers++;

@@ -4,7 +4,7 @@ import type { ProtocolProbeResult } from "../../../shared/types";
 import type { ProviderDef } from "../data/catalog";
 import { DohError, dohQuery, MAX_DOH_RESPONSE_BYTES } from "./doh";
 import { ClientError } from "../security/ssrf";
-import { encodeQuery, parseResponse, QTYPE, type DnsAnswer } from "./wire";
+import { encodeQuery, hasRealA, parseResponse, PROBE_DOMAIN, QTYPE, type DnsAnswer } from "./wire";
 
 /**
  * Maps an internal error to a client-safe result-payload message: a useful
@@ -136,6 +136,9 @@ export async function framedDnsQuery(
     socket.on("end", () => {
       if (!settled) finish(new Error("Connection closed before complete DNS response"));
     });
+    socket.on("close", () => {
+      if (!settled) finish(new Error("Connection closed before complete DNS response"));
+    });
   });
 
   const latencyMs = Math.round((performance.now() - t0) * 10) / 10;
@@ -148,12 +151,11 @@ export async function framedDnsQuery(
  */
 export async function probeProviderProtocols(
   provider: ProviderDef,
-  domain = "iana.org",
+  domain = PROBE_DOMAIN,
   opts?: { protocols?: Array<"doh" | "dot" | "tcp53"> },
 ): Promise<ProtocolProbeResult[]> {
   const firstIp = provider.primaryIp;
   const want = (p: "doh" | "dot" | "tcp53") => !opts?.protocols || opts.protocols.includes(p);
-  const answerOk = (rcode: number, ips: string[]) => rcode === 0 && ips.length > 0;
 
   const probes: Array<Promise<ProtocolProbeResult>> = [];
 
@@ -164,7 +166,7 @@ export async function probeProviderProtocols(
         const t0 = performance.now();
         try {
           const ans = await dohQuery(provider.dohUrl, domain, "A", 4500);
-          const ok = answerOk(ans.rcode, ans.ips);
+          const ok = hasRealA(ans);
           return {
             protocol: "doh",
             target: provider.dohUrl,
@@ -202,14 +204,14 @@ export async function probeProviderProtocols(
         for (const host of [...new Set(candidates)]) {
           try {
             const { ans, latencyMs } = await framedDnsQuery("tls", host, 853, provider.dot, domain);
-            const ok = answerOk(ans.rcode, ans.ips);
+            const ok = hasRealA(ans);
             if (!ok) {
               lastErr = new Error(`Unexpected DNS answer (rcode ${ans.rcode})`);
               continue;
             }
             return {
               protocol: "dot",
-              target: `${provider.dot}:853`,
+              target: `${host}:853`,
               ok: true,
               latency_ms: latencyMs,
               rcode: ans.rcode,
@@ -233,13 +235,13 @@ export async function probeProviderProtocols(
     );
   }
 
-  // 3. Plain TCP DNS (port 53)
-  if (want("tcp53") && firstIp) {
+  // 3. Plain TCP DNS (port 53) — skip when the provider is explicitly encrypted-only.
+  if (want("tcp53") && firstIp && provider.supportsPlainDns !== false) {
     probes.push(
       (async (): Promise<ProtocolProbeResult> => {
         try {
           const { ans, latencyMs } = await framedDnsQuery("tcp", firstIp, 53, undefined, domain);
-          const ok = answerOk(ans.rcode, ans.ips);
+          const ok = hasRealA(ans);
           return {
             protocol: "tcp53",
             target: `${firstIp}:53`,

@@ -261,7 +261,8 @@ export class FastEngine {
             ? raw
             : new DohError(raw instanceof Error ? raw.message : String(raw), { kind: "network" });
 
-        if (isRateLimitSignal(e) || (isAmbiguousFailure(e) && this.pacer.onAmbiguousFailure())) {
+        const realRateLimit = isRateLimitSignal(e);
+        if (realRateLimit || (isAmbiguousFailure(e) && this.pacer.onAmbiguousFailure())) {
           if (throttleAttempts < 3) {
             throttleAttempts++;
             this.pacer.throttleRetries++;
@@ -273,8 +274,10 @@ export class FastEngine {
             await sleep(delay);
             continue;
           }
-          this.pacer.throttleEvents++;
-          this.pacer.unrecovered429++;
+          if (realRateLimit) {
+            this.pacer.throttleEvents++;
+            this.pacer.unrecovered429++;
+          }
           this.pacer.finalQueries++;
           throw e;
         }
@@ -359,7 +362,8 @@ export async function pooledDynamic<T, R>(
           pumpAgain = false;
           while (!aborted && next < total && inFlight < control.maxInFlight()) {
             await control.beforeDispatch();
-            if (aborted || next >= total || inFlight >= control.maxInFlight()) break;
+            // Token is already acquired; only abort if the pool stopped or drained.
+            if (aborted || next >= total) break;
             const i = next++;
             inFlight++;
             fn(items[i]!)
