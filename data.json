@@ -354,22 +354,6 @@
         "host_group": "dns4eu"
       },
       {
-        "key": "dns4eu-child-noads",
-        "label": "DNS4EU Child + AdBlock",
-        "group": "privacy",
-        "dohUrl": "https://child-noads.joindns4.eu/dns-query",
-        "ips": "86.54.11.11 · 86.54.11.211",
-        "primaryIp": "86.54.11.11",
-        "secondaryIp": "86.54.11.211",
-        "primaryIpv6": "2a13:1001::86:54:11:11",
-        "secondaryIpv6": "2a13:1001::86:54:11:211",
-        "dot": "child-noads.joindns4.eu",
-        "note": "EU-funded resolver (Whalebone). Full protection: malware/phishing, child-safety/adult content, and ads.",
-        "tier": null,
-        "scope": "Family",
-        "host_group": "dns4eu"
-      },
-      {
         "key": "dns4eu-noads",
         "label": "DNS4EU Protective + AdBlock",
         "group": "privacy",
