@@ -137,12 +137,14 @@ describe("Rate limiter hard cap (server)", () => {
 });
 
 describe("CSP", () => {
-  it("carries no stale Google Fonts allowances", () => {
+  it("carries no stale Google Fonts or broad connect/worker allowances", () => {
     const csp = SECURITY_HEADERS["content-security-policy"] ?? "";
     expect(csp).not.toContain("fonts.googleapis.com");
     expect(csp).not.toContain("fonts.gstatic.com");
+    expect(csp).not.toContain("worker-src");
     expect(csp).toContain("style-src 'self' 'unsafe-inline'");
-    expect(csp).toContain("font-src 'self' data:");
+    expect(csp).toContain("font-src 'self';");
+    expect(csp).toContain("connect-src 'self';");
   });
 });
 

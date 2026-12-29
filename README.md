@@ -2,7 +2,7 @@
 
 A standalone DNS-over-HTTPS (RFC 8484) benchmark and filter comparison tool that tests 45 public resolver endpoints (including all HaGeZi tiers via Control D, AdGuard, Cloudflare, CleanBrowsing, OpenDNS, Quad9, NextDNS, RethinkDNS, LibreDNS, CIRA Canadian Shield, DNS4EU, DNS.SB, Digitale Gesellschaft, and Google) scoring each group on its own v5 track: privacy, family (adult-content), threat, and unfiltered (performance/correctness).
 
-**Live site:** https://error7.github.io/DNS-test/ — a static GitHub Pages build (root `index.html` + `assets/`) refreshed by a daily GitHub Actions snapshot. Each catalog provider lists its published plain-DNS IPv4 and IPv6 addresses (primary and secondary each; Control D details per docs.controld.com free-DNS) in the resolver details and comparison views. Catalog tests run only via that daily GitHub workflow — the site and local server view the published results (leaderboard, compare, history/trends, samples, methodology) with no Run Now / Run All controls.
+**Live site:** https://error7.github.io/DNS-test/ — a static GitHub Pages build (root `index.html` + `assets/`) refreshed by a daily GitHub Actions snapshot. Catalog providers list their published plain-DNS IPv4 and IPv6 addresses (primary and secondary where published; DoH/DoT-only or single-server encrypted-only resolvers omit unpublished IPs; Control D details per docs.controld.com free-DNS) in the resolver details and comparison views. Catalog tests run only via that daily GitHub workflow — the site and local server view the published results (leaderboard, compare, history/trends, samples, methodology) with no Run Now / Run All controls.
 
 ## Quick Start
 
@@ -20,12 +20,12 @@ Or with Docker:
 docker compose up --build
 ```
 
-Open `http://localhost:3000`. On first run, the server automatically creates `app.db`, applies all Drizzle SQL migrations in `drizzle/`, and seeds initial benchmark results from `data.json`.
+Open `http://localhost:3000`. On first run, the server automatically creates `app.db`, applies all Drizzle SQL migrations in `drizzle/`, and seeds initial benchmark results (with sample previews served from `data.json` until a local snapshot runs).
 
 ### Scripts
 
 - `bun run dev` — Build the client and run the server in watch mode
-- `bun run start` — Start the production server on `PORT` (default `3000`)
+- `bun run start` — Start the built production server (`server/dist/index.js`) on `PORT` (default `3000`)
 - `bun run build` — Build both client (`client/dist/`) and server (`server/dist/`)
 - `bun run build:client -- --pages` — Build client and sync static snapshot to root `index.html` + `assets/` for GitHub Pages
 - `bun run typecheck` — Typecheck both server and client TypeScript projects
@@ -35,9 +35,9 @@ Open `http://localhost:3000`. On first run, the server automatically creates `ap
 
 - **Daily Snapshot Runner**: Tests run via `.github/workflows/refresh-benchmark.yml`, which executes the server-side RFC 8484 DoH runner (HTTP/2 fallback via `node:http2` for Quad9) and publishes `data.json`. Primary daily runs are triggered at `11:00 UTC` by the optional Cloudflare Cron Worker in `workers/benchmark-trigger/` (`workflow_dispatch`); GitHub's built-in `19:17 UTC` schedule acts as a fallback and skips unless the latest snapshot in `data.json` is at least 40 hours old. The web UI has no run controls.
 - **Sortable Leaderboard & HaGeZi Tier Escalation**: One section per scoring group (Privacy, Family, Threat Blocking, Unfiltered); click any column to sort by Score, Ads %, Trackers %, Malware %, Latency, or timestamp, plus a dedicated Light → Normal → Pro → Pro++ → Ultimate → TIF escalation matrix. Scores rank within a group only — they are not comparable across groups.
-- **Historical Trends, Comparison & Per-Domain Diff**: Interactive SVG trend charts per provider, side-by-side multi-run comparison, per-domain diffs, and shareable URL query state (`?tab=`, `?q=`, `?group=`, `?compare=`, `?run=`).
+- **Historical Trends, Comparison & Per-Domain Diff**: Interactive SVG trend charts per provider, side-by-side multi-run comparison, per-domain diffs, and shareable URL query state (`?tab=`, `?q=`, `?group=`, `?compare=`, `?vs=`, `?run=`).
 - **Static Viewer**: Leaderboard, compare, history & trends, sample sets, and methodology over the published snapshot.
-- **30-Day Retention**: Historical runs drop off after 30 days — the snapshot pipeline prunes older runs from the database and `data.json`, and history/trends show only the last 30 days. Safeguard: each provider's newest run is always kept, so a stalled daily pipeline never empties the leaderboard. Locally saved runs in your browser are never pruned.
+- **30-Day Retention**: Historical runs drop off after 30 days — the snapshot pipeline prunes older runs from the database and `data.json`, and history/trends show only the last 30 days. Safeguard: each active catalog provider's newest run is always kept, so a stalled daily pipeline never empties the leaderboard. Locally saved runs in your browser are never pruned.
 
 ## Scoring (v5 — per-group tracks)
 
@@ -91,7 +91,8 @@ authoritative implementation is `shared/scoring.ts`; this section mirrors it.
   band (A+ ≥93, B+ ≥78, C+ ≥63, D+ ≥48). Display derives band/grade/color
   from the score, never from a stored band.
 - **Feeds:** ads/trackers from curated lists + d3ward/toolz +
-  WindowsSpyBlocker; adult from HaGeZi NSFW; phishing from
+  WindowsSpyBlocker + Firebog AdGuard + Firebog EasyPrivacy + Peter Lowe's
+  (pgl.yoyo) + StevenBlack + OISD Small; adult from HaGeZi NSFW; phishing from
   Phishing.Database, OpenPhish and the URLhaus mirror — **repartitioned**
   out of the pre-v5 combined malware sample into its own category; malware
   from CERT.PL + Blocklist Project (malware/C2 only from v5); NRD from

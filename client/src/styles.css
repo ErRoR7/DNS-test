@@ -242,18 +242,6 @@ select:focus-visible {
   border-color: var(--dim);
 }
 
-.btn-primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--btn-primary-text);
-  font-weight: 600;
-}
-
-.btn-primary:hover:not(:disabled) {
-  background: var(--btn-primary-hover);
-  border-color: var(--btn-primary-hover);
-}
-
 .btn-sm {
   min-height: 28px;
   padding: 4px 10px;
@@ -583,8 +571,7 @@ select:focus-visible {
   min-width: 0;
 }
 
-.score-top-row,
-.score-inline {
+.score-top-row {
   display: inline-flex;
   align-items: center;
   flex-wrap: nowrap;
@@ -657,18 +644,6 @@ select:focus-visible {
 }
 
 /* Grids */
-.cards-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
-  gap: 14px;
-}
-
-@media (max-width: 520px) {
-  .cards-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
 .stats-grid-4 {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -679,57 +654,6 @@ select:focus-visible {
   .stats-grid-4 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-}
-
-.form-grid {
-  display: grid;
-  grid-template-columns: 1fr 2fr auto auto;
-  gap: 10px;
-  align-items: end;
-}
-
-@media (max-width: 760px) {
-  .form-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-.field-label {
-  display: block;
-  font-size: 12px;
-  color: var(--dim);
-  margin-bottom: 4px;
-}
-
-/* Queue list */
-.queue-list {
-  list-style: none;
-  margin: 10px 0 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.queue-item {
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 10px 12px;
-}
-
-.queue-item-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.queue-item-time {
-  margin-left: auto;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--dim);
 }
 
 /* Domain tags */
@@ -1355,13 +1279,6 @@ label.btn:focus-within {
     grid-column: 2;
     white-space: normal !important;
   }
-  .leaderboard-table .lb-action {
-    grid-column: 1 / -1;
-    padding-top: 4px;
-  }
-  .leaderboard-table .lb-action .btn {
-    width: 100%;
-  }
 }
 
 /* Historical trends interactive hover tooltip */
@@ -1545,8 +1462,8 @@ label.btn:focus-within {
 
 .modal-header-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  grid-template-areas: "title actions close";
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "title close";
   align-items: start;
   gap: 12px;
 }
@@ -1563,14 +1480,6 @@ label.btn:focus-within {
   letter-spacing: -0.02em;
   line-height: 1.25;
   overflow-wrap: anywhere;
-}
-
-.modal-actions {
-  grid-area: actions;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
 }
 
 .modal-close {
@@ -1695,8 +1604,6 @@ label.btn:focus-within {
     margin: 0 auto 2px;
   }
   .modal-header-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "title close";
     gap: 10px;
   }
   .modal-title {
@@ -1707,15 +1614,6 @@ label.btn:focus-within {
     height: 38px;
     min-height: 38px;
     font-size: 20px;
-  }
-  .modal-actions {
-    width: 100%;
-    gap: 8px;
-  }
-  .modal-actions .btn {
-    flex: 1 1 0;
-    min-height: 40px;
-    font-size: 13px;
   }
   .modal-body {
     padding: 14px 14px max(24px, env(safe-area-inset-bottom));
@@ -1930,24 +1828,7 @@ label.btn:focus-within {
   }
 }
 
-/* Batch run groups (Custom & Batch tab), untested rows & modal live progress */
-.batch-groups-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 10px;
-}
-
-.batch-group-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--bg-elevated);
-}
-
+/* Untested rows & leaderboard group headers */
 .untested-row {
   display: flex;
   align-items: center;
@@ -1967,28 +1848,11 @@ label.btn:focus-within {
   gap: 8px;
 }
 
-.modal-job-banner {
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
-  border: 1px solid rgba(245, 158, 11, 0.45);
-  background: var(--amber-dim);
-  color: var(--banner-amber-text);
-  font-size: 12px;
-}
-
-.modal-job-banner.is-failed {
-  border-color: rgba(239, 68, 68, 0.5);
-  background: var(--red-dim);
-  color: var(--banner-red-text);
-}
-
 @media (max-width: 520px) {
-  .batch-group-card,
   .untested-row {
     flex-direction: column;
     align-items: stretch;
   }
-  .batch-group-card .btn,
   .untested-row .btn {
     width: 100%;
   }

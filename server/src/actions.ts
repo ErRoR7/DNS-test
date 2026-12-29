@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, inArray } from "drizzle-orm";
 import { z } from "zod";
 import {
   customProviderSchema,
@@ -12,7 +12,7 @@ import {
   type Run,
   type RunDetail,
 } from "../../shared/types";
-import type { AppDb } from "./db";
+import { readSnapshotSamples, type AppDb } from "./db";
 import * as schema from "./schema";
 import { BASELINE, BASELINE_DATE, CATALOG, scopeForKey } from "./data/catalog";
 import { PROBE_DOMAIN } from "../../shared/dnsWire";
@@ -37,12 +37,20 @@ import { bandFor, computeScore, groupTrackFor, SCORING_VERSION } from "./scoring
 import { pruneRunsToRetention } from "../../shared/retention";
 import { ClientError, csvCell, normalizeDomain, resolveSafeDohUrl } from "./security/ssrf";
 
+/**
+ * Explicit column projection for listRuns / exportRuns: omits the large
+ * `detailJson` blob (tens of KB per run) so listing/exporting never loads
+ * unused per-domain JSON payloads into memory.
+ */
+const { detailJson: _omitDetailJson, ...RUN_SUMMARY_COLUMNS } = getTableColumns(schema.testRuns);
+type RunSummaryRow = Omit<RunRow, "detailJson">;
+
 function parseScoreFlags(raw: string | null): string[] | null {
   if (!raw) return null;
   try { const v = JSON.parse(raw); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : null; } catch { return null; }
 }
 
-function runToApi(r: RunRow): Run {
+function runToApi(r: RunSummaryRow): Run {
   return {
     id: r.id,
     provider_key: r.providerKey,
@@ -193,10 +201,23 @@ export const Actions = {
       if (cached.length > 0) {
         return { samples: formatSampleInfo(cached), sample_set_id: sampleSetId(cached), note: null };
       }
+      const snap = readSnapshotSamples()?.getSampleInfo;
+      const parsed = snap ? z.object({
+        samples: z.array(sampleInfoSchema),
+        sample_set_id: z.string(),
+        note: z.string().nullable().optional(),
+      }).safeParse(snap) : null;
+      if (parsed?.success && parsed.data.samples.some((s) => s.valid_domains > 0)) {
+        return {
+          samples: parsed.data.samples,
+          sample_set_id: parsed.data.sample_set_id,
+          note: parsed.data.note ?? null,
+        };
+      }
       return {
         samples: formatSampleInfo([]),
         sample_set_id: "",
-        note: "No sample snapshot built yet — click Refresh samples or start a test to build one from live feeds.",
+        note: "No sample snapshot built yet — run `bun run server/src/cli/snapshot.ts` to build one from live feeds.",
       };
     },
   }),
@@ -209,6 +230,16 @@ export const Actions = {
     }),
     async handler(db) {
       const sets = await getCachedSamples(db);
+      if (sets.length === 0) {
+        const snap = readSnapshotSamples()?.getSampleDomains;
+        const parsed = snap ? z.object({
+          sample_set_id: z.string(),
+          categories: z.array(sampleDomainCategorySchema),
+        }).safeParse(snap) : null;
+        if (parsed?.success && parsed.data.categories.length > 0) {
+          return parsed.data;
+        }
+      }
       const byCat = new Map(sets.map((s) => [s.category, s]));
       const categories = EXPECTED_CATEGORIES.map((cat) => {
         const s = byCat.get(cat);
@@ -345,7 +376,7 @@ export const Actions = {
       // applying the caller's limit, so a provider with an older newest run is
       // never evicted by the row cap.
       const rows = await db
-        .select()
+        .select(RUN_SUMMARY_COLUMNS)
         .from(schema.testRuns)
         .orderBy(desc(schema.testRuns.createdAt), desc(schema.testRuns.id));
       const retained = pruneRunsToRetention(rows.map(runToApi), Date.now());
@@ -431,7 +462,7 @@ export const Actions = {
     response: z.object({ json: z.string(), csv: z.string(), count: z.number() }),
     async handler(db) {
       const rows = await db
-        .select()
+        .select(RUN_SUMMARY_COLUMNS)
         .from(schema.testRuns)
         .orderBy(desc(schema.testRuns.createdAt), desc(schema.testRuns.id));
       const api = pruneRunsToRetention(rows.map(runToApi), Date.now()).slice(0, 1000);
@@ -648,5 +679,3 @@ export const Actions = {
 };
 
 export type ActionName = keyof typeof Actions;
-export type ActionRequest<K extends ActionName> = z.input<(typeof Actions)[K]["request"]>;
-export type ActionResponse<K extends ActionName> = z.output<(typeof Actions)[K]["response"]>;

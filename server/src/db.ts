@@ -27,6 +27,29 @@ function resolveRepoPath(rel: string): string {
   return resolve(REPO_ROOT, rel);
 }
 
+/**
+ * Read-only sample metadata/domain preview from published `data.json` for fresh
+ * local servers whose DB has not yet run `snapshot.ts`. Never inserted into
+ * `sample_snapshots` so `refreshSampleSets` cannot carry a capped 60-domain
+ * export as a full validated set.
+ */
+export function readSnapshotSamples(): {
+  getSampleInfo?: { samples?: unknown[]; sample_set_id?: string; note?: string | null };
+  getSampleDomains?: { sample_set_id?: string; categories?: unknown[] };
+} | null {
+  const snapshotPath = resolveRepoPath("data.json");
+  if (!existsSync(snapshotPath)) return null;
+  try {
+    const raw = JSON.parse(readFileSync(snapshotPath, "utf8")) as {
+      getSampleInfo?: { samples?: unknown[]; sample_set_id?: string; note?: string | null };
+      getSampleDomains?: { sample_set_id?: string; categories?: unknown[] };
+    };
+    return { getSampleInfo: raw.getSampleInfo, getSampleDomains: raw.getSampleDomains };
+  } catch {
+    return null;
+  }
+}
+
 export function initDatabase(dbPath = process.env.DNS_TEST_DB ?? resolve(process.cwd(), "app.db")): AppContext {
   const sqlite = new Database(dbPath, { create: true });
   sqlite.exec("PRAGMA journal_mode = WAL;");

@@ -124,14 +124,6 @@ async function staticFallback<K extends SharedActionName>(
       const merged = [...getLocalRuns(), ...snapshotRuns];
       return diffLocalRuns(a.runA, a.runB, merged) as ActionMap[K]["res"];
     }
-    case "probeProtocols":
-      throw new Error(
-        "Raw TCP/53 and DoT/853 socket probes require the local server (`bun run start`).",
-      );
-    case "refreshSamples":
-      throw new Error(
-        "Refreshing live phishing/NRD feeds happens in the daily GitHub snapshot workflow.",
-      );
     default:
       throw originalError;
   }

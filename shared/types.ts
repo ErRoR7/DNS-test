@@ -103,27 +103,6 @@ export const sampleInfoSchema = z.object({
 
 export type SampleInfo = z.infer<typeof sampleInfoSchema>;
 
-export const jobSchema = z.object({
-  id: z.number(),
-  provider_key: z.string(),
-  label: z.string(),
-  status: z.string(),
-  kind: z.string(),
-  phase: z.string(),
-  queries_done: z.number(),
-  queries_total: z.number(),
-  run_id: z.number().nullable(),
-  error: z.string().nullable(),
-  runner_config_version: z.string(),
-  throttle_retries: z.number(),
-  sample_set_id: z.string(),
-  created_at: z.string(),
-  started_at: z.string().nullable(),
-  finished_at: z.string().nullable(),
-});
-
-export type Job = z.infer<typeof jobSchema>;
-
 export const detailEntrySchema = z.object({
   domain: z.string(),
   status: z.string(),

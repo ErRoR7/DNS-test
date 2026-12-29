@@ -141,6 +141,7 @@ async function main(): Promise<number> {
       categories: capSampleDomainsForExport(sampleDomainsRaw.categories),
     };
     const nowMs = Date.now();
+    const catalogKeys = new Set(catalog.providers.map((p) => p.key));
     const rawRuns = await Actions.listRuns.handler(db, { limit: 2000 });
     const allDbRuns = await db
       .select({
@@ -154,18 +155,18 @@ async function main(): Promise<number> {
       provider_key: r.provider_key,
       created_at: r.created_at.toISOString(),
     }));
-    const retainedDbRows = pruneRunsToRetention(dbRetainable, nowMs);
+    const retainedDbRows = pruneRunsToRetention(dbRetainable, nowMs, catalogKeys);
 
     // 30-day retention: historical runs drop off after 30 days; only the
-    // last 30 days are published. Safeguard: newest run per provider is
-    // always kept so a stalled pipeline never empties the leaderboard.
-    const prunedRuns = pruneRunsToRetention(rawRuns.runs, nowMs);
+    // last 30 days are published. Safeguard: newest run per active catalog
+    // provider is always kept so a stalled pipeline never empties the
+    // leaderboard, while retired providers age out naturally after 30 days.
+    const prunedRuns = pruneRunsToRetention(rawRuns.runs, nowMs, catalogKeys);
     console.log(
       `[snapshot] Retention (${RETENTION_DAYS}d): kept ${prunedRuns.length}/${rawRuns.runs.length} exported (${retainedDbRows.length}/${allDbRuns.length} DB rows)`,
     );
     const listRuns = { ...rawRuns, runs: prunedRuns };
 
-    const catalogKeys = new Set(catalog.providers.map((p) => p.key));
     const completedToday = countCompletedProviders(listRuns.runs, samples.sample_set_id, catalogKeys);
     const gate = evaluateSnapshotGate(completedToday, catalog.providers.length);
     console.log(

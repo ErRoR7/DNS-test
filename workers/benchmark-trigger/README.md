@@ -27,11 +27,12 @@ npx wrangler deploy
 2. **Edit code**, paste the contents of `index.js`, and **Deploy**.
 3. **Settings → Variables and Secrets → Add** (type: **Secret**): `GITHUB_TOKEN` = your fine-grained token.
 4. **Settings → Trigger Events → Add Cron Trigger**: `0 11 * * *`.
+5. **Settings → Domains & Routes**: disable the `workers.dev` route so the Worker is only reachable via its Cron Trigger.
 
 ### 3. Verify
 - Test locally with `npx wrangler dev --test-scheduled` and curl `/cdn-cgi/local/scheduled`, or inspect live runs under **Cloudflare → Workers & Pages → `dns-test-benchmark-trigger` → Settings → Trigger Events → View events**.
 - Confirm a new `workflow_dispatch` run appears under **GitHub → Actions → Refresh DNS Benchmark Snapshot**.
-- Public HTTP requests to the Worker URL intentionally return `405 Method Not Allowed` so it cannot be triggered externally.
+- `wrangler.toml` sets `workers_dev = false` to disable the public HTTP route; as defense-in-depth if an HTTP route is ever enabled, the `fetch` handler rejects all requests with `405 Method Not Allowed`.
 
 ## Adjusting the fallback threshold
 Change `FALLBACK_MAX_AGE_HOURS` in `.github/workflows/refresh-benchmark.yml` (default `40` hours).

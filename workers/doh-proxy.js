@@ -134,15 +134,31 @@ function jsonError(status, error, extraHeaders = {}) {
   });
 }
 
-/** Reads a body stream with a hard cap; returns null when the cap is exceeded. */
-export async function readCapped(body, maxBytes) {
+export class BodyTimeoutError extends Error {
+  constructor() {
+    super("Request body read timed out");
+    this.name = "BodyTimeoutError";
+  }
+}
+
+/** Reads a body stream with a hard cap (and optional read timeout); returns null when the cap is exceeded. */
+export async function readCapped(body, maxBytes, timeoutMs) {
   if (!body) return new Uint8Array(0);
   const reader = body.getReader();
   const chunks = [];
   let total = 0;
+  let timedOut = false;
+  let timer;
+  if (typeof timeoutMs === "number" && timeoutMs > 0) {
+    timer = setTimeout(() => {
+      timedOut = true;
+      reader.cancel(new BodyTimeoutError()).catch(() => {});
+    }, timeoutMs);
+  }
   try {
     for (;;) {
       const { value, done } = await reader.read();
+      if (timedOut) throw new BodyTimeoutError();
       if (done) break;
       if (!value) continue;
       total += value.byteLength;
@@ -154,7 +170,11 @@ export async function readCapped(body, maxBytes) {
       }
       chunks.push(value);
     }
+  } catch (err) {
+    if (timedOut || err instanceof BodyTimeoutError) throw new BodyTimeoutError();
+    throw err;
   } finally {
+    clearTimeout(timer);
     reader.releaseLock();
   }
   const out = new Uint8Array(total);
@@ -238,18 +258,13 @@ export default {
       if (Number.isFinite(declared) && declared > MAX_REQUEST_BYTES) {
         return jsonError(413, "Request body too large");
       }
-      let bodyTimer;
       try {
-        body = await Promise.race([
-          readCapped(request.body, MAX_REQUEST_BYTES),
-          new Promise((_, reject) => {
-            bodyTimer = setTimeout(() => reject(new Error("body timeout")), REQUEST_BODY_TIMEOUT_MS);
-          }),
-        ]);
-      } catch {
-        return jsonError(408, "Request body read timed out");
-      } finally {
-        clearTimeout(bodyTimer);
+        body = await readCapped(request.body, MAX_REQUEST_BYTES, REQUEST_BODY_TIMEOUT_MS);
+      } catch (err) {
+        if (err instanceof BodyTimeoutError) {
+          return jsonError(408, "Request body read timed out");
+        }
+        return jsonError(400, "Failed to read request body");
       }
       if (body === null) return jsonError(413, "Request body too large");
     }

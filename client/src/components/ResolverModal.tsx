@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { hasRealValue } from "../../../shared/providerIps";
 import type { Provider, Run } from "../../../shared/types";
 import {
   adultCounts,
@@ -32,12 +33,27 @@ interface ResolverModalProps {
 
 function CopyButton({ value, label }: { value: string; label: string }) {
   const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  const markCopied = () => {
+    setCopied(true);
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => {
+      copyTimerRef.current = null;
+      setCopied(false);
+    }, 1800);
+  };
 
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(value);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
+      markCopied();
     } catch {
       const ta = document.createElement("textarea");
       ta.value = value;
@@ -47,8 +63,7 @@ function CopyButton({ value, label }: { value: string; label: string }) {
       ta.select();
       try {
         document.execCommand("copy");
-        setCopied(true);
-        window.setTimeout(() => setCopied(false), 1800);
+        markCopied();
       } catch {
         // ignore clipboard error in restricted environments
       }
@@ -137,10 +152,6 @@ export function ResolverModal({
     provider?.scope ?? latestRun.scope,
     provider?.group ?? (latestRun.is_custom ? "custom" : latestRun.group_name),
   );
-  const hasRealValue = (v: string) => {
-    const t = v.trim();
-    return t.length > 0 && t !== "—" && t !== "-" && t.toLowerCase() !== "n/a";
-  };
   const endpoints = [
     { label: "DoH URL", value: dohUrl },
     { label: "DoT hostname", value: dotHost },

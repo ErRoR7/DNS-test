@@ -552,7 +552,9 @@ export function LeaderboardView({
             { key: "family", label: "Family" },
             { key: "threats", label: "Threats Only" },
             { key: "unfiltered", label: "Unfiltered" },
-            { key: "custom", label: "Custom" },
+            ...(leaderboard.some((r) => r.is_custom) || groupFilter === "custom"
+              ? [{ key: "custom", label: "Custom" }]
+              : []),
           ].map((g) => (
             <button
               key={g.key}

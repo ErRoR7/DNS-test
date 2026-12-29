@@ -245,13 +245,6 @@ export async function assertSafeDohUrl(rawUrl: string, resolveFn?: ResolveFn): P
   await resolveSafeDohUrl(rawUrl, resolveFn);
 }
 
-/** Simple stable hash for the enqueue dedupe key. */
-export function hashString(s: string): string {
-  let h = 5381;
-  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
-  return (h >>> 0).toString(36);
-}
-
 const DOMAIN_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
 /** RFC 1035 validation + punycode normalization for custom test domains. */
@@ -265,18 +258,6 @@ export function normalizeDomain(raw: string): string | null {
   const tld = labels[labels.length - 1] ?? "";
   if (!/^[a-z]{2,}$|^xn--[a-z0-9-]{2,}$/.test(tld)) return null;
   return ascii;
-}
-
-export function normalizeDomainList(raw: string[]): string[] {
-  const out: string[] = [];
-  for (const d of raw) {
-    const n = normalizeDomain(d);
-    if (n === null) {
-      throw new ClientError(`Invalid domain: ${d} — domains must be valid RFC 1035 hostnames (max 253 chars).`);
-    }
-    if (!out.includes(n)) out.push(n);
-  }
-  return out;
 }
 
 /** CSV formula-injection guard. */

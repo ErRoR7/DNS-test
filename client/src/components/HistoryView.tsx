@@ -63,7 +63,6 @@ interface RunBatch {
   eras: string[];
   sampleSetIds: string[];
   hasBrowser: boolean;
-  hasServer: boolean;
 }
 
 function fmtBatchRange(oldestIso: string, newestIso: string): string {
@@ -123,7 +122,6 @@ function buildRunBatches(runs: Run[]): RunBatch[] {
       eras: [...new Set(cluster.runs.map(scoringEra))],
       sampleSetIds: [...new Set(cluster.runs.map((r) => r.sample_set_id).filter(Boolean))],
       hasBrowser: cluster.runs.some((r) => r.runner_config_version === "browser"),
-      hasServer: cluster.runs.some((r) => !r.is_baseline && r.runner_config_version !== "browser"),
     };
   });
 }

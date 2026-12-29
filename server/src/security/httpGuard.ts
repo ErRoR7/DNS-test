@@ -27,18 +27,16 @@ export const SECURITY_HEADERS: Record<string, string> = {
   "referrer-policy": "no-referrer",
   "cross-origin-opener-policy": "same-origin",
   "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=()",
-  // connect-src https: is required for in-browser DoH lookups to arbitrary
-  // public resolvers / the optional CORS proxy. Fonts are self-hosted/system
-  // only — no Google Fonts allowances.
+  // Matches client/index.html CSP: the UI only talks to same-origin API routes
+  // or static ./data.json, and uses system font stacks only.
   "content-security-policy": [
     "default-src 'self'",
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
-    "font-src 'self' data:",
+    "font-src 'self'",
     "img-src 'self' data:",
-    "connect-src 'self' https: http://localhost:* http://127.0.0.1:*",
+    "connect-src 'self'",
     "manifest-src 'self'",
-    "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",
     "frame-ancestors 'none'",
@@ -85,7 +83,7 @@ export function checkPostCsrf(req: Request): string | null {
       const reqUrl = new URL(req.url);
       const fwdProto = req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
       const effectiveProto = fwdProto === "https" || fwdProto === "http" ? `${fwdProto}:` : reqUrl.protocol;
-      const expectedOrigin = `${effectiveProto}//${reqUrl.host}`;
+      const expectedOrigin = new URL(`${effectiveProto}//${reqUrl.host}`).origin;
       if (originUrl.origin !== expectedOrigin) return "Origin mismatch — cross-origin POST rejected.";
     } catch {
       return "Invalid Origin header.";

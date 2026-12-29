@@ -430,12 +430,6 @@ export function fmtTime(iso: string): string {
   return d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
-export function fmtElapsed(startedAt: string | null, now: number): string {
-  if (!startedAt) return "0:00";
-  const s = Math.max(0, Math.floor((now - new Date(startedAt).getTime()) / 1000));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-}
-
 export function latencyBand(ms: number | null): { label: string; color: string } | null {
   if (ms === null) return null;
   if (ms <= 75) return { label: "Fast", color: "var(--accent)" };
@@ -581,6 +575,11 @@ export const SOURCE_LABELS: Record<string, string> = {
   "hagezi-nsfw": "HaGeZi NSFW",
   d3ward: "d3ward toolz",
   windowsspyblocker: "WindowsSpyBlocker",
+  "firebog-adguard": "Firebog — AdGuard",
+  "firebog-easyprivacy": "Firebog — EasyPrivacy",
+  "pgl-yoyo": "Peter Lowe's (pgl.yoyo)",
+  stevenblack: "StevenBlack",
+  "oisd-small": "OISD Small",
   curated: "Curated list",
 };
 

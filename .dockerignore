@@ -2,7 +2,13 @@ node_modules/
 .git/
 client/dist/
 server/dist/
-assets/
+/assets/
+/index.html
+/manifest.webmanifest
+/*.png
+/*.ico
+/DATA-PLAN.md
+/workers/
 app.db*
 *.tsbuildinfo*
 .bun-cache/

@@ -229,4 +229,50 @@ describe("review fixes: providerIps, retention, correctness zones, catalog", () 
     );
     expect(count).toBe(2);
   });
+
+  test("pruneRunsToRetention with safeguardKeys lets retired providers age out while keeping active ones", () => {
+    const now = Date.parse("2026-12-29T00:00:00Z");
+    const runs = [
+      { provider_key: "active-stale", created_at: "2026-10-01T00:00:00Z" },
+      { provider_key: "retired-stale", created_at: "2026-10-01T00:00:00Z" },
+      { provider_key: "retired-recent", created_at: "2026-12-20T00:00:00Z" },
+    ];
+    const pruned = pruneRunsToRetention(runs, now, new Set(["active-stale"]));
+    expect(pruned.map((r) => r.provider_key)).toEqual(["active-stale", "retired-recent"]);
+  });
+
+  test("checkPostCsrf normalizes default :443 port under X-Forwarded-Proto: https", () => {
+    const prev = process.env.DNS_TEST_TRUST_PROXY;
+    process.env.DNS_TEST_TRUST_PROXY = "1";
+    try {
+      const req = new Request("http://example.com:443/api/actions/listRuns", {
+        method: "POST",
+        headers: {
+          origin: "https://example.com",
+          "x-forwarded-proto": "https",
+          "content-type": "application/json",
+        },
+        body: "{}",
+      });
+      expect(checkPostCsrf(req)).toBeNull();
+    } finally {
+      if (prev === undefined) delete process.env.DNS_TEST_TRUST_PROXY;
+      else process.env.DNS_TEST_TRUST_PROXY = prev;
+    }
+  });
+
+  test("doh-proxy readCapped rejects with BodyTimeoutError and cancels stalled stream", async () => {
+    const { readCapped, BodyTimeoutError } = await import("../../../workers/doh-proxy.js");
+    let cancelled = false;
+    const stalled = new ReadableStream<Uint8Array>({
+      pull() {
+        return new Promise(() => {});
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    await expect(readCapped(stalled, 1024, 30)).rejects.toBeInstanceOf(BodyTimeoutError);
+    expect(cancelled).toBe(true);
+  });
 });

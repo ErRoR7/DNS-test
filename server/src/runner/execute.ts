@@ -57,10 +57,6 @@ export interface RunProgress {
 
 let activeRunExecutions = 0;
 
-export function getActiveRunExecutions(): number {
-  return activeRunExecutions;
-}
-
 const JOB_WALL_CLOCK_MS = 4 * 60 * 1000;
 const JOB_WALL_CLOCK_FAST_MS = 8 * 60 * 1000;
 

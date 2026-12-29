@@ -60,7 +60,7 @@ export const CATALOG: ProviderDef[] = [
   { key: "dns4eu", label: "DNS4EU Protective", group: "threats", scope: "Security-Only", dohUrl: "https://protective.joindns4.eu/dns-query", primaryIp: "86.54.11.1", secondaryIp: "86.54.11.201", primaryIpv6: "2a13:1001::86:54:11:1", secondaryIpv6: "2a13:1001::86:54:11:201", dot: "protective.joindns4.eu", note: "EU-funded resolver (Whalebone). Protective variant blocks malware/phishing only; blocked pages land on 51.15.69.11.", hostGroup: "dns4eu" },
   { key: "cloudflare", label: "Cloudflare (unfiltered)", group: "unfiltered", scope: "Control", dohUrl: "https://cloudflare-dns.com/dns-query", primaryIp: "1.1.1.1", secondaryIp: "1.0.0.1", primaryIpv6: "2606:4700:4700::1111", secondaryIpv6: "2606:4700:4700::1001", dot: "cloudflare-dns.com", note: "Control resolver — no filtering. US company; query logs deleted within 24h per its privacy policy.", hostGroup: "cloudflare" },
   { key: "google", label: "Google Public DNS", group: "unfiltered", scope: "Control", dohUrl: "https://dns.google/dns-query", primaryIp: "8.8.8.8", secondaryIp: "8.8.4.4", primaryIpv6: "2001:4860:4860::8888", secondaryIpv6: "2001:4860:4860::8844", dot: "dns.google", note: "Control resolver — no filtering. US; temporary logs ~24–48h, permanent logs anonymized per Google.", hostGroup: "google" },
-  { key: "quad9-unfiltered", label: "Quad9 Unfiltered", group: "unfiltered", scope: "Control", dohUrl: "https://dns10.quad9.net/dns-query", primaryIp: "9.9.9.10", secondaryIp: "149.112.112.10", primaryIpv6: "2620:fe::10", secondaryIpv6: "2620:fe::fe:10", dot: "dns10.quad9.net", note: "Quad9 with no threat filtering (still DNSSEC-validating). Same HTTP/2 caveat as Quad9.", hostGroup: "quad9" },
+  { key: "quad9-unfiltered", label: "Quad9 Unfiltered", group: "unfiltered", scope: "Control", dohUrl: "https://dns10.quad9.net/dns-query", primaryIp: "9.9.9.10", secondaryIp: "149.112.112.10", primaryIpv6: "2620:fe::10", secondaryIpv6: "2620:fe::fe:10", dot: "dns10.quad9.net", note: "Quad9 with no threat filtering (still DNSSEC-validating; Swiss non-profit, no IP logging).", hostGroup: "quad9" },
   { key: "nextdns-unfiltered", label: "NextDNS (unfiltered)", group: "unfiltered", scope: "Control", dohUrl: "https://dns.nextdns.io/dns-query", primaryIp: "45.90.28.0", secondaryIp: "45.90.30.0", primaryIpv6: "2a07:a8c0::", secondaryIpv6: "2a07:a8c1::", dot: "dns.nextdns.io", note: "Unconfigured public NextDNS anycast endpoint (no profile ID): unfiltered, DNSSEC-validating, no free-tier query cap.", hostGroup: "nextdns" },
   { key: "adguard-unfiltered", label: "AdGuard Unfiltered", group: "unfiltered", scope: "Control", dohUrl: "https://unfiltered.adguard-dns.com/dns-query", primaryIp: "94.140.14.140", secondaryIp: "94.140.14.141", primaryIpv6: "2a10:50c0::1:ff", secondaryIpv6: "2a10:50c0::2:ff", dot: "unfiltered.adguard-dns.com", note: "AdGuard DNS Non-filtering server — no blocking or safe search. Cyprus.", hostGroup: "adguard" },
   { key: "controld-p0", label: "Control D — Unfiltered (p0)", group: "unfiltered", scope: "Control", dohUrl: "https://freedns.controld.com/p0", primaryIp: "76.76.2.0", secondaryIp: "76.76.10.0", primaryIpv6: "2606:1a40::0", secondaryIpv6: "2606:1a40:1::0", dot: "p0.freedns.controld.com", note: "Free preset: no filtering at all — Control D as a plain resolver. Canada (Windscribe).", hostGroup: "controld" },
@@ -71,21 +71,6 @@ export const CATALOG: ProviderDef[] = [
   { key: "digitale-gesellschaft", label: "Digitale Gesellschaft", group: "unfiltered", scope: "Control", dohUrl: "https://dns.digitale-gesellschaft.ch/dns-query", primaryIp: "185.95.218.42", secondaryIp: "185.95.218.43", primaryIpv6: "2a05:fc84::42", secondaryIpv6: "2a05:fc84::43", dot: "dns.digitale-gesellschaft.ch", note: "Swiss non-profit civil-society resolver: encrypted-only, no logs, DNSSEC-validating, unfiltered.", hostGroup: "digitale-gesellschaft", supportsPlainDns: false },
   { key: "libredns", label: "LibreDNS (unfiltered)", group: "unfiltered", scope: "Control", dohUrl: "https://doh.libredns.gr/dns-query", primaryIp: "116.202.176.26", secondaryIp: null, primaryIpv6: "2a01:4f8:1c0c:8274::1", secondaryIpv6: null, dot: "dot.libredns.gr", note: "LibreOps (Germany/Hetzner) unfiltered resolver. Single server; encrypted-only (DoH/DoT, no plain port-53) and does not validate DNSSEC.", hostGroup: "libredns", supportsPlainDns: false },
 ];
-
-export const CONTROL_KEYS = new Set([
-  "cloudflare",
-  "google",
-  "quad9-unfiltered",
-  "nextdns-unfiltered",
-  "adguard-unfiltered",
-  "controld-p0",
-  "controld-uncensored",
-  "cira-private",
-  "dns4eu-unfiltered",
-  "dns-sb",
-  "digitale-gesellschaft",
-  "libredns",
-]);
 
 export function scopeForKey(key: string | undefined, isCustom: boolean): string {
   if (isCustom) return "All-in-One";

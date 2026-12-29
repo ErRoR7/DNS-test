@@ -22,9 +22,15 @@ export function retentionCutoffMs(nowMs: number): number {
  * Filter runs to the 30-day window, always keeping the newest run per
  * provider. Input order is preserved (callers pass newest-first).
  * A run exactly 30 days old is kept; older than 30 days is dropped
- * (unless it is its provider's newest).
+ * (unless it is its provider's newest and permitted by `safeguardKeys`,
+ * when supplied — restricting the safeguard to active catalog keys lets
+ * retired providers age out naturally after 30 days).
  */
-export function pruneRunsToRetention<T extends RetainableRun>(runs: T[], nowMs: number): T[] {
+export function pruneRunsToRetention<T extends RetainableRun>(
+  runs: T[],
+  nowMs: number,
+  safeguardKeys?: ReadonlySet<string>,
+): T[] {
   if (!Number.isFinite(nowMs)) return [...runs];
   const cutoff = retentionCutoffMs(nowMs);
   const parsed = runs.map((r) => Date.parse(r.created_at));
@@ -32,6 +38,7 @@ export function pruneRunsToRetention<T extends RetainableRun>(runs: T[], nowMs: 
   runs.forEach((r, i) => {
     const t = parsed[i]!;
     if (!Number.isFinite(t)) return;
+    if (safeguardKeys && !safeguardKeys.has(r.provider_key)) return;
     const cur = newestIdxByProvider.get(r.provider_key);
     if (cur === undefined || t > parsed[cur]!) {
       newestIdxByProvider.set(r.provider_key, i);

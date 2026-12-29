@@ -293,7 +293,10 @@ async function dohPostHttp2Once(
         try { req?.close(http2.constants.NGHTTP2_CANCEL); } catch { /* ignore */ }
       }
       if (!pooled) {
-        try { client.close(); } catch { /* ignore */ }
+        try {
+          if (err) client.destroy();
+          else client.close();
+        } catch { /* ignore */ }
       }
       if (err) reject(err);
       else resolve(data!);
@@ -370,7 +373,9 @@ function dohPostFreshHttpsOnce(
   timeoutMs: number,
 ): Promise<{ status: number; bytes: Uint8Array }> {
   const host = pinnedIp ?? u.hostname.replace(/^\[|\]$/g, "");
-  const servername = u.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  const cleanHost = u.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  // RFC 6066 prohibits IP literals in TLS SNI.
+  const servername = isIPv4(cleanHost) || isIPv6(cleanHost) ? undefined : cleanHost;
   return new Promise((resolve, reject) => {
     let settled = false;
     const req = https.request(
@@ -380,7 +385,7 @@ function dohPostFreshHttpsOnce(
         path: `${u.pathname}${u.search}`,
         method: "POST",
         agent: false, // Force a brand-new TCP+TLS connection for cold-connect timing.
-        servername,
+        ...(servername ? { servername } : {}),
         headers: {
           host: u.host,
           "content-type": "application/dns-message",
@@ -418,6 +423,11 @@ function dohPostFreshHttpsOnce(
             return;
           }
           finish(undefined, { status, bytes: new Uint8Array(Buffer.concat(chunks)) });
+        });
+        res.on("close", () => {
+          if (!res.complete) {
+            finish(new DohError("DoH response closed prematurely", { kind: "network" }));
+          }
         });
         res.on("error", (err) => finish(new DohError(err.message, { kind: "network" })));
       },
@@ -494,7 +504,6 @@ export async function dohPost(
     "content-type": "application/dns-message",
     accept: "application/dns-message",
   };
-  if (opts?.freshConnection) headers["connection"] = "close";
   try {
     let result: { status: number; bytes: Uint8Array };
     if (opts?.freshConnection) {

@@ -12,7 +12,7 @@ import {
   type RunThrottleStats,
 } from "../engine/pacer";
 import { getSampleBuildsInFlight, getSamples, type SampleSet } from "../samples/store";
-import { ClientError, resolveSafeDohUrl } from "../security/ssrf";
+import { resolveSafeDohUrl } from "../security/ssrf";
 import { churnNoteFor, executeRun, type RunProgress, type RunTarget } from "../runner/execute";
 import { sanitizeDnsError } from "../dns/dot";
 import { emitEvent } from "./events";
@@ -87,36 +87,6 @@ function parsePacerOverride(raw: string | null): (PacerCaps & { requeues?: numbe
 export function hostGroupOfJob(job: JobRow): string {
   if (job.isCustom === 1) return "custom";
   return CATALOG.find((p) => p.key === job.providerKey)?.hostGroup ?? "other";
-}
-
-export async function resolveQueueTarget(args: {
-  providerKey?: string;
-  dohUrl?: string;
-  label?: string;
-}): Promise<RunTarget> {
-  if (args.providerKey) {
-    const def = CATALOG.find((p) => p.key === args.providerKey);
-    if (!def) throw new ClientError(`Unknown provider: ${args.providerKey}`);
-    return {
-      def,
-      dohUrl: def.dohUrl,
-      label: def.label,
-      groupName: def.group,
-      isCustom: 0,
-      hostGroup: def.hostGroup,
-    };
-  }
-  if (!args.dohUrl) throw new ClientError("Provide either a providerKey or a custom dohUrl.");
-  const safe = await resolveSafeDohUrl(args.dohUrl);
-  const cleanLabel = args.label?.trim() || new URL(args.dohUrl).hostname;
-  return {
-    dohUrl: args.dohUrl,
-    pinnedIps: safe.pinnedIps,
-    label: cleanLabel,
-    groupName: "custom",
-    isCustom: 1,
-    hostGroup: "custom",
-  };
 }
 
 export function interleaveByHostGroup<T>(

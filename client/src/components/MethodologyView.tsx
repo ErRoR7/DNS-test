@@ -200,7 +200,8 @@ export function MethodologyView() {
             Blocked only while the random-label canary (<code>canary-*.example.com</code>) responds with
             NOERROR or NXDOMAIN; any other non-zero RCODE (including extended RCODEs like BADVERS) → Error;
             NOERROR with NODATA or sinkhole IPs (<code>0.0.0.0</code>, <code>127.0.0.1</code>, <code>::</code>,{" "}
-            <code>::1</code>, OpenDNS <code>146.112.61.0/24</code>) → Blocked; real answers → Allowed. Wire
+            <code>::1</code>, OpenDNS <code>146.112.61.0/24</code>, AdGuard <code>94.140.14.33</code>/<code>.35</code>,{" "}
+            DNS4EU <code>51.15.69.11</code>) → Blocked; real answers → Allowed. Wire
             responses are verified (QR bit, transaction ID, echoed question) before classification.
           </li>
           <li>
@@ -268,12 +269,12 @@ export function MethodologyView() {
             from{" "}
             <a href="https://github.com/d3ward/toolz" target="_blank" rel="noreferrer">
               d3ward/toolz
-            </a>{" "}
-            and{" "}
+            </a>
+            ,{" "}
             <a href="https://github.com/crazy-max/WindowsSpyBlocker" target="_blank" rel="noreferrer">
               WindowsSpyBlocker
             </a>
-            .
+            , Firebog AdGuard, Firebog EasyPrivacy, Peter Lowe&apos;s (pgl.yoyo), StevenBlack, and OISD Small.
           </li>
           <li>
             <strong>Adult content:</strong> HaGeZi&apos;s NSFW list, reservoir-sampled and control-validated like
