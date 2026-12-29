@@ -1,0 +1,18 @@
+name = "dns-test-benchmark-trigger"
+main = "index.js"
+compatibility_date = "2026-12-01"
+
+# Fires reliably every day at 06:00 UTC (10:00 PM PST / 11:00 PM PDT).
+# GitHub Actions keeps a fallback schedule at 14:17 UTC that only runs if
+# no snapshot has completed in the last 40 hours.
+[triggers]
+crons = ["0 6 * * *"]
+
+[vars]
+GITHUB_OWNER = "ErRoR7"
+GITHUB_REPO = "DNS-test"
+GITHUB_WORKFLOW = "refresh-benchmark.yml"
+GITHUB_REF = "main"
+
+# Secret (set via `wrangler secret put GITHUB_TOKEN` or Cloudflare Dashboard):
+#   GITHUB_TOKEN = fine-grained PAT on ErRoR7/DNS-test with ONLY "Actions: Read and write"

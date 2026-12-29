@@ -33,7 +33,7 @@ Open `http://localhost:3000`. On first run, the server automatically creates `ap
 
 ## Key Features
 
-- **Daily GitHub Snapshot Runner**: Tests run only in the daily GitHub Actions workflow (`.github/workflows/refresh-benchmark.yml`, 06:00 UTC + manual dispatch), which executes the server-side RFC 8484 DoH runner (HTTP/2 fallback via `node:http2` for Quad9) and publishes `data.json`. The web UI has no run controls.
+- **Daily Snapshot Runner**: Tests run via `.github/workflows/refresh-benchmark.yml`, which executes the server-side RFC 8484 DoH runner (HTTP/2 fallback via `node:http2` for Quad9) and publishes `data.json`. Primary daily runs are triggered at `06:00 UTC` by the optional Cloudflare Cron Worker in `workers/benchmark-trigger/` (`workflow_dispatch`); GitHub's built-in `14:17 UTC` schedule acts as a fallback and skips unless the latest snapshot in `data.json` is at least 40 hours old. The web UI has no run controls.
 - **Sortable Leaderboard & HaGeZi Tier Escalation**: One section per scoring group (Privacy, Family, Threat Blocking, Unfiltered); click any column to sort by Score, Ads %, Trackers %, Malware %, Latency, or timestamp, plus a dedicated Light → Normal → Pro → Pro++ → Ultimate → TIF escalation matrix. Scores rank within a group only — they are not comparable across groups.
 - **Historical Trends, Comparison & Per-Domain Diff**: Interactive SVG trend charts per provider, side-by-side multi-run comparison, per-domain diffs, and shareable URL query state (`?tab=`, `?q=`, `?group=`, `?compare=`, `?run=`).
 - **Static Viewer**: Leaderboard, compare, history & trends, sample sets, and methodology over the published snapshot.

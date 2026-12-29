@@ -3,8 +3,13 @@ name: Refresh DNS Benchmark Snapshot
 on:
   workflow_dispatch:
   schedule:
-    # Daily benchmark refresh at 06:00 UTC
-    - cron: "0 6 * * *"
+    # Fallback only: primary daily trigger runs via Cloudflare Cron at 06:00 UTC
+    # (workers/benchmark-trigger). This check skips unless the latest snapshot in
+    # data.json is at least FALLBACK_MAX_AGE_HOURS old (missed ~1-2 days).
+    - cron: "17 14 * * *"
+
+env:
+  FALLBACK_MAX_AGE_HOURS: "40"
 
 permissions:
   contents: write
@@ -14,7 +19,66 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      should_run: ${{ steps.check.outputs.should_run }}
+    steps:
+      - name: Checkout data.json for freshness check
+        if: github.event_name == 'schedule'
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+          sparse-checkout: data.json
+          sparse-checkout-cone-mode: false
+
+      - name: Decide whether benchmark should run
+        id: check
+        run: |
+          if [ "${{ github.event_name }}" != "schedule" ]; then
+            echo "Event is '${{ github.event_name }}' — running unconditionally."
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          max_hours="${FALLBACK_MAX_AGE_HOURS:-40}"
+          if ! [[ "$max_hours" =~ ^[0-9]+$ ]]; then
+            echo "::warning::Invalid FALLBACK_MAX_AGE_HOURS='$max_hours'; failing open to run."
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          latest="$(jq -r '(.listRuns.runs // []) | map(.created_at) | map(select(type == "string")) | max // empty' data.json 2>/dev/null || true)"
+          if [ -z "$latest" ]; then
+            echo "::warning::No snapshot timestamp found in data.json; running fallback."
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          latest_epoch="$(date -u -d "$latest" +%s 2>/dev/null || true)"
+          if [ -z "$latest_epoch" ]; then
+            echo "::warning::Could not parse snapshot timestamp '$latest'; failing open to run."
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          now_epoch="$(date -u +%s)"
+          age_seconds=$(( now_epoch - latest_epoch ))
+          age_hours=$(( age_seconds / 3600 ))
+          max_seconds=$(( max_hours * 3600 ))
+
+          if [ "$age_seconds" -lt "$max_seconds" ]; then
+            echo "Latest snapshot ($latest) is ${age_hours}h old (< ${max_hours}h threshold); Cloudflare trigger is healthy — skipping fallback."
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Latest snapshot ($latest) is ${age_hours}h old (>= ${max_hours}h threshold); running fallback benchmark."
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+          fi
+
   benchmark:
+    needs: gate
+    if: needs.gate.outputs.should_run == 'true'
     runs-on: ubuntu-latest
     # 90m hard job cap. The snapshot step budgets itself to an 85m soft
     # deadline (leaving room to commit/push) and only retries when a full
