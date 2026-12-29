@@ -2,11 +2,11 @@ name = "dns-test-benchmark-trigger"
 main = "index.js"
 compatibility_date = "2026-12-01"
 
-# Fires reliably every day at 06:00 UTC (10:00 PM PST / 11:00 PM PDT).
-# GitHub Actions keeps a fallback schedule at 14:17 UTC that only runs if
+# Fires reliably every day at 11:00 UTC (3:00 AM PST / 4:00 AM PDT).
+# GitHub Actions keeps a fallback schedule at 19:17 UTC that only runs if
 # no snapshot has completed in the last 40 hours.
 [triggers]
-crons = ["0 6 * * *"]
+crons = ["0 11 * * *"]
 
 [vars]
 GITHUB_OWNER = "ErRoR7"

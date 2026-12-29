@@ -1,6 +1,6 @@
 // Cloudflare Worker cron trigger for the daily DNS-test benchmark workflow.
 // Dispatches `.github/workflows/refresh-benchmark.yml` via the GitHub REST API
-// on a reliable Cloudflare Cron Trigger (06:00 UTC daily), avoiding GitHub
+// on a reliable Cloudflare Cron Trigger (11:00 UTC daily), avoiding GitHub
 // Actions round-hour scheduler delays.
 //
 // Required Worker secret:

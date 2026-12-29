@@ -3,10 +3,10 @@ name: Refresh DNS Benchmark Snapshot
 on:
   workflow_dispatch:
   schedule:
-    # Fallback only: primary daily trigger runs via Cloudflare Cron at 06:00 UTC
+    # Fallback only: primary daily trigger runs via Cloudflare Cron at 11:00 UTC
     # (workers/benchmark-trigger). This check skips unless the latest snapshot in
     # data.json is at least FALLBACK_MAX_AGE_HOURS old (missed ~1-2 days).
-    - cron: "17 14 * * *"
+    - cron: "17 19 * * *"
 
 env:
   FALLBACK_MAX_AGE_HOURS: "40"
