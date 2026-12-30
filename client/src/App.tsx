@@ -1,4 +1,12 @@
-import { lazy, Suspense, useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   api,
@@ -241,15 +249,31 @@ export function App() {
     onError: (e) => setActionError(e instanceof Error ? e.message : String(e)),
   });
 
+  const goHome = (e: ReactMouseEvent<HTMLAnchorElement>) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    setTab("leaderboard");
+    setSearch("");
+    setGroupFilter("all");
+    setDetailRunId(null);
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
+  };
+
   return (
     <div className="app-shell">
       <header className="top-header">
         <div className="header-inner">
           <div className="header-row">
-            <div className="brand">
+            <a
+              className="brand brand-home"
+              href="./"
+              title="Go to home (top of Leaderboard)"
+              onClick={goHome}
+            >
               <h1>DNS Testing Tool</h1>
               <span className="brand-sub">RFC 8484 DoH · Scoring v{SCORING_VERSION}</span>
-            </div>
+            </a>
             <div className="header-actions">
               <div className="header-secondary-desktop">
                 {hasLocalRuns && (
