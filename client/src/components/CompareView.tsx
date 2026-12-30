@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { hasRealValue } from "../../../shared/providerIps";
 import type { Provider, Run } from "../../../shared/types";
+import { buildShareUrl, copyText } from "../deeplink";
+import { CopyLinkButton } from "./RunPrimitives";
 import {
   activeCompareGroup,
   adultCounts,
@@ -104,24 +106,7 @@ export function CompareView({
   }, []);
 
   const copyVal = async (id: string, text: string) => {
-    let ok = false;
-    try {
-      await navigator.clipboard.writeText(text);
-      ok = true;
-    } catch {
-      try {
-        const ta = document.createElement("textarea");
-        ta.value = text;
-        ta.style.position = "fixed";
-        ta.style.opacity = "0";
-        document.body.appendChild(ta);
-        ta.select();
-        ok = document.execCommand("copy");
-        document.body.removeChild(ta);
-      } catch {
-        ok = false;
-      }
-    }
+    const ok = await copyText(text);
     if (ok) {
       setCopied(id);
       if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
@@ -214,6 +199,10 @@ export function CompareView({
               Select a group to compare its top 2 resolvers, or pick 2 to 4 individual resolvers to compare blocking rates, latency, DNSSEC, overblocking, and setup endpoints.
             </p>
           </div>
+          <CopyLinkButton
+            getUrl={() => buildShareUrl({ tab: "compare", compareKeys: effectiveKeys })}
+            ariaLabel="Copy shareable link to this comparison"
+          />
         </div>
 
         {pickerSections.map((section) => {

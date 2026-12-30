@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import type { Run } from "../../../shared/types";
+import { buildRelativeUrl, buildShareUrl } from "../deeplink";
 import {
   adultCounts,
   correctnessCounts,
@@ -12,21 +13,35 @@ import {
   scoreLabel,
   scoringEra,
 } from "../format";
+import { CopyLinkButton, SectionAnchor } from "./RunPrimitives";
 
 interface TrendsChartProps {
   runs: Run[];
   fixedProviderKey?: string;
   embedded?: boolean;
+  selectedKey?: string;
+  onSelectKey?: (key: string) => void;
 }
 
-export function TrendsChart({ runs, fixedProviderKey, embedded }: TrendsChartProps) {
+export function TrendsChart({
+  runs,
+  fixedProviderKey,
+  embedded,
+  selectedKey: controlledKey,
+  onSelectKey,
+}: TrendsChartProps) {
   // Dropdown organized by leaderboard group (Privacy, Family, Threat,
   // Unfiltered), ranked by latest score within each group.
   const trendGroups = useMemo(() => groupedProvidersForTrends(runs), [runs]);
   const providersWithHistory = useMemo(() => trendGroups.flatMap((g) => g.providers), [trendGroups]);
 
-  const [selectedKey, setSelectedKey] = useState<string>("");
+  const [internalKey, setInternalKey] = useState<string>("");
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const selectedKey = controlledKey !== undefined ? controlledKey : internalKey;
+  const setSelectedKey = (key: string) => {
+    if (onSelectKey) onSelectKey(key);
+    else setInternalKey(key);
+  };
   const resolvedSelected = providersWithHistory.some((p) => p.key === selectedKey) ? selectedKey : "";
   const activeKey = fixedProviderKey ?? (resolvedSelected || providersWithHistory[0]?.key || "");
 
@@ -157,29 +172,39 @@ export function TrendsChart({ runs, fixedProviderKey, embedded }: TrendsChartPro
         <div className="panel-header">
           <h2>
             Historical trends
+            <SectionAnchor
+              href={buildRelativeUrl({ tab: "history", trendKey: activeKey }, "trends")}
+              label="Historical trends"
+            />
             <span className="section-sub">{series.length} runs plotted (0–100 scale) · hover points for details</span>
           </h2>
           {!fixedProviderKey && (
-            <select
-              aria-label="Select provider for trend chart"
-              className="input"
-              value={activeKey}
-              onChange={(e) => {
-                setSelectedKey(e.target.value);
-                setHoveredIdx(null);
-              }}
-            >
-              {trendGroups.map((g) => (
-                <optgroup key={g.key} label={g.header}>
-                  {g.providers.map((p) => (
-                    <option key={p.key} value={p.key}>
-                      {p.label}
-                      {p.score !== null ? ` · ${p.score}` : ""} ({p.count} runs)
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
+            <div className="panel-header-actions">
+              <select
+                aria-label="Select provider for trend chart"
+                className="input"
+                value={activeKey}
+                onChange={(e) => {
+                  setSelectedKey(e.target.value);
+                  setHoveredIdx(null);
+                }}
+              >
+                {trendGroups.map((g) => (
+                  <optgroup key={g.key} label={g.header}>
+                    {g.providers.map((p) => (
+                      <option key={p.key} value={p.key}>
+                        {p.label}
+                        {p.score !== null ? ` · ${p.score}` : ""} ({p.count} runs)
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+              <CopyLinkButton
+                getUrl={() => buildShareUrl({ tab: "history", trendKey: activeKey }, "trends")}
+                ariaLabel={`Copy shareable link to ${activeKey} trends`}
+              />
+            </div>
           )}
         </div>
       )}
@@ -467,7 +492,7 @@ export function TrendsChart({ runs, fixedProviderKey, embedded }: TrendsChartPro
   }
 
   return (
-    <section aria-label="Historical trend chart" className="panel">
+    <section id="trends" aria-label="Historical trend chart" className="panel deeplink-target">
       {chartBody}
     </section>
   );

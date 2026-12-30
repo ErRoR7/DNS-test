@@ -1,4 +1,6 @@
+import { buildRelativeUrl } from "../deeplink";
 import { TRACK_WEIGHTS, trackLabel, type GroupTrack } from "../format";
+import { SectionAnchor } from "./RunPrimitives";
 
 const TRACK_ORDER: GroupTrack[] = ["privacy", "family", "threats", "unfiltered"];
 
@@ -29,11 +31,16 @@ function weightFor(track: GroupTrack, key: string): number | null {
 }
 
 export function MethodologyView() {
+  const anchorHref = (id: string) => buildRelativeUrl({ tab: "methodology" }, id);
+
   return (
     <div className="stack-lg">
-      <section aria-label="Scoring methodology" className="panel">
+      <section id="scoring" aria-label="Scoring methodology" className="panel deeplink-target">
         <div className="panel-header">
-          <h2>Scoring methodology — v5 (per-group tracks)</h2>
+          <h2>
+            Scoring methodology — v5 (per-group tracks)
+            <SectionAnchor href={anchorHref("scoring")} label="Scoring methodology" />
+          </h2>
         </div>
 
         <p className="dim" style={{ marginTop: 0 }}>
@@ -47,7 +54,7 @@ export function MethodologyView() {
           scored on performance and correctness (before v5 they were unscored controls).
         </p>
 
-        <div className="table-wrap">
+        <div id="tracks" className="table-wrap deeplink-target">
           <table className="data-table" style={{ minWidth: 640 }}>
             <thead>
               <tr>
@@ -88,7 +95,7 @@ export function MethodologyView() {
           </table>
         </div>
 
-        <div className="formula-box" style={{ marginTop: 14 }}>
+        <div id="formulas" className="formula-box deeplink-target" style={{ marginTop: 14 }}>
           <div>
             <strong>Privacy</strong> = clamp( 35×ads + 35×trackers + 18×malware + 2×NRD + DNSSEC (0–10) −
             Overblock − Errors, 0, 100 )
@@ -114,7 +121,7 @@ export function MethodologyView() {
           </div>
         </div>
 
-        <ul className="method-list">
+        <ul id="details" className="method-list deeplink-target">
           <li>
             <strong>The base test:</strong> Catalog resolvers are tested once a day by the GitHub Actions
             snapshot runner over DNS-over-HTTPS (RFC 8484). Each run queries the same validated sample sets —
@@ -259,9 +266,12 @@ export function MethodologyView() {
         </ul>
       </section>
 
-      <section aria-label="Data sources" className="panel">
+      <section id="feeds" aria-label="Data sources" className="panel deeplink-target">
         <div className="panel-header">
-          <h2>Sample feeds &amp; sources</h2>
+          <h2>
+            Sample feeds &amp; sources
+            <SectionAnchor href={anchorHref("feeds")} label="Sample feeds and sources" />
+          </h2>
         </div>
         <ul className="method-list">
           <li>

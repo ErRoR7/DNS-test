@@ -1,7 +1,9 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { SampleInfo } from "../../../shared/types";
+import { buildRelativeUrl, buildShareUrl, copyText } from "../deeplink";
 import { fmtTime, SAMPLE_CAT_DESCRIPTIONS, SAMPLE_CAT_LABELS, sourceLabel } from "../format";
+import { CopyLinkButton, SectionAnchor } from "./RunPrimitives";
 
 interface SamplesViewProps {
   samples: SampleInfo[];
@@ -15,6 +17,8 @@ interface SamplesViewProps {
   domainsError: Error | null;
   onRequestDomains: () => void;
   domainsRequested: boolean;
+  selectedCategory: string | null;
+  onSelectCategory: (category: string | null) => void;
 }
 
 type CategoryDomains = SamplesViewProps["domainsData"] extends { categories: Array<infer C> } | undefined
@@ -104,24 +108,7 @@ function SampleCategoryModal({
 
   const handleCopy = async () => {
     const text = matching.map((d) => d.domain).join("\n");
-    let ok = false;
-    try {
-      await navigator.clipboard.writeText(text);
-      ok = true;
-    } catch {
-      try {
-        const ta = document.createElement("textarea");
-        ta.value = text;
-        ta.style.position = "fixed";
-        ta.style.opacity = "0";
-        document.body.appendChild(ta);
-        ta.select();
-        ok = document.execCommand("copy");
-        document.body.removeChild(ta);
-      } catch {
-        ok = false;
-      }
-    }
+    const ok = await copyText(text);
     if (ok) {
       setCopied(true);
       if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
@@ -158,6 +145,10 @@ function SampleCategoryModal({
               <div className="chip-row" style={{ marginTop: 4 }}>
                 <span className="chip">{sample.valid_domains.toLocaleString()} validated domains</span>
                 <span className="chip chip-bg">Category: {sample.category}</span>
+                <CopyLinkButton
+                  getUrl={() => buildShareUrl({ tab: "samples", sampleCategory: sample.category })}
+                  ariaLabel={`Copy shareable link to ${label} sample set`}
+                />
               </div>
             </div>
             <button
@@ -285,8 +276,10 @@ export function SamplesView({
   domainsError,
   onRequestDomains,
   domainsRequested,
+  selectedCategory,
+  onSelectCategory,
 }: SamplesViewProps) {
-  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const setSelectedCategory = onSelectCategory;
   const selected = samples.find((s) => s.category === selectedCategory);
 
   const openCategory = (category: string) => {
@@ -296,10 +289,11 @@ export function SamplesView({
 
   return (
     <div className="stack-lg">
-      <section aria-label="Sample set summary" className="panel">
+      <section id="snapshot" aria-label="Sample set summary" className="panel deeplink-target">
         <div className="panel-header">
           <h2>
             Active sample snapshot
+            <SectionAnchor href={buildRelativeUrl({ tab: "samples" }, "snapshot")} label="Active sample snapshot" />
             <span className="section-sub">{sampleSetId || "not built yet"}</span>
           </h2>
         </div>

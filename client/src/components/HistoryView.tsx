@@ -1,5 +1,6 @@
 import { Fragment, useMemo, useState } from "react";
 import type { DiffCategory, Provider, Run, RunDetail } from "../../../shared/types";
+import { buildRelativeUrl, buildShareUrl } from "../deeplink";
 import {
   adultCounts,
   CATEGORIES,
@@ -26,7 +27,7 @@ import {
   trackLabel,
   wilson,
 } from "../format";
-import { LatencyBandChip, ScoreBadge, StatusBadges } from "./RunPrimitives";
+import { CopyLinkButton, LatencyBandChip, ScoreBadge, SectionAnchor, StatusBadges } from "./RunPrimitives";
 import { TrendsChart } from "./TrendsChart";
 
 const BATCH_GAP_MS = 60 * 60 * 1000;
@@ -133,6 +134,10 @@ interface HistoryViewProps {
   isLoading: boolean;
   compareIds: number[];
   onToggleCompare: (runId: number, checked: boolean) => void;
+  trendKey: string;
+  onTrendKeyChange: (key: string) => void;
+  selectedBatchId: string | null;
+  onSelectBatchId: (batchId: string | null) => void;
   diffPair: [number, number] | null;
   onSetDiffPair: (pair: [number, number] | null) => void;
   diffData?: { sample_mismatch: boolean; sample_a: string; sample_b: string; categories: DiffCategory[] };
@@ -153,6 +158,10 @@ export function HistoryView({
   isLoading,
   compareIds,
   onToggleCompare,
+  trendKey,
+  onTrendKeyChange,
+  selectedBatchId,
+  onSelectBatchId,
   diffPair,
   onSetDiffPair,
   diffData,
@@ -183,7 +192,8 @@ export function HistoryView({
     compareRuns.length > 1 && new Set(compareRuns.map((r) => r.sample_set_id)).size > 1;
 
   const batches = useMemo(() => buildRunBatches(runs), [runs]);
-  const isBatchOpen = (batchId: string, idx: number) => expandedBatches[batchId] ?? idx === 0;
+  const isBatchOpen = (batchId: string, idx: number) =>
+    expandedBatches[batchId] ?? (selectedBatchId === batchId || idx === 0);
   const allExpanded = batches.length > 0 && batches.every((b, idx) => isBatchOpen(b.id, idx));
 
   const groupRows = (rows: Run[]) => {
@@ -201,22 +211,34 @@ export function HistoryView({
 
   return (
     <div className="stack-lg">
-      <TrendsChart runs={runs} />
+      <TrendsChart runs={runs} selectedKey={trendKey} onSelectKey={onTrendKeyChange} />
 
       {/* Side-by-side comparison */}
       {compareRuns.length > 1 && (
-        <section aria-label="Comparison" className="panel">
+        <section id="compare-runs" aria-label="Comparison" className="panel deeplink-target">
           <div className="panel-header">
-            <h2>Side-by-side comparison ({compareRuns.length} runs)</h2>
-            {compareRuns.length === 2 && (
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => onSetDiffPair([compareRuns[0]!.id, compareRuns[1]!.id])}
-              >
-                Per-domain diff (A vs B)
-              </button>
-            )}
+            <h2>
+              Side-by-side comparison ({compareRuns.length} runs)
+              <SectionAnchor
+                href={buildRelativeUrl({ tab: "history", compareIds }, "compare-runs")}
+                label="Side-by-side run comparison"
+              />
+            </h2>
+            <div className="panel-header-actions">
+              {compareRuns.length === 2 && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => onSetDiffPair([compareRuns[0]!.id, compareRuns[1]!.id])}
+                >
+                  Per-domain diff (A vs B)
+                </button>
+              )}
+              <CopyLinkButton
+                getUrl={() => buildShareUrl({ tab: "history", compareIds }, "compare-runs")}
+                ariaLabel="Copy shareable link to this run comparison"
+              />
+            </div>
           </div>
 {new Set(compareRuns.map(scoringEra)).size > 1 && (
             <div className="banner banner-amber" role="alert">
@@ -373,12 +395,24 @@ export function HistoryView({
 
       {/* Per-domain diff */}
       {diffPair !== null && (
-        <section aria-label="Per-domain diff" className="panel">
+        <section id="diff" aria-label="Per-domain diff" className="panel deeplink-target">
           <div className="panel-header">
-            <h2>Per-domain diff</h2>
-            <button type="button" className="btn btn-sm" onClick={() => onSetDiffPair(null)}>
-              Close
-            </button>
+            <h2>
+              Per-domain diff
+              <SectionAnchor
+                href={buildRelativeUrl({ tab: "history", diffPair }, "diff")}
+                label="Per-domain diff"
+              />
+            </h2>
+            <div className="panel-header-actions">
+              <CopyLinkButton
+                getUrl={() => buildShareUrl({ tab: "history", diffPair }, "diff")}
+                ariaLabel="Copy shareable link to this per-domain diff"
+              />
+              <button type="button" className="btn btn-sm" onClick={() => onSetDiffPair(null)}>
+                Close
+              </button>
+            </div>
           </div>
           {diffPending && <p className="dim">Loading diff…</p>}
           {diffError && (
@@ -440,12 +474,24 @@ export function HistoryView({
 
       {/* Per-run domain detail */}
       {detailRunId !== null && (
-        <section aria-label="Domain detail" className="panel">
+        <section id="detail" aria-label="Domain detail" className="panel deeplink-target">
           <div className="panel-header">
-            <h2>Domain detail — {runs.find((r) => r.id === detailRunId)?.label ?? `#${detailRunId}`}</h2>
-            <button type="button" className="btn btn-sm" onClick={() => onSetDetailRunId(null)}>
-              Close
-            </button>
+            <h2>
+              Domain detail — {runs.find((r) => r.id === detailRunId)?.label ?? `#${detailRunId}`}
+              <SectionAnchor
+                href={buildRelativeUrl({ tab: "history", detailRunId }, "detail")}
+                label="Domain detail"
+              />
+            </h2>
+            <div className="panel-header-actions">
+              <CopyLinkButton
+                getUrl={() => buildShareUrl({ tab: "history", detailRunId }, "detail")}
+                ariaLabel="Copy shareable link to this run detail"
+              />
+              <button type="button" className="btn btn-sm" onClick={() => onSetDetailRunId(null)}>
+                Close
+              </button>
+            </div>
           </div>
           {detailPending && <p className="dim">Loading per-domain records…</p>}
           {detailError && (
@@ -596,10 +642,11 @@ export function HistoryView({
       )}
 
       {/* History batches */}
-      <section aria-label="Run history">
+      <section id="runs" aria-label="Run history" className="deeplink-target">
         <div className="panel-header">
           <h2>
             Run history
+            <SectionAnchor href={buildRelativeUrl({ tab: "history" }, "runs")} label="Run history" />
             <span className="section-sub">
               {batches.length} batch{batches.length === 1 ? "" : "es"} · {runs.length} runs · last 30 days · tick 2–4 to compare
             </span>
@@ -611,6 +658,7 @@ export function HistoryView({
               onClick={() => {
                 if (allExpanded) {
                   setExpandedBatches({});
+                  onSelectBatchId(null);
                 } else {
                   const next: Record<string, boolean> = {};
                   for (const b of batches) next[b.id] = true;
@@ -629,7 +677,8 @@ export function HistoryView({
           <div className="history-batches">
             {batches.map((batch, idx) => {
               const isOpen = isBatchOpen(batch.id, idx);
-              const bodyId = `history-batch-${batch.id}`;
+              const batchAnchorId = `history-batch-${batch.id}`;
+              const bodyId = `${batchAnchorId}-body`;
               const selectedCount = batch.runs.filter((r) => compareIds.includes(r.id)).length;
               const batchGroups = isOpen ? groupRows(batch.runs) : [];
               const showActions = batch.runs.some(
@@ -637,51 +686,61 @@ export function HistoryView({
               );
 
               return (
-                <div key={batch.id} className="history-batch">
-                  <button
-                    type="button"
-                    className="history-batch-toggle"
-                    aria-expanded={isOpen}
-                    aria-controls={bodyId}
-                    onClick={() =>
-                      setExpandedBatches((prev) => ({
-                        ...prev,
-                        [batch.id]: !(prev[batch.id] ?? idx === 0),
-                      }))
-                    }
-                  >
-                    <span className="history-batch-main">
-                      <span className={`history-batch-chevron${isOpen ? " open" : ""}`} aria-hidden="true">
-                        ▸
-                      </span>
-                      <span className="history-batch-title">
-                        {fmtBatchRange(batch.oldestAt, batch.newestAt)}
-                      </span>
-                      {idx === 0 && <span className="chip chip-accent">LATEST</span>}
-                      {batch.isBaseline && <span className="chip chip-amber">BASELINE</span>}
-                    </span>
-
-                    <span className="history-batch-meta">
-                      <span className="chip chip-bg">
-                        {batch.runs.length} run{batch.runs.length === 1 ? "" : "s"}
-                      </span>
-                      {batch.hasBrowser && <span className="chip chip-accent">LOCAL</span>}
-                      {batch.eras.map((era) => (
-                        <span key={era} className="chip">
-                          {era}
+                <div key={batch.id} id={batchAnchorId} className="history-batch">
+                  <div className="history-batch-head">
+                    <button
+                      type="button"
+                      className="history-batch-toggle"
+                      aria-expanded={isOpen}
+                      aria-controls={bodyId}
+                      onClick={() => {
+                        const nextOpen = !(expandedBatches[batch.id] ?? (selectedBatchId === batch.id || idx === 0));
+                        setExpandedBatches((prev) => ({
+                          ...prev,
+                          [batch.id]: nextOpen,
+                        }));
+                        if (nextOpen) onSelectBatchId(batch.id);
+                        else if (selectedBatchId === batch.id) onSelectBatchId(null);
+                      }}
+                    >
+                      <span className="history-batch-main">
+                        <span className={`history-batch-chevron${isOpen ? " open" : ""}`} aria-hidden="true">
+                          ▸
                         </span>
-                      ))}
-                      {batch.sampleSetIds.length === 1 && (
-                        <span className="chip chip-bg">{batch.sampleSetIds[0]}</span>
-                      )}
-                      {batch.sampleSetIds.length > 1 && (
-                        <span className="chip chip-bg">{batch.sampleSetIds.length} snapshots</span>
-                      )}
-                      {selectedCount > 0 && (
-                        <span className="chip chip-accent">{selectedCount} selected</span>
-                      )}
-                    </span>
-                  </button>
+                        <span className="history-batch-title">
+                          {fmtBatchRange(batch.oldestAt, batch.newestAt)}
+                        </span>
+                        {idx === 0 && <span className="chip chip-accent">LATEST</span>}
+                        {batch.isBaseline && <span className="chip chip-amber">BASELINE</span>}
+                      </span>
+
+                      <span className="history-batch-meta">
+                        <span className="chip chip-bg">
+                          {batch.runs.length} run{batch.runs.length === 1 ? "" : "s"}
+                        </span>
+                        {batch.hasBrowser && <span className="chip chip-accent">LOCAL</span>}
+                        {batch.eras.map((era) => (
+                          <span key={era} className="chip">
+                            {era}
+                          </span>
+                        ))}
+                        {batch.sampleSetIds.length === 1 && (
+                          <span className="chip chip-bg">{batch.sampleSetIds[0]}</span>
+                        )}
+                        {batch.sampleSetIds.length > 1 && (
+                          <span className="chip chip-bg">{batch.sampleSetIds.length} snapshots</span>
+                        )}
+                        {selectedCount > 0 && (
+                          <span className="chip chip-accent">{selectedCount} selected</span>
+                        )}
+                      </span>
+                    </button>
+                    <CopyLinkButton
+                      iconOnly
+                      getUrl={() => buildShareUrl({ tab: "history", batchId: batch.id }, batchAnchorId)}
+                      ariaLabel={`Copy shareable link to batch ${fmtBatchRange(batch.oldestAt, batch.newestAt)}`}
+                    />
+                  </div>
 
                   {isOpen && (
                     <div id={bodyId} className="history-batch-body">

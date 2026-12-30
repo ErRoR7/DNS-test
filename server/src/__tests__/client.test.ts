@@ -287,4 +287,75 @@ describe("Shared DNS wire & scoring parity (client/server)", () => {
     expect(sections[1]!.providers.map((p) => [p.key, p.score])).toEqual([["fam-a", 87]]);
     expect(sections.flatMap((s) => s.providers.map((p) => p.key))).not.toContain("one-run");
   });
+
+  it("round-trips deep-link URL state, omits defaults, and rejects invalid params", async () => {
+    const { buildSearchParams, parseUrlState } = await import("../../../shared/deeplink");
+
+    // Defaults produce empty query string
+    expect(
+      buildSearchParams({
+        tab: "leaderboard",
+        search: "   ",
+        groupFilter: "all",
+        sortField: "score",
+        sortDir: "desc",
+        resolverKey: null,
+        compareIds: [],
+        compareKeys: [],
+        trendKey: "",
+        diffPair: null,
+        detailRunId: null,
+        batchId: null,
+        sampleCategory: null,
+      }).toString(),
+    ).toBe("");
+
+    // Latency default direction is asc (omitted when asc, kept when desc)
+    expect(buildSearchParams({ sortField: "latency", sortDir: "asc" }).toString()).toBe("sort=latency");
+    expect(buildSearchParams({ sortField: "latency", sortDir: "desc" }).toString()).toBe("sort=latency&dir=desc");
+    expect(buildSearchParams({ sortField: "score", sortDir: "asc" }).toString()).toBe("sort=score&dir=asc");
+
+    // Full round-trip
+    const qs = buildSearchParams({
+      tab: "history",
+      search: "ano",
+      groupFilter: "privacy",
+      sortField: "ads",
+      sortDir: "asc",
+      resolverKey: "ano-band",
+      compareIds: [786, 785],
+      compareKeys: ["ano-band", "hagezi-pro"],
+      trendKey: "quad9",
+      diffPair: [786, 785],
+      detailRunId: 786,
+      batchId: "786-run",
+      sampleCategory: "phishing",
+    }).toString();
+
+    expect(parseUrlState(`?${qs}`)).toEqual({
+      tab: "history",
+      search: "ano",
+      groupFilter: "privacy",
+      sortField: "ads",
+      sortDir: "asc",
+      resolverKey: "ano-band",
+      compareIds: [786, 785],
+      compareKeys: ["ano-band", "hagezi-pro"],
+      trendKey: "quad9",
+      diffPair: [786, 785],
+      detailRunId: 786,
+      batchId: "786-run",
+      sampleCategory: "phishing",
+    });
+
+    // Invalid params fall back cleanly
+    const bad = parseUrlState("?tab=nope&sort=bogus&dir=sideways&diff=12&run=-5&compare=0,-1,3,4,5,6,7&vs=a,a,b,c,d,e");
+    expect(bad.tab).toBe("leaderboard");
+    expect(bad.sortField).toBe("score");
+    expect(bad.sortDir).toBe("desc");
+    expect(bad.diffPair).toBeNull();
+    expect(bad.detailRunId).toBeNull();
+    expect(bad.compareIds).toEqual([3, 4, 5, 6]);
+    expect(bad.compareKeys).toEqual(["a", "b", "c", "d"]);
+  });
 });

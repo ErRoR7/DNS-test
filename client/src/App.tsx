@@ -19,6 +19,14 @@ import {
 import { SCORING_VERSION } from "../../shared/scoring";
 import { clearLocalRuns, getLocalRuns } from "./localRuns";
 import { selectLatestRuns } from "./format";
+import {
+  buildRelativeUrl,
+  defaultSortDir,
+  parseUrlState,
+  type SortDir,
+  type SortField,
+  type TabKey,
+} from "./deeplink";
 const CompareView = lazy(() =>
   import("./components/CompareView").then((m) => ({ default: m.CompareView })),
 );
@@ -32,15 +40,6 @@ const MethodologyView = lazy(() =>
 const SamplesView = lazy(() =>
   import("./components/SamplesView").then((m) => ({ default: m.SamplesView })),
 );
-
-type TabKey = "leaderboard" | "compare" | "history" | "samples" | "methodology";
-const VALID_TABS = new Set<TabKey>([
-  "leaderboard",
-  "compare",
-  "history",
-  "samples",
-  "methodology",
-]);
 
 const TAB_ORDER: TabKey[] = [
   "leaderboard",
@@ -58,53 +57,37 @@ function readInitialTheme(): "dark" | "light" {
   return "dark";
 }
 
-function readUrlState() {
+function readInitialUrlState() {
   try {
-    const sp = new URLSearchParams(window.location.search);
-    const rawTab = sp.get("tab") as TabKey | null;
-    const tab: TabKey = rawTab && VALID_TABS.has(rawTab) ? rawTab : "leaderboard";
-    const search = sp.get("q") ?? "";
-    const groupFilter = sp.get("group") ?? "all";
-    const compareIds = (sp.get("compare") ?? "")
-      .split(",")
-      .map((s) => Number(s))
-      .filter((n) => Number.isInteger(n) && n > 0)
-      .slice(0, 4);
-    const compareKeys = (sp.get("vs") ?? "")
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .slice(0, 4);
-    const runParam = Number(sp.get("run"));
-    const detailRunId = Number.isInteger(runParam) && runParam > 0 ? runParam : null;
-    return { tab, search, groupFilter, compareIds, compareKeys, detailRunId };
+    return parseUrlState(window.location.search);
   } catch {
-    return {
-      tab: "leaderboard" as TabKey,
-      search: "",
-      groupFilter: "all",
-      compareIds: [] as number[],
-      compareKeys: [] as string[],
-      detailRunId: null as number | null,
-    };
+    return parseUrlState("");
   }
 }
 
 export function App() {
   const queryClient = useQueryClient();
-  const initial = useMemo(readUrlState, []);
+  const initial = useMemo(readInitialUrlState, []);
   const [tab, setTab] = useState<TabKey>(initial.tab);
   const [theme, setTheme] = useState<"dark" | "light">(readInitialTheme);
   const [search, setSearch] = useState(initial.search);
   const [groupFilter, setGroupFilter] = useState(initial.groupFilter);
+  const [sortField, setSortField] = useState<SortField>(initial.sortField);
+  const [sortDir, setSortDir] = useState<SortDir>(initial.sortDir);
+  const [selectedProviderKey, setSelectedProviderKey] = useState<string | null>(initial.resolverKey);
   const [staticMode, setStaticMode] = useState(() => isStaticMode());
   const [actionError, setActionError] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [compareIds, setCompareIds] = useState<number[]>(initial.compareIds);
   const [compareKeys, setCompareKeys] = useState<string[]>(initial.compareKeys);
+  const [trendKey, setTrendKey] = useState<string>(initial.trendKey);
   const [detailRunId, setDetailRunId] = useState<number | null>(initial.detailRunId);
-  const [diffPair, setDiffPair] = useState<[number, number] | null>(null);
-  const [domainsRequested, setDomainsRequested] = useState(false);
+  const [diffPair, setDiffPair] = useState<[number, number] | null>(initial.diffPair);
+  const [selectedBatchId, setSelectedBatchId] = useState<string | null>(initial.batchId);
+  const [selectedSampleCategory, setSelectedSampleCategory] = useState<string | null>(
+    initial.sampleCategory,
+  );
+  const [domainsRequested, setDomainsRequested] = useState(initial.sampleCategory !== null);
   const [tokenSaved, setTokenSaved] = useState(() => hasAccessToken());
 
   useEffect(() => {
@@ -114,21 +97,74 @@ export function App() {
     } catch { /* ignore */ }
   }, [theme]);
 
-  // Sync key view state to shareable URL query params
+  // Sync key view state to shareable URL query params (omitting defaults).
   useEffect(() => {
     try {
-      const sp = new URLSearchParams();
-      if (tab !== "leaderboard") sp.set("tab", tab);
-      if (search.trim()) sp.set("q", search.trim());
-      if (groupFilter !== "all") sp.set("group", groupFilter);
-      if (compareIds.length > 0) sp.set("compare", compareIds.join(","));
-      if (compareKeys.length > 0) sp.set("vs", compareKeys.join(","));
-      if (detailRunId !== null) sp.set("run", String(detailRunId));
-      const qs = sp.toString();
-      const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`;
+      const nextUrl = buildRelativeUrl(
+        {
+          tab,
+          search,
+          groupFilter,
+          sortField,
+          sortDir,
+          resolverKey: tab === "leaderboard" ? selectedProviderKey : null,
+          compareIds,
+          compareKeys,
+          trendKey,
+          diffPair,
+          detailRunId,
+          batchId: selectedBatchId,
+          sampleCategory: tab === "samples" ? selectedSampleCategory : null,
+        },
+        window.location.hash,
+      );
       window.history.replaceState(null, "", nextUrl);
     } catch { /* ignore */ }
-  }, [tab, search, groupFilter, compareIds, compareKeys, detailRunId]);
+  }, [
+    tab,
+    search,
+    groupFilter,
+    sortField,
+    sortDir,
+    selectedProviderKey,
+    compareIds,
+    compareKeys,
+    trendKey,
+    diffPair,
+    detailRunId,
+    selectedBatchId,
+    selectedSampleCategory,
+  ]);
+
+  // Scroll to #hash target on initial load (and after lazy tabs mount) or hashchange.
+  useEffect(() => {
+    let rafId = 0;
+    const scrollToHash = () => {
+      const rawHash = window.location.hash.replace(/^#/, "");
+      if (!rawHash) return;
+      let targetId = rawHash;
+      try {
+        targetId = decodeURIComponent(rawHash);
+      } catch { /* keep raw */ }
+      let attempts = 0;
+      const tryScroll = () => {
+        const el = document.getElementById(targetId);
+        if (el) {
+          const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+          el.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+          return;
+        }
+        if (attempts++ < 40) rafId = requestAnimationFrame(tryScroll);
+      };
+      tryScroll();
+    };
+    scrollToHash();
+    window.addEventListener("hashchange", scrollToHash);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener("hashchange", scrollToHash);
+    };
+  }, [tab]);
 
   useEffect(() => subscribeStaticMode(() => setStaticMode(isStaticMode())), []);
 
@@ -255,7 +291,18 @@ export function App() {
     setTab("leaderboard");
     setSearch("");
     setGroupFilter("all");
+    setSortField("score");
+    setSortDir(defaultSortDir("score"));
+    setSelectedProviderKey(null);
     setDetailRunId(null);
+    setDiffPair(null);
+    setSelectedBatchId(null);
+    setSelectedSampleCategory(null);
+    if (window.location.hash) {
+      try {
+        window.history.replaceState(null, "", window.location.pathname);
+      } catch { /* ignore */ }
+    }
     const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
   };
@@ -383,6 +430,11 @@ export function App() {
               else if (e.key === "End") next = TAB_ORDER[TAB_ORDER.length - 1] ?? null;
               if (next) {
                 e.preventDefault();
+                if (next !== tab && window.location.hash) {
+                  try {
+                    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+                  } catch { /* ignore */ }
+                }
                 setTab(next);
                 document.getElementById(`tab-${next}`)?.focus();
               }
@@ -406,7 +458,14 @@ export function App() {
                 aria-controls={`tabpanel-${item.key}`}
                 tabIndex={tab === item.key ? 0 : -1}
                 className={`tab-btn${tab === item.key ? " active" : ""}`}
-                onClick={() => setTab(item.key)}
+                onClick={() => {
+                  if (item.key !== tab && window.location.hash) {
+                    try {
+                      window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+                    } catch { /* ignore */ }
+                  }
+                  setTab(item.key);
+                }}
               >
                 {item.label}
                 {item.count !== undefined && <span className="tab-count">{item.count}</span>}
@@ -447,8 +506,16 @@ export function App() {
             isLoading={runsQ.isPending}
             search={search}
             groupFilter={groupFilter}
+            sortField={sortField}
+            sortDir={sortDir}
+            selectedProviderKey={selectedProviderKey}
             onSearchChange={setSearch}
             onGroupFilterChange={setGroupFilter}
+            onSortChange={(field, dir) => {
+              setSortField(field);
+              setSortDir(dir);
+            }}
+            onSelectProviderKey={setSelectedProviderKey}
             onInspectRun={(runId) => {
               setDetailRunId(runId);
               setTab("history");
@@ -475,6 +542,10 @@ export function App() {
             onToggleCompare={(runId, checked) => {
               setCompareIds((prev) => (checked ? [...prev.slice(-3), runId] : prev.filter((id) => id !== runId)));
             }}
+            trendKey={trendKey}
+            onTrendKeyChange={setTrendKey}
+            selectedBatchId={selectedBatchId}
+            onSelectBatchId={setSelectedBatchId}
             diffPair={diffPair}
             onSetDiffPair={setDiffPair}
             diffData={diffQ.data}
@@ -498,6 +569,8 @@ export function App() {
             domainsPending={sampleDomainsQ.isPending}
             domainsError={sampleDomainsQ.error instanceof Error ? sampleDomainsQ.error : null}
             domainsRequested={domainsRequested}
+            selectedCategory={selectedSampleCategory}
+            onSelectCategory={setSelectedSampleCategory}
             onRequestDomains={() => {
               setDomainsRequested(true);
               void queryClient.invalidateQueries({ queryKey: ["sample-domains"] });

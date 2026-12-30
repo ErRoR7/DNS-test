@@ -1,5 +1,12 @@
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, type ReactNode } from "react";
 import type { Provider, Run } from "../../../shared/types";
+import {
+  buildRelativeUrl,
+  buildShareUrl,
+  defaultSortDir,
+  type SortDir,
+  type SortField,
+} from "../deeplink";
 import {
   adultCounts,
   correctnessCounts,
@@ -13,10 +20,14 @@ import {
   type GroupTrack,
 } from "../format";
 import { ResolverModal } from "./ResolverModal";
-import { LatencyBandChip, ScoreBadge, StatusBadges, SubPills } from "./RunPrimitives";
-
-type SortField = "score" | "ads" | "trackers" | "malware" | "latency" | "when";
-type SortDir = "asc" | "desc";
+import {
+  CopyLinkButton,
+  LatencyBandChip,
+  ScoreBadge,
+  SectionAnchor,
+  StatusBadges,
+  SubPills,
+} from "./RunPrimitives";
 
 const HAGEZI_ORDER = [
   "hagezi-light",
@@ -35,8 +46,13 @@ interface LeaderboardViewProps {
   isLoading: boolean;
   search: string;
   groupFilter: string;
+  sortField: SortField;
+  sortDir: SortDir;
+  selectedProviderKey: string | null;
   onSearchChange: (q: string) => void;
   onGroupFilterChange: (g: string) => void;
+  onSortChange: (field: SortField, dir: SortDir) => void;
+  onSelectProviderKey: (key: string | null) => void;
   onInspectRun: (runId: number) => void;
 }
 
@@ -48,21 +64,23 @@ export function LeaderboardView({
   isLoading,
   search,
   groupFilter,
+  sortField,
+  sortDir,
+  selectedProviderKey,
   onSearchChange,
   onGroupFilterChange,
+  onSortChange,
+  onSelectProviderKey,
   onInspectRun,
 }: LeaderboardViewProps) {
-  const [sortField, setSortField] = useState<SortField>("score");
-  const [sortDir, setSortDir] = useState<SortDir>("desc");
-  const [selectedProviderKey, setSelectedProviderKey] = useState<string | null>(null);
+  const setSelectedProviderKey = onSelectProviderKey;
   const groupsRef = useRef<HTMLElement | null>(null);
 
   const toggleSort = (field: SortField) => {
     if (sortField === field) {
-      setSortDir((d) => (d === "desc" ? "asc" : "desc"));
+      onSortChange(field, sortDir === "desc" ? "asc" : "desc");
     } else {
-      setSortField(field);
-      setSortDir(field === "latency" ? "asc" : "desc");
+      onSortChange(field, defaultSortDir(field));
     }
   };
 
@@ -439,10 +457,11 @@ export function LeaderboardView({
 
       {/* HaGeZi Tier Escalation Matrix */}
       {hageziRuns.length >= 2 && (
-        <section aria-label="HaGeZi tier escalation" className="panel">
+        <section id="hagezi" aria-label="HaGeZi tier escalation" className="panel deeplink-target">
           <div className="panel-header">
             <h2>
               HaGeZi tier escalation
+              <SectionAnchor href={buildRelativeUrl({ tab: "leaderboard" }, "hagezi")} label="HaGeZi tier escalation" />
               <span className="section-sub">
                 Light → Normal → Pro → Pro++ → Ultimate (privacy track) · plus TIF (threats track — its score
                 is not comparable to the privacy-track tiers)
@@ -567,6 +586,18 @@ export function LeaderboardView({
             </button>
           ))}
         </div>
+        <CopyLinkButton
+          getUrl={() =>
+            buildShareUrl({
+              tab: "leaderboard",
+              search,
+              groupFilter,
+              sortField,
+              sortDir,
+            })
+          }
+          ariaLabel="Copy shareable link to this leaderboard view"
+        />
       </div>
 
       {/* Grouped Leaderboard */}
@@ -579,10 +610,14 @@ export function LeaderboardView({
           const rows = filtered.filter((r) => groupOfRun(r) === g.key);
           if (rows.length === 0) return null;
           return (
-            <div key={g.key}>
+            <div key={g.key} id={g.key} className="deeplink-target">
               <div className="lb-group-head">
                 <h2 className="section-title">
                   {g.header}
+                  <SectionAnchor
+                    href={buildRelativeUrl({ tab: "leaderboard", search, groupFilter, sortField, sortDir }, g.key)}
+                    label={g.header}
+                  />
                   <span className="section-sub">
                     {rows.length} resolvers<span className="hide-mobile"> · click column headers to sort</span>
                   </span>
@@ -609,10 +644,11 @@ export function LeaderboardView({
           );
           if (untested.length === 0) return null;
           return (
-            <section aria-label="Untested resolvers" className="panel">
+            <section id="untested" aria-label="Untested resolvers" className="panel deeplink-target">
               <div className="panel-header">
                 <h2>
                   Untested resolvers
+                  <SectionAnchor href={buildRelativeUrl({ tab: "leaderboard" }, "untested")} label="Untested resolvers" />
                   <span className="section-sub">{untested.length} catalog endpoints with no run yet</span>
                 </h2>
               </div>
@@ -661,10 +697,11 @@ export function LeaderboardView({
       </section>
 
       {/* Latency Comparison */}
-      <section aria-label="Latency comparison" className="panel">
+      <section id="latency" aria-label="Latency comparison" className="panel deeplink-target">
         <div className="panel-header">
           <h2>
             Latency comparison
+            <SectionAnchor href={buildRelativeUrl({ tab: "leaderboard", search, groupFilter }, "latency")} label="Latency comparison" />
             <span className="section-sub">
               cached median · solid = median, faint = p95 · scored on the unfiltered track (30 pts),
               informational for the blocking tracks · measured from the GitHub Actions runner, so treat

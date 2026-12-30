@@ -18,7 +18,8 @@ import {
   scoringEra,
   trackLabel,
 } from "../format";
-import { RunStatsBlock, ScoreBadge } from "./RunPrimitives";
+import { buildShareUrl } from "../deeplink";
+import { CopyLinkButton, RunStatsBlock, ScoreBadge } from "./RunPrimitives";
 import { TrendsChart } from "./TrendsChart";
 
 interface ResolverModalProps {
@@ -204,6 +205,10 @@ export function ResolverModal({
                   <span className="chip chip-accent">LOCAL</span>
                 )}
                 {isOlderSnapshot && <span className="chip chip-amber">Older snapshot</span>}
+                <CopyLinkButton
+                  getUrl={() => buildShareUrl({ tab: "leaderboard", resolverKey: providerKey })}
+                  ariaLabel={`Copy shareable link to ${provider?.label || latestRun.label}`}
+                />
               </div>
             </div>
 

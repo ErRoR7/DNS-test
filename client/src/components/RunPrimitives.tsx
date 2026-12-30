@@ -1,4 +1,6 @@
+import { useEffect, useRef, useState } from "react";
 import type { Run } from "../../../shared/types";
+import { copyText } from "../deeplink";
 import {
   adultCounts,
   barColor,
@@ -392,5 +394,112 @@ export function RunStatsBlock({ run }: { run: Run }) {
         </p>
       )}
     </div>
+  );
+}
+
+export function CopyLinkButton({
+  getUrl,
+  label = "Copy link",
+  ariaLabel = "Copy shareable link",
+  iconOnly = false,
+  className = "",
+}: {
+  getUrl: () => string;
+  label?: string;
+  ariaLabel?: string;
+  iconOnly?: boolean;
+  className?: string;
+}) {
+  const [copied, setCopied] = useState(false);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+  }, []);
+
+  const onClick = async (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    const ok = await copyText(getUrl());
+    if (!ok) return;
+    setCopied(true);
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
+      setCopied(false);
+    }, 1800);
+  };
+
+  return (
+    <button
+      type="button"
+      className={`btn btn-sm copy-link-btn${copied ? " is-copied" : ""}${iconOnly ? " is-icon-only" : ""}${className ? ` ${className}` : ""}`}
+      aria-label={copied ? "Link copied" : ariaLabel}
+      title={copied ? "Link copied to clipboard" : ariaLabel}
+      onClick={(e) => void onClick(e)}
+    >
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {copied ? (
+          <path d="M3 8.5 6.5 12 13 4.5" />
+        ) : (
+          <>
+            <path d="M6.8 9.2a3 3 0 0 0 4.24 0l2.12-2.12a3 3 0 0 0-4.24-4.24L7.7 4.06" />
+            <path d="M9.2 6.8a3 3 0 0 0-4.24 0L2.84 8.92a3 3 0 0 0 4.24 4.24l1.22-1.22" />
+          </>
+        )}
+      </svg>
+      {!iconOnly && <span>{copied ? "Copied" : label}</span>}
+    </button>
+  );
+}
+
+export function SectionAnchor({
+  href,
+  label,
+}: {
+  href: string;
+  label: string;
+}) {
+  const [copied, setCopied] = useState(false);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+  }, []);
+
+  const onClick = async (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const abs = new URL(href, window.location.href).toString();
+    try {
+      window.history.replaceState(null, "", href);
+    } catch { /* ignore */ }
+    const hash = abs.includes("#") ? abs.slice(abs.indexOf("#") + 1) : "";
+    if (hash) {
+      const target = document.getElementById(hash);
+      const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      target?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+    }
+    const ok = await copyText(abs);
+    if (ok) {
+      setCopied(true);
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      timerRef.current = window.setTimeout(() => {
+        timerRef.current = null;
+        setCopied(false);
+      }, 1600);
+    }
+  };
+
+  return (
+    <a
+      href={href}
+      className={`section-anchor${copied ? " is-copied" : ""}`}
+      aria-label={copied ? `Copied link to ${label}` : `Copy link to ${label}`}
+      title={copied ? "Link copied" : `Copy link to ${label}`}
+      onClick={(e) => void onClick(e)}
+    >
+      {copied ? "✓" : "#"}
+    </a>
   );
 }

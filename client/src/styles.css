@@ -1767,23 +1767,35 @@ label.btn:focus-within {
   overflow: hidden;
 }
 
+.history-batch-head {
+  display: flex;
+  align-items: center;
+  background: var(--bg-elevated);
+}
+
+.history-batch-head:hover {
+  background: var(--surface-hover);
+}
+
 .history-batch-toggle {
-  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px 12px;
-  padding: 12px 14px;
+  padding: 12px 10px 12px 14px;
   min-height: 50px;
-  background: var(--bg-elevated);
+  background: transparent;
   border: none;
   color: var(--text);
   text-align: left;
 }
 
-.history-batch-toggle:hover {
-  background: var(--surface-hover);
+.history-batch-head .copy-link-btn {
+  margin-right: 10px;
+  flex-shrink: 0;
 }
 
 .history-batch-main {
@@ -1829,9 +1841,85 @@ label.btn:focus-within {
   border-radius: 0;
 }
 
+/* Deep-link anchors & copy-link buttons */
+[data-anchor-target="true"],
+.deeplink-target,
+.history-batch {
+  scroll-margin-top: 112px;
+}
+
+.section-anchor {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 6px;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  text-decoration: none;
+  opacity: 0.45;
+  vertical-align: middle;
+  transition: opacity 120ms ease, color 120ms ease, background-color 120ms ease;
+}
+
+h2:hover .section-anchor,
+.section-anchor:hover,
+.section-anchor:focus-visible,
+.section-anchor.is-copied {
+  opacity: 1;
+  color: var(--accent);
+}
+
+.section-anchor:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.copy-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.copy-link-btn.is-icon-only {
+  width: 30px;
+  min-width: 30px;
+  padding: 0;
+  justify-content: center;
+}
+
+.copy-link-btn.is-copied {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.panel-header-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 @media (max-width: 680px) {
+  [data-anchor-target="true"],
+  .deeplink-target,
+  .history-batch {
+    scroll-margin-top: 124px;
+  }
+  .section-anchor {
+    opacity: 0.7;
+  }
   .history-batch-toggle {
-    padding: 11px 12px;
+    padding: 11px 8px 11px 12px;
+  }
+  .history-batch-head .copy-link-btn {
+    margin-right: 8px;
   }
   .history-batch-title {
     font-size: 12px;
