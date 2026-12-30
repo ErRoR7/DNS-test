@@ -17,6 +17,7 @@ export const ALLOWED_HOSTS = new Set([
   "child.joindns4.eu",
   "cloudflare-dns.com",
   "dns.adguard-dns.com",
+  "dns.ano.band",
   "dns.digitale-gesellschaft.ch",
   "dns.google",
   "dns.nextdns.io",

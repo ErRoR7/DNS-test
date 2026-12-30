@@ -124,6 +124,8 @@ describe("Shared DNS wire & scoring parity (client/server)", () => {
     expect(CATALOG.find((p) => p.key === "nextdns-unfiltered")?.dohUrl).toBe("https://dns.nextdns.io/dns-query");
     expect(CATALOG.find((p) => p.key === "libredns")?.dohUrl).toBe("https://doh.libredns.gr/dns-query");
     expect(CATALOG.find((p) => p.key === "libredns-noads")?.dohUrl).toBe("https://doh.libredns.gr/noads");
+    expect(CATALOG.find((p) => p.key === "ano-band")?.dohUrl).toBe("https://dns.ano.band/dns-query");
+    expect(CATALOG.find((p) => p.key === "ano-band")?.supportsPlainDns).toBe(false);
   });
 
   it("blocks CGNAT and benchmarking IPs for both literals and DNS-resolved addresses", () => {
