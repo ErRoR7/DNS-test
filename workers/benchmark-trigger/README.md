@@ -1,8 +1,8 @@
 # Benchmark Trigger Worker
 
-Triggers `.github/workflows/refresh-benchmark.yml` every day at **11:00 UTC** (**3:00 AM PST** / **4:00 AM PDT**) using a Cloudflare Cron Trigger so daily snapshots aren't delayed by GitHub Actions' scheduler queue.
+Triggers `.github/workflows/refresh-benchmark.yml` daily at **11:00 UTC** (**3:00 AM PST** / **4:00 AM PDT**) using a Cloudflare Cron Trigger. This avoids delays from GitHub Actions' scheduler queue.
 
-GitHub Actions' built-in schedule stays enabled as a **fallback** (`cron: "17 19 * * *"`, 19:17 UTC): on scheduled runs, a fast `gate` job checks the newest `created_at` timestamp in `data.json` and **skips** the benchmark unless the last snapshot is **≥ 40 hours old** (i.e., Cloudflare missed a day or two). Dispatches from this Worker (and manual runs) always run unconditionally.
+GitHub Actions' built-in schedule remains enabled as a **fallback** (`cron: "17 19 * * *"`, 19:17 UTC). On scheduled runs, a fast `gate` job reads the newest `created_at` timestamp in `data.json`. It **skips** the benchmark unless the last snapshot is **≥ 40 hours old** (meaning Cloudflare missed a day or two). Dispatches from this Worker and manual runs always execute unconditionally.
 
 ## Setup
 
@@ -12,9 +12,9 @@ GitHub Actions' built-in schedule stays enabled as a **fallback** (`cron: "17 19
 3. Under **Repository permissions**, grant **Actions: Read and write** (leave everything else as *No access*).
 4. Copy the generated token (you'll store it only in Cloudflare Worker secrets, never in git).
 
-### 2. Deploy the Worker
+### 2. Deploy the worker
 
-**Option A — Wrangler CLI**
+**Option A: Wrangler CLI**
 ```bash
 cd workers/benchmark-trigger
 npx wrangler login
@@ -22,7 +22,7 @@ npx wrangler secret put GITHUB_TOKEN
 npx wrangler deploy
 ```
 
-**Option B — Cloudflare Dashboard (no CLI needed)**
+**Option B: Cloudflare Dashboard (no CLI needed)**
 1. **Workers & Pages → Create → Create Worker**, name it `dns-test-benchmark-trigger`, and deploy the placeholder.
 2. **Edit code**, paste the contents of `index.js`, and **Deploy**.
 3. **Settings → Variables and Secrets → Add** (type: **Secret**): `GITHUB_TOKEN` = your fine-grained token.
@@ -32,7 +32,7 @@ npx wrangler deploy
 ### 3. Verify
 - Test locally with `npx wrangler dev --test-scheduled` and curl `/cdn-cgi/local/scheduled`, or inspect live runs under **Cloudflare → Workers & Pages → `dns-test-benchmark-trigger` → Settings → Trigger Events → View events**.
 - Confirm a new `workflow_dispatch` run appears under **GitHub → Actions → Refresh DNS Benchmark Snapshot**.
-- `wrangler.toml` sets `workers_dev = false` to disable the public HTTP route; as defense-in-depth if an HTTP route is ever enabled, the `fetch` handler rejects all requests with `405 Method Not Allowed`.
+- `wrangler.toml` sets `workers_dev = false` to disable the public HTTP route. As defense-in-depth if an HTTP route is ever enabled, the `fetch` handler rejects all requests with `405 Method Not Allowed`.
 
 ## Adjusting the fallback threshold
 Change `FALLBACK_MAX_AGE_HOURS` in `.github/workflows/refresh-benchmark.yml` (default `40` hours).

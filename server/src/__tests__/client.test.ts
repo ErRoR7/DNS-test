@@ -349,13 +349,27 @@ describe("Shared DNS wire & scoring parity (client/server)", () => {
     });
 
     // Invalid params fall back cleanly
-    const bad = parseUrlState("?tab=nope&sort=bogus&dir=sideways&diff=12&run=-5&compare=0,-1,3,4,5,6,7&vs=a,a,b,c,d,e");
+    const bad = parseUrlState(
+      "?tab=nope&group=bogus&sort=bogus&dir=sideways&diff=12&run=-5&compare=0,-1,3,3,4,5,6,7&vs=a,a,b,c,d,e",
+    );
     expect(bad.tab).toBe("leaderboard");
+    expect(bad.groupFilter).toBe("all");
     expect(bad.sortField).toBe("score");
     expect(bad.sortDir).toBe("desc");
     expect(bad.diffPair).toBeNull();
     expect(bad.detailRunId).toBeNull();
     expect(bad.compareIds).toEqual([3, 4, 5, 6]);
     expect(bad.compareKeys).toEqual(["a", "b", "c", "d"]);
+
+    // Strict integer / diff pair validation
+    expect(parseUrlState("?diff=10,10").diffPair).toBeNull();
+    expect(parseUrlState("?diff=abc,10,20").diffPair).toBeNull();
+    expect(parseUrlState("?run=1e2").detailRunId).toBeNull();
+    expect(parseUrlState("?run=42%20").detailRunId).toBe(42);
+  });
+
+  it("uses MAX_LIST_RUNS >= 2000 so 30-day steady-state history is not truncated", async () => {
+    const { MAX_LIST_RUNS } = await import("../../../shared/retention");
+    expect(MAX_LIST_RUNS).toBeGreaterThanOrEqual(2000);
   });
 });

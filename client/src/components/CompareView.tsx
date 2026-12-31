@@ -37,7 +37,10 @@ function fmtPct(blocked: number, tested: number): string {
 function BestMark() {
   return (
     <span className="cell-best-mark" aria-label="best in its era and track group" title="Best in its era + track group">
-      ★<span className="sr-only"> best in group</span>
+      <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true" style={{ verticalAlign: "-1px" }}>
+        <path d="m8 1.6 1.9 4 4.4.6-3.2 3.1.8 4.4L8 11.6l-3.9 2.1.8-4.4-3.2-3.1 4.4-.6L8 1.6Z" />
+      </svg>
+      <span className="sr-only"> best in group</span>
     </span>
   );
 }
@@ -230,7 +233,16 @@ export function CompareView({
                   </span>
                 </span>
                 <span className="compare-group-heading-action" aria-hidden="true">
-                  {isActiveGroup ? "✓ Comparing top 2" : <>Compare top 2 <span className="compare-group-heading-chevron">›</span></>}
+                  {isActiveGroup ? (
+                    <>
+                      <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M3 8.5 6.5 12 13 4.5" />
+                      </svg>
+                      <span>Comparing top 2</span>
+                    </>
+                  ) : (
+                    <>Compare top 2 <span className="compare-group-heading-chevron">›</span></>
+                  )}
                 </span>
               </button>
             </h3>

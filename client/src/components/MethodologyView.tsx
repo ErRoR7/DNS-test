@@ -287,8 +287,9 @@ export function MethodologyView() {
             , Firebog AdGuard, Firebog EasyPrivacy, Peter Lowe&apos;s (pgl.yoyo), StevenBlack, and OISD Small.
           </li>
           <li>
-            <strong>Adult content:</strong> HaGeZi&apos;s NSFW list, reservoir-sampled and control-validated like
-            every other category. Scored on the family track (25).
+            <strong>Adult content:</strong> HaGeZi&apos;s NSFW list (with official GitLab, Codeberg, and jsDelivr
+            mirror fallbacks), reservoir-sampled and control-validated like every other category. Scored on the
+            family track (25).
           </li>
           <li>
             <strong>Phishing:</strong> Reservoir-sampled across Phishing.Database, OpenPhish and the URLhaus
@@ -301,7 +302,8 @@ export function MethodologyView() {
             Project malware list (malware/C2 only from v5; phishing feeds moved to the phishing category).
           </li>
           <li>
-            <strong>Newly Registered Domains (NRD):</strong> Reservoir-sampled from HaGeZi&apos;s 7-day NRD list.
+            <strong>Newly Registered Domains (NRD):</strong> Reservoir-sampled from HaGeZi&apos;s 7-day NRD list
+            (with official jsDelivr mirror fallback).
           </li>
         </ul>
       </section>

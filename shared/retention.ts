@@ -7,6 +7,8 @@
  */
 export const RETENTION_DAYS = 30;
 export const RETENTION_MS = RETENTION_DAYS * 24 * 60 * 60 * 1000;
+/** Shared row cap for listRuns/exportRuns/snapshot (covers 30d × 46 providers = ~1,380 runs). */
+export const MAX_LIST_RUNS = 2000;
 
 export interface RetainableRun {
   provider_key: string;

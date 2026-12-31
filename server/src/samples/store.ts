@@ -58,6 +58,7 @@ const SAMPLE_MAX_AGE_MS = 24 * 3600 * 1000;
 const FEED_BYTE_CAP = 4 * 1024 * 1024;
 const SAMPLE_VALIDATION_CONCURRENCY = 6;
 const FEED_FETCH_TIMEOUT_MS = 30_000;
+const FEED_FALLBACK_BUDGET_MS = 90_000;
 
 export const EXPECTED_CATEGORIES = [
   "ads",
@@ -482,9 +483,16 @@ export async function fetchReservoirSampleWithFallback(
   k: number,
   maxBytes = FEED_BYTE_CAP,
   fetcher: typeof fetchReservoirSample = fetchReservoirSample,
+  budgetMs = FEED_FALLBACK_BUDGET_MS,
 ): Promise<{ domains: string[]; rawSeen: number; url: string }> {
-  let lastErr: unknown = new Error("No feed URLs configured");
+  if (urls.length === 0) throw new Error("No feed URLs configured");
+  const failures: string[] = [];
+  const startedAt = Date.now();
   for (let i = 0; i < urls.length; i++) {
+    if (i > 0 && Date.now() - startedAt >= budgetMs) {
+      failures.push(`budget exhausted after ${Math.round((Date.now() - startedAt) / 1000)}s (skipped ${urls.length - i} remaining mirror(s))`);
+      break;
+    }
     const url = urls[i]!;
     try {
       const r = await fetcher(url, format, k, maxBytes);
@@ -492,17 +500,17 @@ export async function fetchReservoirSampleWithFallback(
         if (i > 0) console.log(`[samples] used fallback mirror: ${url}`);
         return { ...r, url };
       }
-      lastErr = new Error(`empty feed from ${url}`);
+      failures.push(`${url}: empty feed`);
       console.warn(`[samples] empty feed from ${url}; trying next mirror`);
     } catch (err) {
-      lastErr = err;
       const msg = err instanceof Error ? err.message : String(err);
+      failures.push(`${url}: ${msg}`);
       if (i + 1 < urls.length) {
         console.warn(`[samples] feed failed (${url}: ${msg}); trying next mirror`);
       }
     }
   }
-  throw lastErr;
+  throw new Error(`All feed mirrors failed (${failures.join("; ")})`);
 }
 
 export async function validateTagged(

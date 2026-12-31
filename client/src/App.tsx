@@ -19,14 +19,8 @@ import {
 import { SCORING_VERSION } from "../../shared/scoring";
 import { clearLocalRuns, getLocalRuns } from "./localRuns";
 import { selectLatestRuns } from "./format";
-import {
-  buildRelativeUrl,
-  defaultSortDir,
-  parseUrlState,
-  type SortDir,
-  type SortField,
-  type TabKey,
-} from "./deeplink";
+import { buildRelativeUrl, defaultSortDir, parseUrlState, type SortDir, type SortField, type TabKey } from "./deeplink";
+import { MAX_LIST_RUNS } from "../../shared/retention";
 const CompareView = lazy(() =>
   import("./components/CompareView").then((m) => ({ default: m.CompareView })),
 );
@@ -97,23 +91,24 @@ export function App() {
     } catch { /* ignore */ }
   }, [theme]);
 
-  // Sync key view state to shareable URL query params (omitting defaults).
+  // Sync key view state to shareable URL query params (omitting defaults and
+  // scoping each param to its owning tab so unrelated params never leak).
   useEffect(() => {
     try {
       const nextUrl = buildRelativeUrl(
         {
           tab,
-          search,
-          groupFilter,
-          sortField,
-          sortDir,
+          search: tab === "leaderboard" ? search : "",
+          groupFilter: tab === "leaderboard" ? groupFilter : "all",
+          sortField: tab === "leaderboard" ? sortField : "score",
+          sortDir: tab === "leaderboard" ? sortDir : "desc",
           resolverKey: tab === "leaderboard" ? selectedProviderKey : null,
-          compareIds,
-          compareKeys,
-          trendKey,
-          diffPair,
-          detailRunId,
-          batchId: selectedBatchId,
+          compareIds: tab === "history" ? compareIds : [],
+          compareKeys: tab === "compare" ? compareKeys : [],
+          trendKey: tab === "history" ? trendKey : "",
+          diffPair: tab === "history" ? diffPair : null,
+          detailRunId: tab === "history" ? detailRunId : null,
+          batchId: tab === "history" ? selectedBatchId : null,
           sampleCategory: tab === "samples" ? selectedSampleCategory : null,
         },
         window.location.hash,
@@ -226,7 +221,7 @@ export function App() {
 
   const runsQ = useQuery({
     queryKey: ["runs"],
-    queryFn: () => api.listRuns({ limit: 1000 }),
+    queryFn: () => api.listRuns({ limit: MAX_LIST_RUNS }),
   });
 
   const samplesQ = useQuery({
@@ -285,6 +280,18 @@ export function App() {
     onError: (e) => setActionError(e instanceof Error ? e.message : String(e)),
   });
 
+  const switchTab = (next: TabKey) => {
+    if (next === tab) return;
+    if (window.location.hash) {
+      try {
+        window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+      } catch { /* ignore */ }
+    }
+    if (tab === "leaderboard") setSelectedProviderKey(null);
+    if (tab === "samples") setSelectedSampleCategory(null);
+    setTab(next);
+  };
+
   const goHome = (e: ReactMouseEvent<HTMLAnchorElement>) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
     e.preventDefault();
@@ -294,6 +301,9 @@ export function App() {
     setSortField("score");
     setSortDir(defaultSortDir("score"));
     setSelectedProviderKey(null);
+    setCompareIds([]);
+    setCompareKeys([]);
+    setTrendKey("");
     setDetailRunId(null);
     setDiffPair(null);
     setSelectedBatchId(null);
@@ -407,8 +417,17 @@ export function App() {
                 aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
                 onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
               >
-                {theme === "dark" ? "☀" : "☾"}
-                <span className="hide-xs"> {theme === "dark" ? "Light" : "Dark"}</span>
+                {theme === "dark" ? (
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <circle cx="8" cy="8" r="3" />
+                    <path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1" />
+                  </svg>
+                ) : (
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M13.5 9.8A5.5 5.5 0 0 1 6.2 2.5a5.5 5.5 0 1 0 7.3 7.3Z" />
+                  </svg>
+                )}
+                <span className="hide-xs">{theme === "dark" ? "Light" : "Dark"}</span>
               </button>
             </div>
           </div>
@@ -430,12 +449,7 @@ export function App() {
               else if (e.key === "End") next = TAB_ORDER[TAB_ORDER.length - 1] ?? null;
               if (next) {
                 e.preventDefault();
-                if (next !== tab && window.location.hash) {
-                  try {
-                    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
-                  } catch { /* ignore */ }
-                }
-                setTab(next);
+                switchTab(next);
                 document.getElementById(`tab-${next}`)?.focus();
               }
             }}
@@ -458,14 +472,7 @@ export function App() {
                 aria-controls={`tabpanel-${item.key}`}
                 tabIndex={tab === item.key ? 0 : -1}
                 className={`tab-btn${tab === item.key ? " active" : ""}`}
-                onClick={() => {
-                  if (item.key !== tab && window.location.hash) {
-                    try {
-                      window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
-                    } catch { /* ignore */ }
-                  }
-                  setTab(item.key);
-                }}
+                onClick={() => switchTab(item.key)}
               >
                 {item.label}
                 {item.count !== undefined && <span className="tab-count">{item.count}</span>}

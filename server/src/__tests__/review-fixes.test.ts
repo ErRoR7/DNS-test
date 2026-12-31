@@ -304,7 +304,7 @@ describe("review fixes: providerIps, retention, correctness zones, catalog", () 
 
     await expect(
       fetchReservoirSampleWithFallback(
-        ["https://primary.example/404", "https://mirror1.example/500"],
+        ["https://primary.example/451", "https://mirror1.example/500"],
         "domains",
         5,
         1024,
@@ -312,6 +312,23 @@ describe("review fixes: providerIps, retention, correctness zones, catalog", () 
           throw new Error(`fail ${url}`);
         },
       ),
-    ).rejects.toThrow("fail https://mirror1.example/500");
+    ).rejects.toThrow("https://primary.example/451: fail https://primary.example/451; https://mirror1.example/500: fail https://mirror1.example/500");
+
+    // Exhausted budget skips remaining fallback mirrors instead of waiting indefinitely
+    let budgetCalls = 0;
+    await expect(
+      fetchReservoirSampleWithFallback(
+        ["https://primary.example/slow", "https://mirror1.example/skipped"],
+        "domains",
+        5,
+        1024,
+        async (url) => {
+          budgetCalls++;
+          throw new Error(`timeout ${url}`);
+        },
+        0,
+      ),
+    ).rejects.toThrow("budget exhausted");
+    expect(budgetCalls).toBe(1);
   });
 });

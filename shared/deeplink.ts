@@ -55,13 +55,44 @@ const DEFAULT_STATE: UrlState = {
   sampleCategory: null,
 };
 
+export const VALID_GROUP_FILTERS = new Set<string>([
+  "all",
+  "privacy",
+  "family",
+  "threats",
+  "unfiltered",
+  "custom",
+]);
+
+function parsePositiveInt(raw: string | null | undefined): number | null {
+  const s = raw?.trim() ?? "";
+  if (!/^\d+$/.test(s)) return null;
+  const n = Number(s);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
 function parsePositiveIntList(raw: string | null, max: number): number[] {
   if (!raw) return [];
-  return raw
-    .split(",")
-    .map((s) => Number(s.trim()))
-    .filter((n) => Number.isInteger(n) && n > 0)
-    .slice(0, max);
+  const out: number[] = [];
+  const seen = new Set<number>();
+  for (const part of raw.split(",")) {
+    const n = parsePositiveInt(part);
+    if (n === null || seen.has(n)) continue;
+    seen.add(n);
+    out.push(n);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+function parseDiffPair(raw: string | null): [number, number] | null {
+  if (!raw) return null;
+  const parts = raw.split(",");
+  if (parts.length !== 2) return null;
+  const a = parsePositiveInt(parts[0]);
+  const b = parsePositiveInt(parts[1]);
+  if (a === null || b === null || a === b) return null;
+  return [a, b];
 }
 
 function parseKeyList(raw: string | null, max: number): string[] {
@@ -75,7 +106,8 @@ export function parseUrlState(searchStr: string): UrlState {
     const rawTab = sp.get("tab") as TabKey | null;
     const tab: TabKey = rawTab && VALID_TABS.has(rawTab) ? rawTab : "leaderboard";
     const search = sp.get("q") ?? "";
-    const groupFilter = sp.get("group") ?? "all";
+    const rawGroup = sp.get("group")?.trim() ?? "";
+    const groupFilter = VALID_GROUP_FILTERS.has(rawGroup) ? rawGroup : "all";
 
     const rawSort = sp.get("sort") as SortField | null;
     const sortField: SortField = rawSort && VALID_SORT_FIELDS.has(rawSort) ? rawSort : "score";
@@ -90,12 +122,9 @@ export function parseUrlState(searchStr: string): UrlState {
     const compareKeys = parseKeyList(sp.get("vs"), 4);
     const trendKey = sp.get("trend")?.trim() ?? "";
 
-    const diffInts = parsePositiveIntList(sp.get("diff"), 2);
-    const diffPair: [number, number] | null =
-      diffInts.length === 2 ? [diffInts[0]!, diffInts[1]!] : null;
+    const diffPair = parseDiffPair(sp.get("diff"));
 
-    const runParam = Number(sp.get("run"));
-    const detailRunId = Number.isInteger(runParam) && runParam > 0 ? runParam : null;
+    const detailRunId = parsePositiveInt(sp.get("run"));
 
     const rawBatch = sp.get("batch")?.trim() ?? "";
     const batchId = rawBatch || null;

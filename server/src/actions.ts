@@ -34,7 +34,7 @@ import {
   type SampleSet,
 } from "./samples/store";
 import { bandFor, computeScore, groupTrackFor, SCORING_VERSION } from "./scoring/score";
-import { pruneRunsToRetention } from "../../shared/retention";
+import { MAX_LIST_RUNS, pruneRunsToRetention } from "../../shared/retention";
 import { ClientError, csvCell, normalizeDomain, resolveSafeDohUrl } from "./security/ssrf";
 
 /**
@@ -369,7 +369,7 @@ export const Actions = {
   }),
 
   listRuns: defineAction({
-    request: z.object({ limit: z.number().int().positive().max(2000).default(200) }).default({ limit: 200 }),
+    request: z.object({ limit: z.number().int().positive().max(MAX_LIST_RUNS).default(200) }).default({ limit: 200 }),
     response: z.object({ runs: z.array(runSchema) }),
     async handler(db, args) {
       // 30-day retention enforced server-side (newest-per-provider kept) before
@@ -465,7 +465,7 @@ export const Actions = {
         .select(RUN_SUMMARY_COLUMNS)
         .from(schema.testRuns)
         .orderBy(desc(schema.testRuns.createdAt), desc(schema.testRuns.id));
-      const api = pruneRunsToRetention(rows.map(runToApi), Date.now()).slice(0, 1000);
+      const api = pruneRunsToRetention(rows.map(runToApi), Date.now()).slice(0, MAX_LIST_RUNS);
       const header =
         "id,label,provider_key,score,band,scope,score_status,scoring_version,runner_config_version,throttle_retries,security,privacy,performance,latency_median_ms,latency_p95_ms,latency_connect_ms,latency_p90_ms,latency_warm_median_ms,latency_uncached_median_ms,latency_pop,latency_probe_failures,ads,trackers,malware,phishing,adult,nrd,correctness,protocol_points,tier1_blocked,tier2_blocked,dnssec_pass,dnssec_level,error_rate,score_flags,sample_set_id,created_at";
       const lines = api.map((r) =>

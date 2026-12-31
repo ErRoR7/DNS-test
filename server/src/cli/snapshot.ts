@@ -6,7 +6,7 @@ import * as schema from "../schema";
 import { sleep } from "../engine/pacer";
 import { ensureWorkersRunning, getActiveWorkers, reapStaleJobs, requestShutdown, waitForWorkersIdle } from "../queue/scheduler";
 import { countCompletedProviders, evaluateSnapshotGate, writeFileAtomic } from "./snapshotGate";
-import { pruneRunsToRetention, RETENTION_DAYS } from "../../../shared/retention";
+import { MAX_LIST_RUNS, pruneRunsToRetention, RETENTION_DAYS } from "../../../shared/retention";
 
 export const MAX_WAIT_MS = 35 * 60 * 1000;
 
@@ -142,7 +142,7 @@ async function main(): Promise<number> {
     };
     const nowMs = Date.now();
     const catalogKeys = new Set(catalog.providers.map((p) => p.key));
-    const rawRuns = await Actions.listRuns.handler(db, { limit: 2000 });
+    const rawRuns = await Actions.listRuns.handler(db, { limit: MAX_LIST_RUNS });
     const allDbRuns = await db
       .select({
         id: schema.testRuns.id,
