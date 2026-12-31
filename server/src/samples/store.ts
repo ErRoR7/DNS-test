@@ -19,7 +19,12 @@ const CERTPL_URL = "https://hole.cert.pl/domains/v2/domains.txt";
 const OPENPHISH_URL = "https://openphish.com/feed.txt";
 const URLHAUS_URL = "https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-domains.txt";
 const C2_HOSTS_URL = "https://blocklistproject.github.io/Lists/malware.txt";
-const NRD_URL = "https://raw.githubusercontent.com/hagezi/nrd/main/domains/nrd7.txt";
+// Ordered mirror lists: GitHub is primary; official mirrors keep daily
+// snapshot runs healthy when GitHub temporarily locks HaGeZi's repos.
+const NRD_URLS = [
+  "https://raw.githubusercontent.com/hagezi/nrd/main/domains/nrd7.txt",
+  "https://cdn.jsdelivr.net/gh/hagezi/nrd@latest/domains/nrd7.txt",
+] as const;
 const D3WARD_URL = "https://raw.githubusercontent.com/d3ward/toolz/master/src/d3host.txt";
 const WSB_URL = "https://raw.githubusercontent.com/crazy-max/WindowsSpyBlocker/master/data/hosts/spy.txt";
 const FIREBOG_ADGUARD_URL = "https://v.firebog.net/hosts/AdguardDNS.txt";
@@ -28,8 +33,13 @@ const PGL_YOYO_URL = "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=n
 const STEVENBLACK_URL = "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts";
 const OISD_SMALL_URL = "https://small.oisd.nl/domainswild2";
 // HaGeZi NSFW-only wildcard list (domains format, "*." prefixes stripped by
-// extractFeedDomain). Verified live 2026-12-26.
-const ADULT_URL = "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/nsfw-onlydomains.txt";
+// extractFeedDomain). Verified live 2026-12-26; mirrors verified 2026-12-31.
+const ADULT_URLS = [
+  "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/nsfw-onlydomains.txt",
+  "https://gitlab.com/hagezi/mirror/-/raw/main/dns-blocklists/wildcard/nsfw-onlydomains.txt",
+  "https://codeberg.org/hagezi/mirror2/raw/branch/main/dns-blocklists/wildcard/nsfw-onlydomains.txt",
+  "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/nsfw-onlydomains.txt",
+] as const;
 
 const CURATED_ADS_SLICE = 70;
 const CURATED_TRACKERS_SLICE = 65;
@@ -462,6 +472,39 @@ export async function fetchReservoirSample(
   }
 }
 
+/**
+ * Fetches the first healthy, non-empty feed from an ordered list of mirrors
+ * (e.g., GitHub -> GitLab -> Codeberg -> jsDelivr).
+ */
+export async function fetchReservoirSampleWithFallback(
+  urls: readonly string[],
+  format: "domains" | "hosts" | "urls",
+  k: number,
+  maxBytes = FEED_BYTE_CAP,
+  fetcher: typeof fetchReservoirSample = fetchReservoirSample,
+): Promise<{ domains: string[]; rawSeen: number; url: string }> {
+  let lastErr: unknown = new Error("No feed URLs configured");
+  for (let i = 0; i < urls.length; i++) {
+    const url = urls[i]!;
+    try {
+      const r = await fetcher(url, format, k, maxBytes);
+      if (r.domains.length > 0) {
+        if (i > 0) console.log(`[samples] used fallback mirror: ${url}`);
+        return { ...r, url };
+      }
+      lastErr = new Error(`empty feed from ${url}`);
+      console.warn(`[samples] empty feed from ${url}; trying next mirror`);
+    } catch (err) {
+      lastErr = err;
+      const msg = err instanceof Error ? err.message : String(err);
+      if (i + 1 < urls.length) {
+        console.warn(`[samples] feed failed (${url}: ${msg}); trying next mirror`);
+      }
+    }
+  }
+  throw lastErr;
+}
+
 export async function validateTagged(
   candidates: Array<{ domain: string; source: string }>,
 ): Promise<Array<{ domain: string; source: string }>> {
@@ -780,7 +823,7 @@ async function buildSamples(): Promise<SampleSet[]> {
   // 240 candidates, control-validated like every other category, capped at
   // 160 validated domains so the family suite stays comparable in size.
   try {
-    const r = await fetchReservoirSample(ADULT_URL, "domains", ADULT_CANDIDATES);
+    const r = await fetchReservoirSampleWithFallback(ADULT_URLS, "domains", ADULT_CANDIDATES);
     const candidates = r.domains.map((d) => ({ domain: d, source: "hagezi-nsfw" }));
     if (candidates.length > 0) {
       const validated = shuffle(await validateTagged(candidates)).slice(0, ADULT_SAMPLE);
@@ -791,7 +834,7 @@ async function buildSamples(): Promise<SampleSet[]> {
   }
 
   try {
-    const r = await fetchReservoirSample(NRD_URL, "domains", NRD_SAMPLE);
+    const r = await fetchReservoirSampleWithFallback(NRD_URLS, "domains", NRD_SAMPLE);
     const candidates = r.domains.map((d) => ({ domain: d, source: "hagezi-nrd7" }));
     if (candidates.length > 0) {
       const validated = await validateTagged(candidates);

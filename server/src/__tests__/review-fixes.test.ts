@@ -275,4 +275,43 @@ describe("review fixes: providerIps, retention, correctness zones, catalog", () 
     await expect(readCapped(stalled, 1024, 30)).rejects.toBeInstanceOf(BodyTimeoutError);
     expect(cancelled).toBe(true);
   });
+
+  test("fetchReservoirSampleWithFallback falls back on errors and empty feeds", async () => {
+    const { fetchReservoirSampleWithFallback } = await import("../samples/store");
+    const calls: string[] = [];
+    const res = await fetchReservoirSampleWithFallback(
+      ["https://primary.example/404", "https://mirror1.example/empty", "https://mirror2.example/ok"],
+      "domains",
+      5,
+      1024,
+      async (url) => {
+        calls.push(url);
+        if (url.endsWith("/404")) throw new Error("feed HTTP 404");
+        if (url.endsWith("/empty")) return { domains: [], rawSeen: 0 };
+        return { domains: ["a.example", "b.example"], rawSeen: 2 };
+      },
+    );
+    expect(calls).toEqual([
+      "https://primary.example/404",
+      "https://mirror1.example/empty",
+      "https://mirror2.example/ok",
+    ]);
+    expect(res).toEqual({
+      domains: ["a.example", "b.example"],
+      rawSeen: 2,
+      url: "https://mirror2.example/ok",
+    });
+
+    await expect(
+      fetchReservoirSampleWithFallback(
+        ["https://primary.example/404", "https://mirror1.example/500"],
+        "domains",
+        5,
+        1024,
+        async (url) => {
+          throw new Error(`fail ${url}`);
+        },
+      ),
+    ).rejects.toThrow("fail https://mirror1.example/500");
+  });
 });
