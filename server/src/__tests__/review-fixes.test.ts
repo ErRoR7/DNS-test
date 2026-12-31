@@ -331,4 +331,94 @@ describe("review fixes: providerIps, retention, correctness zones, catalog", () 
     ).rejects.toThrow("budget exhausted");
     expect(budgetCalls).toBe(1);
   });
+
+  test("checkPostCsrf ignores X-Forwarded-Proto when DNS_TEST_TRUST_PROXY is unset", () => {
+    const prev = process.env.DNS_TEST_TRUST_PROXY;
+    delete process.env.DNS_TEST_TRUST_PROXY;
+    try {
+      const req = new Request("http://localhost:3000/api/actions/deleteRun", {
+        method: "POST",
+        headers: {
+          origin: "https://localhost:3000",
+          "x-forwarded-proto": "https",
+          "content-type": "application/json",
+        },
+        body: "{}",
+      });
+      expect(checkPostCsrf(req)).toContain("Origin mismatch");
+    } finally {
+      if (prev !== undefined) process.env.DNS_TEST_TRUST_PROXY = prev;
+    }
+  });
+
+  test("resolveStaticDistFile works portably and rejects traversal / malformed encoding", async () => {
+    const { resolveStaticDistFile } = await import("../index");
+    const { resolve } = await import("node:path");
+    const root = resolve("/tmp/dns-dist-test");
+    const asset = resolveStaticDistFile(root, "/assets/main-abc12345.js");
+    expect(asset).not.toBeNull();
+    expect(asset!.posixPath).toBe("/assets/main-abc12345.js");
+    expect(asset!.filePath).toBe(resolve(root, "assets", "main-abc12345.js"));
+    expect(resolveStaticDistFile(root, "/")).toEqual({
+      filePath: resolve(root, "index.html"),
+      posixPath: "/",
+    });
+    expect(resolveStaticDistFile(root, "/%E0%A4%A")).toBeNull();
+    expect(resolveStaticDistFile(root, "/assets/%00evil")).toBeNull();
+    expect(resolveStaticDistFile(root, "/assets/../../etc/passwd")).toBeNull();
+  });
+
+  test("csvCell neutralizes leading-whitespace formulas and quotes CR", async () => {
+    const { csvCell } = await import("../security/ssrf");
+    expect(csvCell("  =CMD|'/C calc'!A0")).toBe("'  =CMD|'/C calc'!A0");
+    expect(csvCell("line1\rline2")).toBe('"line1\rline2"');
+  });
+
+  test("server diffRuns includes correctness pass/fail diffs matching localRuns", async () => {
+    const { initDatabase } = await import("../db");
+    const { Actions } = await import("../actions");
+    const schema = await import("../schema");
+    const { db, sqlite } = initDatabase(":memory:");
+    try {
+      const insertRun = (detail: unknown) =>
+        db
+          .insert(schema.testRuns)
+          .values({
+            providerKey: "cloudflare",
+            label: "Cloudflare",
+            groupName: "unfiltered",
+            dohUrl: "https://cloudflare-dns.com/dns-query",
+            scope: "Control",
+            sampleSetId: "ss-test",
+            detailJson: JSON.stringify(detail),
+          })
+          .returning({ id: schema.testRuns.id })
+          .get()!.id;
+      const runA = insertRun({
+        correctness: [
+          { domain: "nx1.invalid", status: "nxdomain" },
+          { domain: "nx2.invalid", status: "nxdomain" },
+          { domain: "nx3.invalid", status: "hijacked" },
+        ],
+      });
+      const runB = insertRun({
+        correctness: [
+          { domain: "nx1.invalid", status: "nxdomain" },
+          { domain: "nx2.invalid", status: "hijacked" },
+          { domain: "nx3.invalid", status: "hijacked" },
+        ],
+      });
+      const diff = await Actions.diffRuns.handler(db, { runA, runB });
+      const corr = diff.categories.find((c) => c.category === "correctness");
+      expect(corr).toEqual({
+        category: "correctness",
+        only_a: ["nx2.invalid"],
+        only_b: [],
+        both_blocked: 1,
+        both_allowed: 1,
+      });
+    } finally {
+      sqlite.close();
+    }
+  });
 });

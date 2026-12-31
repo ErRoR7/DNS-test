@@ -18,7 +18,7 @@ import {
   scoringEra,
   trackLabel,
 } from "../format";
-import { buildShareUrl } from "../deeplink";
+import { buildShareUrl, copyText } from "../deeplink";
 import { CopyLinkButton, RunStatsBlock, ScoreBadge } from "./RunPrimitives";
 import { TrendsChart } from "./TrendsChart";
 
@@ -52,24 +52,8 @@ function CopyButton({ value, label }: { value: string; label: string }) {
   };
 
   const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(value);
-      markCopied();
-    } catch {
-      const ta = document.createElement("textarea");
-      ta.value = value;
-      ta.style.position = "fixed";
-      ta.style.opacity = "0";
-      document.body.appendChild(ta);
-      ta.select();
-      try {
-        document.execCommand("copy");
-        markCopied();
-      } catch {
-        // ignore clipboard error in restricted environments
-      }
-      document.body.removeChild(ta);
-    }
+    const ok = await copyText(value);
+    if (ok) markCopied();
   };
 
   return (

@@ -525,6 +525,9 @@ export function App() {
             onSelectProviderKey={setSelectedProviderKey}
             onInspectRun={(runId) => {
               setDetailRunId(runId);
+              try {
+                window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}#detail`);
+              } catch { /* ignore */ }
               setTab("history");
             }}
           />

@@ -570,7 +570,7 @@ export function CompareView({
                           style={{ marginTop: 4 }}
                           onClick={() => copyVal(`doh:${provider.key}`, provider.dohUrl)}
                         >
-                          {copied === `doh:${provider.key}` ? "Copied!" : "Copy DoH"}
+                          {copied === `doh:${provider.key}` ? "Copied" : "Copy DoH"}
                         </button>
                       </div>
                     </>
@@ -594,7 +594,7 @@ export function CompareView({
                           style={{ marginTop: 4 }}
                           onClick={() => copyVal(`dot:${provider.key}`, provider.dot)}
                         >
-                          {copied === `dot:${provider.key}` ? "Copied!" : "Copy DoT"}
+                          {copied === `dot:${provider.key}` ? "Copied" : "Copy DoT"}
                         </button>
                       </div>
                     </>
@@ -628,7 +628,7 @@ export function CompareView({
                           aria-label={`Copy ${r.label} IP for ${provider.label}`}
                           onClick={() => copyVal(`ip:${provider.key}:${r.label}`, r.value!)}
                         >
-                          {copied === `ip:${provider.key}:${r.label}` ? "Copied!" : "Copy"}
+                          {copied === `ip:${provider.key}:${r.label}` ? "Copied" : "Copy"}
                         </button>
                       </div>
                     ));

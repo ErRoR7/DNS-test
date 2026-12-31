@@ -424,6 +424,9 @@ export const Actions = {
         ...((a.detail?.adult?.length ?? 0) > 0 || (b.detail?.adult?.length ?? 0) > 0
           ? (["adult"] as Array<keyof RunDetail>)
           : []),
+        ...((a.detail?.correctness?.length ?? 0) > 0 || (b.detail?.correctness?.length ?? 0) > 0
+          ? (["correctness"] as Array<keyof RunDetail>)
+          : []),
         "nrd",
         "overblock1",
         "overblock2",
@@ -437,14 +440,21 @@ export const Actions = {
         const onlyB: string[] = [];
         let bothBlocked = 0;
         let bothAllowed = 0;
+        const isHit = (status: string | undefined) =>
+          cat === "correctness"
+            ? status === "nxdomain" || status === "passed" || status === "correct"
+            : status === "blocked";
         for (const [domain, status] of aMap) {
           const bs = bMap.get(domain);
-          if (status === "blocked" && bs !== "blocked") onlyA.push(domain);
-          if (status === "blocked" && bs === "blocked") bothBlocked++;
-          if (status === "allowed" && bs === "allowed") bothAllowed++;
+          if (isHit(status) && !isHit(bs)) onlyA.push(domain);
+          if (isHit(status) && isHit(bs)) bothBlocked++;
+          if (cat !== "correctness" && status === "allowed" && bs === "allowed") bothAllowed++;
+          if (cat === "correctness" && !isHit(status) && status !== "error" && bs !== undefined && !isHit(bs) && bs !== "error") {
+            bothAllowed++;
+          }
         }
         for (const [domain, status] of bMap) {
-          if (status === "blocked" && aMap.get(domain) !== "blocked") onlyB.push(domain);
+          if (isHit(status) && !isHit(aMap.get(domain))) onlyB.push(domain);
         }
         return { category: cat, only_a: onlyA, only_b: onlyB, both_blocked: bothBlocked, both_allowed: bothAllowed };
       });

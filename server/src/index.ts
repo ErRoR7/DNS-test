@@ -1,9 +1,9 @@
 import { existsSync, statSync } from "node:fs";
-import { extname, join, normalize, resolve } from "node:path";
+import { extname, isAbsolute, join, normalize, relative, resolve } from "node:path";
 import { ZodError } from "zod";
 import { Actions, type ActionName } from "./actions";
 import { initDatabase } from "./db";
-import { ensureWorkersRunning, reapStaleJobs } from "./queue/scheduler";
+import { ensureWorkersRunning, reapStaleJobs, requestShutdown, waitForWorkersIdle } from "./queue/scheduler";
 import { subscribeEvents } from "./queue/events";
 import { ClientError } from "./security/ssrf";
 import {
@@ -115,18 +115,43 @@ function guardAction(req: Request, ip: string, name: string): Response | null {
 
 const HASHED_ASSET_RE = /^\/assets\/.+-[a-z0-9]{6,}\.(js|css)$/i;
 
+/**
+ * Resolves a request pathname to a file strictly inside `distRoot`,
+ * portably across POSIX and Windows path separators. Returns null on
+ * malformed percent-encoding or path traversal attempts.
+ */
+export function resolveStaticDistFile(
+  distRoot: string,
+  pathname: string,
+): { filePath: string; posixPath: string } | null {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    return null;
+  }
+  if (decoded.includes("\0")) return null;
+  const rawSegments = decoded.split(/[\\/]/);
+  if (rawSegments.includes("..")) return null;
+  const normalized = normalize(decoded);
+  const posixPath = normalized.replace(/\\/g, "/");
+  const relTarget = posixPath === "/" || posixPath === "" ? "index.html" : posixPath.replace(/^\/+/, "");
+  const filePath = resolve(distRoot, relTarget);
+  const rel = relative(distRoot, filePath);
+  if (rel.startsWith("..") || isAbsolute(rel)) return null;
+  return { filePath, posixPath: posixPath.startsWith("/") ? posixPath : `/${posixPath}` };
+}
+
 function serveStatic(pathname: string): Response {
-  const safePath = normalize(pathname).replace(/^(\.\.(\/|\\|$))+/, "");
-  const distFile = join(CLIENT_DIST, safePath === "/" ? "index.html" : safePath);
-  const insideDist = distFile === CLIENT_DIST || distFile.startsWith(`${CLIENT_DIST}/`);
-  if (insideDist && existsSync(distFile) && statSync(distFile).isFile()) {
-    const ext = extname(distFile);
-    const cacheControl = HASHED_ASSET_RE.test(safePath)
+  const resolved = resolveStaticDistFile(CLIENT_DIST, pathname);
+  if (resolved && existsSync(resolved.filePath) && statSync(resolved.filePath).isFile()) {
+    const ext = extname(resolved.filePath);
+    const cacheControl = HASHED_ASSET_RE.test(resolved.posixPath)
       ? "public, max-age=31536000, immutable"
-      : safePath.startsWith("/assets/")
+      : resolved.posixPath.startsWith("/assets/")
         ? "public, max-age=3600"
         : undefined;
-    return new Response(Bun.file(distFile), {
+    return new Response(Bun.file(resolved.filePath), {
       headers: withSecurityHeaders({
         "content-type": MIME_TYPES[ext] ?? "application/octet-stream",
         ...(cacheControl ? { "cache-control": cacheControl } : {}),
@@ -159,7 +184,7 @@ function serveStatic(pathname: string): Response {
 }
 
 export function startServer() {
-  const { db } = initDatabase();
+  const { db, sqlite } = initDatabase();
 
   if (!API_TOKEN) {
     console.warn(
@@ -308,6 +333,24 @@ export function startServer() {
       return jsonResponse({ error: "Method not allowed" }, 405);
     },
   });
+
+  let shuttingDown = false;
+  const shutdown = (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`[dns-testing-tool] received ${signal}, shutting down…`);
+    requestShutdown();
+    server.stop(true);
+    void waitForWorkersIdle(10_000)
+      .then((idle) => {
+        if (idle) {
+          try { sqlite.close(); } catch { /* ignore */ }
+        }
+      })
+      .finally(() => process.exit(0));
+  };
+  process.once("SIGINT", () => shutdown("SIGINT"));
+  process.once("SIGTERM", () => shutdown("SIGTERM"));
 
   console.log(`[dns-testing-tool] listening on http://${server.hostname}:${server.port}`);
   return server;

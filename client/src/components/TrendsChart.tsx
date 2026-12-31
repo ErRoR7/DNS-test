@@ -359,6 +359,15 @@ export function TrendsChart({
                   onFocus={() => setHoveredIdx(i)}
                   onBlur={() => setHoveredIdx((cur) => (cur === i ? null : cur))}
                   onClick={() => setHoveredIdx(i)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setHoveredIdx(i);
+                    } else if (e.key === "Escape") {
+                      e.preventDefault();
+                      setHoveredIdx(null);
+                    }
+                  }}
                 />
               </g>
             );

@@ -432,7 +432,7 @@ export function HistoryView({
                 .filter((c) => c.only_a.length > 0 || c.only_b.length > 0)
                 .map((c) => (
                   <div key={c.category}>
-                    <div className="mono dim" style={{ fontSize: 11, textTransform: "uppercase" }}>
+                    <div className="mono dim" style={{ fontSize: 11 }}>
                       {DETAIL_LABELS[c.category] ?? c.category} · both{" "}
                       {c.category === "correctness" ? "passed" : "blocked"} {c.both_blocked} · both{" "}
                       {c.category === "correctness" ? "failed" : "allowed"}{" "}
@@ -585,7 +585,7 @@ export function HistoryView({
                   if (entries.length === 0) return null;
                   return (
                     <div key={cat}>
-                      <div className="mono dim" style={{ fontSize: 11, textTransform: "uppercase" }}>
+                      <div className="mono dim" style={{ fontSize: 11 }}>
                         {detailLabelFor(cat, runs.find((r) => r.id === detailRunId))} ({entries.length})
                       </div>
                       <ul className="detail-list">

@@ -63,9 +63,11 @@ export function countCompletedProviders(
 export function writeFileAtomic(path: string, content: string): void {
   const tmp = join(dirname(path), `.${basename(path)}.tmp-${process.pid}`);
   try {
-    writeFileSync(tmp, content, "utf8");
-    const fd = openSync(tmp, "r");
+    // Open once in write mode so fsyncSync works on both POSIX and Windows
+    // (Windows FlushFileBuffers rejects read-only handles with EPERM).
+    const fd = openSync(tmp, "w");
     try {
+      writeFileSync(fd, content, "utf8");
       fsyncSync(fd);
     } finally {
       closeSync(fd);

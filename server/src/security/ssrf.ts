@@ -260,9 +260,9 @@ export function normalizeDomain(raw: string): string | null {
   return ascii;
 }
 
-/** CSV formula-injection guard. */
+/** CSV formula-injection guard (neutralizes leading-whitespace formulas and quotes CR/LF). */
 export function csvCell(v: unknown): string {
   let s = v === null || v === undefined ? "" : String(v);
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-  return s.includes(",") || s.includes('"') || s.includes("\n") ? `"${s.replace(/"/g, '""')}"` : s;
+  if (/^\s*[=+\-@]|^[\t\r]/.test(s)) s = `'${s}`;
+  return s.includes(",") || s.includes('"') || s.includes("\n") || s.includes("\r") ? `"${s.replace(/"/g, '""')}"` : s;
 }
