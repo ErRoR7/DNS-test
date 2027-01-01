@@ -21,8 +21,10 @@ export type JobRow = typeof schema.testJobs.$inferSelect;
 
 export const STALE_HEARTBEAT_MS = 90 * 1000;
 export const MAX_PENDING_JOBS = 60;
-export const MAX_WORKERS = 2;
-const CONTROLD_COOLDOWN_MS = 3000;
+export const MAX_WORKERS = 4;
+const CONTROLD_COOLDOWN_MS = 1000;
+const CHURN_CACHE_MS = 3 * 60_000;
+let cachedChurn: { setId: string; checkedAt: number; note: string | null } | null = null;
 
 interface HostGroupRuntime {
   pausedUntil: number;
@@ -298,7 +300,14 @@ async function runOneJob(db: AppDb, job: JobRow, setsCache: Map<string, SampleSe
     );
 
     if (job.kind === "baseline") {
-      const note = await churnNoteFor(sets);
+      const now = Date.now();
+      let note: string | null;
+      if (cachedChurn && cachedChurn.setId === row.sampleSetId && now - cachedChurn.checkedAt < CHURN_CACHE_MS) {
+        note = cachedChurn.note;
+      } else {
+        note = await churnNoteFor(sets);
+        cachedChurn = { setId: row.sampleSetId, checkedAt: now, note };
+      }
       if (note) {
         await db.update(schema.testRuns).set({ churnNote: note }).where(eq(schema.testRuns.id, row.id));
       }

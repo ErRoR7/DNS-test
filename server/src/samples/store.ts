@@ -56,7 +56,7 @@ const ADULT_SAMPLE = 160;
 const NRD_SAMPLE = 170;
 const SAMPLE_MAX_AGE_MS = 24 * 3600 * 1000;
 const FEED_BYTE_CAP = 4 * 1024 * 1024;
-const SAMPLE_VALIDATION_CONCURRENCY = 6;
+const SAMPLE_VALIDATION_CONCURRENCY = 4;
 const FEED_FETCH_TIMEOUT_MS = 30_000;
 const FEED_FALLBACK_BUDGET_MS = 90_000;
 
@@ -734,16 +734,18 @@ async function buildSamples(): Promise<SampleSet[]> {
       console.warn(`[samples] category ${category} failed to build: ${e instanceof Error ? e.message : String(e)}`);
     }
   };
-  await buildCategory("ads", () => pushAugmented("ads", curatedAds, adsExtra));
-  await buildCategory("trackers", () => pushAugmented("trackers", curatedTrackers, trackersExtra));
-  await buildCategory("overblock1", () => pushCurated("overblock1", shuffle(OVERBLOCK_TIER1), "curated list"));
-  await buildCategory("overblock2", () => pushCurated("overblock2", shuffle(OVERBLOCK_TIER2), "curated list"));
-  await buildCategory("cname", async () => {
-    const validated = await validateCnameCloaksTagged(
-      shuffle(CNAME_CANDIDATES).map((d) => ({ domain: d, source: "curated" })),
-    );
-    pushTagged("cname", CNAME_CANDIDATES.length, validated, "curated list");
-  });
+  const coreValidationTasks = [
+    buildCategory("ads", () => pushAugmented("ads", curatedAds, adsExtra)),
+    buildCategory("trackers", () => pushAugmented("trackers", curatedTrackers, trackersExtra)),
+    buildCategory("overblock1", () => pushCurated("overblock1", shuffle(OVERBLOCK_TIER1), "curated list")),
+    buildCategory("overblock2", () => pushCurated("overblock2", shuffle(OVERBLOCK_TIER2), "curated list")),
+    buildCategory("cname", async () => {
+      const validated = await validateCnameCloaksTagged(
+        shuffle(CNAME_CANDIDATES).map((d) => ({ domain: d, source: "curated" })),
+      );
+      pushTagged("cname", CNAME_CANDIDATES.length, validated, "curated list");
+    }),
+  ];
 
   // v5 threat repartition: phishing = phishing-db + OpenPhish + URLhaus
   // mirror; malware = CERT.PL + blocklist-malware. The two categories are
@@ -824,33 +826,38 @@ async function buildSamples(): Promise<SampleSet[]> {
       console.warn(`[samples] category ${category} failed to build: ${e instanceof Error ? e.message : String(e)}`);
     }
   };
-  await buildThreatCategory("phishing", phishingCandidates, PHISHING_SAMPLE, "malware_phish");
-  await buildThreatCategory("malware", malwareCandidates, MALWARE_SAMPLE, "malware_c2");
-
-  // Adult content (family track): HaGeZi NSFW-only wildcard list, reservoir
-  // 240 candidates, control-validated like every other category, capped at
-  // 160 validated domains so the family suite stays comparable in size.
-  try {
-    const r = await fetchReservoirSampleWithFallback(ADULT_URLS, "domains", ADULT_CANDIDATES);
-    const candidates = r.domains.map((d) => ({ domain: d, source: "hagezi-nsfw" }));
-    if (candidates.length > 0) {
-      const validated = shuffle(await validateTagged(candidates)).slice(0, ADULT_SAMPLE);
-      pushTagged("adult", r.rawSeen, validated, today);
-    }
-  } catch (e) {
-    console.warn(`[samples] category adult failed to build: ${e instanceof Error ? e.message : String(e)}`);
-  }
-
-  try {
-    const r = await fetchReservoirSampleWithFallback(NRD_URLS, "domains", NRD_SAMPLE);
-    const candidates = r.domains.map((d) => ({ domain: d, source: "hagezi-nrd7" }));
-    if (candidates.length > 0) {
-      const validated = await validateTagged(candidates);
-      pushTagged("nrd", r.rawSeen, validated, today);
-    }
-  } catch (e) {
-    console.warn(`[samples] category nrd failed to build: ${e instanceof Error ? e.message : String(e)}`);
-  }
+  await Promise.all([
+    ...coreValidationTasks,
+    buildThreatCategory("phishing", phishingCandidates, PHISHING_SAMPLE, "malware_phish"),
+    buildThreatCategory("malware", malwareCandidates, MALWARE_SAMPLE, "malware_c2"),
+    (async () => {
+      // Adult content (family track): HaGeZi NSFW-only wildcard list, reservoir
+      // 240 candidates, control-validated like every other category, capped at
+      // 160 validated domains so the family suite stays comparable in size.
+      try {
+        const r = await fetchReservoirSampleWithFallback(ADULT_URLS, "domains", ADULT_CANDIDATES);
+        const candidates = r.domains.map((d) => ({ domain: d, source: "hagezi-nsfw" }));
+        if (candidates.length > 0) {
+          const validated = shuffle(await validateTagged(candidates)).slice(0, ADULT_SAMPLE);
+          pushTagged("adult", r.rawSeen, validated, today);
+        }
+      } catch (e) {
+        console.warn(`[samples] category adult failed to build: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    })(),
+    (async () => {
+      try {
+        const r = await fetchReservoirSampleWithFallback(NRD_URLS, "domains", NRD_SAMPLE);
+        const candidates = r.domains.map((d) => ({ domain: d, source: "hagezi-nrd7" }));
+        if (candidates.length > 0) {
+          const validated = await validateTagged(candidates);
+          pushTagged("nrd", r.rawSeen, validated, today);
+        }
+      } catch (e) {
+        console.warn(`[samples] category nrd failed to build: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    })(),
+  ]);
 
   return sets;
 }

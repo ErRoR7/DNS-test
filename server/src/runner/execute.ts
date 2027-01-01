@@ -310,7 +310,7 @@ async function executeRunInner(
     custom = bulk.get("custom") ?? null;
 
     setPhase("Latency (connect · cached · warm · uncached)");
-    latencyLockHeld = await acquireLatencyLock(eng.pacer.owner, 15000);
+    latencyLockHeld = await acquireLatencyLock(eng.pacer.owner, 45_000);
     try {
       latency = await measureLatencySuite(dohUrl, config.queryTimeoutMs, tick, pinnedIps);
     } finally {
