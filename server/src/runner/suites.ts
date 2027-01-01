@@ -292,8 +292,13 @@ export async function measureLatencySuite(
   }
 
   // 2 — cached lookups on the warm connection.
+  // Bail out early if the endpoint is dead (cold connect + first 3 cached
+  // probes all failed) so an unreachable host does not hold the global
+  // latency quiet lock for ~92s (23 × 4s timeouts) and freeze every worker.
   const cachedTimes: number[] = [];
-  for (const name of LATENCY_CACHED_NAMES) {
+  let abortedDead = false;
+  for (let idx = 0; idx < LATENCY_CACHED_NAMES.length; idx++) {
+    const name = LATENCY_CACHED_NAMES[idx]!;
     try {
       const { ans, ms } = await timedLatencyProbe(dohUrl, name, timeoutMs, { nsid: true, pinnedIps });
       cachedTimes.push(ms);
@@ -303,35 +308,46 @@ export async function measureLatencySuite(
     } finally {
       onTick?.();
     }
+    if (connectMs === null && cachedTimes.length === 0 && failures >= 4) {
+      const remaining = (LATENCY_CACHED_NAMES.length - (idx + 1)) + LATENCY_CACHED_NAMES.length + 6;
+      failures += remaining;
+      for (let r = 0; r < remaining; r++) onTick?.();
+      abortedDead = true;
+      break;
+    }
   }
 
   // 2b — warm repeat: same 8 names immediately after (pure cache-hit path).
   const warmTimes: number[] = [];
-  for (const name of LATENCY_CACHED_NAMES) {
-    try {
-      const { ans, ms } = await timedLatencyProbe(dohUrl, name, timeoutMs, { nsid: true, pinnedIps });
-      warmTimes.push(ms);
-      notePop(ans);
-    } catch {
-      failures++;
-    } finally {
-      onTick?.();
+  if (!abortedDead) {
+    for (const name of LATENCY_CACHED_NAMES) {
+      try {
+        const { ans, ms } = await timedLatencyProbe(dohUrl, name, timeoutMs, { nsid: true, pinnedIps });
+        warmTimes.push(ms);
+        notePop(ans);
+      } catch {
+        failures++;
+      } finally {
+        onTick?.();
+      }
     }
   }
 
   // 3 — uncached lookups: fresh random nonexistent label per probe.
   const uncachedTimes: number[] = [];
-  for (let i = 0; i < 6; i++) {
-    const zone = LATENCY_UNCACHED_ZONES[i % LATENCY_UNCACHED_ZONES.length]!;
-    const name = `${randomLabel()}.${zone}`;
-    try {
-      const { ans, ms } = await timedLatencyProbe(dohUrl, name, timeoutMs, { nsid: true, pinnedIps });
-      uncachedTimes.push(ms);
-      notePop(ans);
-    } catch {
-      failures++;
-    } finally {
-      onTick?.();
+  if (!abortedDead) {
+    for (let i = 0; i < 6; i++) {
+      const zone = LATENCY_UNCACHED_ZONES[i % LATENCY_UNCACHED_ZONES.length]!;
+      const name = `${randomLabel()}.${zone}`;
+      try {
+        const { ans, ms } = await timedLatencyProbe(dohUrl, name, timeoutMs, { nsid: true, pinnedIps });
+        uncachedTimes.push(ms);
+        notePop(ans);
+      } catch {
+        failures++;
+      } finally {
+        onTick?.();
+      }
     }
   }
 

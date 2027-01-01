@@ -57,8 +57,8 @@ export function fastRunnerFor(hostGroup: string, override?: PacerCaps | null, ha
   let caps: PacerCaps =
     override ??
     (hostGroup === "controld"
-      ? { concurrency: 12, qps: 40, burst: 12 }
-      : { concurrency: 12, qps: 40, burst: 12 });
+      ? { concurrency: 20, qps: 65, burst: 20 }
+      : { concurrency: 16, qps: 50, burst: 16 });
   // Only halve default caps; never double-penalize an explicit reduced-speed override
   if (halfCaps && !override) {
     caps = {
@@ -67,7 +67,7 @@ export function fastRunnerFor(hostGroup: string, override?: PacerCaps | null, ha
       burst: Math.max(2, Math.floor(caps.burst / 2)),
     };
   }
-  return { version: "fast", bulk: caps, precisionConcurrency: 8, fineConcurrency: 4, queryTimeoutMs: 4000 };
+  return { version: "fast", bulk: caps, precisionConcurrency: 12, fineConcurrency: 8, queryTimeoutMs: 4000 };
 }
 
 /* Latency quiet lock: while one run is in its dedicated latency phase,

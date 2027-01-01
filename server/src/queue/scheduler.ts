@@ -22,8 +22,8 @@ export type JobRow = typeof schema.testJobs.$inferSelect;
 export const STALE_HEARTBEAT_MS = 90 * 1000;
 export const MAX_PENDING_JOBS = 60;
 export const MAX_WORKERS = 4;
-const CONTROLD_COOLDOWN_MS = 1000;
-const CHURN_CACHE_MS = 3 * 60_000;
+const CONTROLD_COOLDOWN_MS = 500;
+const CHURN_CACHE_MS = 5 * 60_000;
 let cachedChurn: { setId: string; checkedAt: number; note: string | null } | null = null;
 
 interface HostGroupRuntime {

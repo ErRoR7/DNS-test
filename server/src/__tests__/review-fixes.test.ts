@@ -421,4 +421,19 @@ describe("review fixes: providerIps, retention, correctness zones, catalog", () 
       sqlite.close();
     }
   });
+
+  test("measureLatencySuite bails out early on dead endpoints while accounting all 23 probes", async () => {
+    const { measureLatencySuite, LATENCY_PROBES_TOTAL } = await import("../runner/suites");
+    let ticks = 0;
+    const t0 = performance.now();
+    // Closed loopback port fails fast; verifies 4-probe bailout instead of 23 timeouts.
+    const res = await measureLatencySuite("https://127.0.0.1:1/dns-query", 80, () => ticks++);
+    const elapsed = performance.now() - t0;
+    expect(res.probes).toBe(LATENCY_PROBES_TOTAL);
+    expect(res.probeFailures).toBe(LATENCY_PROBES_TOTAL);
+    expect(res.cachedAnswered).toBe(0);
+    expect(res.median).toBeNull();
+    expect(ticks).toBe(LATENCY_PROBES_TOTAL);
+    expect(elapsed).toBeLessThan(1500);
+  });
 });
